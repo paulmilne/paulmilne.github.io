@@ -147,6 +147,12 @@ export function mountEigen(host) {
       line(ctx, Ax([-4, k]), Ax([4, k]), "#d6e0ee", 0.7);
     }
     line(ctx, [-R, 0], [R, 0], "#aaa", 0.8); line(ctx, [0, -R], [0, R], "#aaa", 0.8);
+    // the unit square and its image: the image's area is |det A|, and it is flipped when det A < 0
+    const detA = M[0] * M[3] - M[1] * M[2];
+    const poly = (pts, fill, stroke, dash = []) => { ctx.beginPath(); pts.forEach((q, i) => { const pp = toPx(q); i ? ctx.lineTo(...pp) : ctx.moveTo(...pp); }); ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); } ctx.setLineDash(dash); ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]); };
+    poly([[0, 0], [1, 0], [1, 1], [0, 1]], null, "#999", [3, 3]);
+    poly([[0, 0], Ax([1, 0]), Ax([1, 1]), Ax([0, 1])], detA >= 0 ? "rgba(31,95,168,0.13)" : "rgba(217,98,43,0.16)", detA >= 0 ? "#1f5fa880" : "#d9622b99");
     // unit circle and its image
     ctx.beginPath(); ctx.setLineDash([4, 4]); ctx.strokeStyle = "#888"; ctx.lineWidth = 1;
     for (let i = 0; i <= 200; i++) { const t = (i / 200) * 2 * Math.PI; const p = toPx([Math.cos(t), Math.sin(t)]); i ? ctx.lineTo(...p) : ctx.moveTo(...p); }
@@ -181,6 +187,8 @@ export function mountEigen(host) {
     const c = classify(e);
     const rows = [];
     rows.push(`<div>trace ${fmt(e.T)} · determinant ${fmt(e.D)}</div>`);
+    rows.push(`<div class="ev-dim">Shaded: the image of the unit square (dashed). Its area is |det A| = ${fmt(Math.abs(e.D))}` +
+      (e.D < 0 ? `, and it is <span style="color:#d9622b">flipped</span> because det A &lt; 0.</div>` : e.D === 0 ? `: A squashes the plane onto a line.</div>` : `.</div>`));
     if (e.complex) {
       const r = Math.hypot(e.re, e.im), th = (Math.atan2(e.im, e.re) * 180) / Math.PI;
       rows.push(`<div><b>λ = ${fmt(e.re)} ± ${fmt(e.im)}i</b>: no real eigenvectors. Every direction is turned by ${fmt(th, 1)}° and scaled by |λ| = ${fmt(r)}.</div>`);

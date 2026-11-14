@@ -1,0 +1,204 @@
+---
+title: "Spy Rings as Networks: Cells, Cut-outs and the Roll-up"
+subtitle: "When one agent is arrested, how much of the ring goes with them? The answer depends on the shape of the network, and above a threshold the losses run away. Percolation theory applied to tradecraft"
+description: "Part 1 of the Intelligence series. A spy ring modelled as a network in which each arrested member betrays each contact with probability p: the roll-up is a cluster in bond percolation. Five ring structures compared (star, cut-outs, cells, cross-linked cells, an amateur ring), validated against exact results and percolation theory, the threshold above which roll-ups run away, the trade-off between security and speed of communication, the single link that doomed the Rote Kapelle, and why no network shape protects against a mole at headquarters. With an interactive roll-up simulator."
+image: fig_topologies.png
+author: "Paul Milne"
+date: "2026-11-14"
+categories: [intelligence, graph theory, percolation, networks, simulation]
+resources:
+  - rollup.js
+format:
+  html:
+    toc: true
+---
+
+```{=html}
+<style>
+.ru-wrap { display: grid; grid-template-columns: auto minmax(240px, 1fr); gap: 1rem; align-items: start; margin: 1rem 0; }
+.ru-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+.ru-side { display: flex; flex-direction: column; gap: .55rem; font-size: .86rem; min-width: 0; } .ru-sel { font-size: .86rem; max-width: 100%; }
+.ru-lab { display: flex; flex-direction: column; gap: .15rem; } .ru-lab input { width: 100%; }
+.ru-btns { display: flex; flex-wrap: wrap; gap: .35rem; }
+.ru-btn { font-size: .8rem; padding: .2rem .55rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.ru-out { display: flex; flex-direction: column; gap: .25rem; } .ru-dim { color: #777; font-size: .8rem; } .ru-hist { display: none; }
+@media (max-width: 720px) { .ru-wrap { grid-template-columns: 1fr; } }
+</style>
+```
+
+In John le Carré's *Tinker Tailor Soldier Spy*, George Smiley is brought back to find a mole who has been betraying the
+Circus's networks to Moscow. Agents behind the Iron Curtain have been arrested one after another, and whole networks have
+vanished. Le Carré, who worked for MI5 and MI6 before he wrote novels, understood that the loss of an agent is rarely the end of
+it. An arrested agent can be interrogated, and what they know about other agents becomes the next arrest.
+
+This is the first post in a series on the mathematics of espionage. It asks a structural question: how should a spy ring be
+organised so that one arrest does not bring down the whole thing? The tool is **percolation theory**, the mathematics of how
+things spread through networks, from fluids through porous rock to diseases through populations.
+
+## The model
+
+A spy ring is a network: people are nodes, and two are linked if one could betray the other, because they have met, know
+each other's names, or share a dead drop or a radio schedule. The roll-up works like this:
+
+1. one member is arrested;
+2. each arrested member betrays each of their contacts independently, with probability $p$;
+3. everyone betrayed is arrested, and step 2 repeats until no new names come out.
+
+The probability $p$ captures everything about interrogation and tradecraft: how much each person actually knows about their
+contacts, how long they can hold out, whether the contact can be warned in time. Real betrayals are not independent coin
+tosses, but the model captures the essential dynamics, and it is a standard one: in network science it is the **independent
+cascade**, and the set of people lost is exactly a cluster in **bond percolation**, where each link is independently "open"
+with probability $p$.
+
+## Five ways to organise a ring
+
+Each ring has 41 members: a controller and 40 others.
+
+![Five ring structures. Star: every agent reports directly to the controller. Cut-outs: five intermediaries, each running seven agents who never meet the controller. Cells: eight cells of five, in which everyone knows everyone, with one leader each reporting to the controller. Cross-linked cells: the same, but each cell leader also knows the next. Amateur: each member knows about four others, at random.](fig_topologies.png)
+
+- The **star** is how many wartime networks were run: the controller meets every agent. It is fast, since every report goes
+  straight to the top, but the controller knows everyone.
+- **Cut-outs** are intermediaries who pass material between agents and the controller, so that agents never meet anyone
+  senior. A captured agent can betray only their cut-out.
+- **Cells** are the classic resistance structure: small groups whose members know each other, with only the leader in contact
+  with anyone outside.
+- **Cross-linked cells** are what cells become in practice when leaders start helping each other out.
+- The **amateur ring** is what happens without discipline: people know whoever they happen to have met.
+
+## How much is lost
+
+Simulating thousands of roll-ups for each structure gives the expected fraction of the ring lost, as a function of $p$:
+
+![The expected fraction of each ring lost, against the probability that an arrested member betrays each contact. Left: the first arrest is a random member. Right: the first arrest is the best-connected member (the controller in the star, a cut-out in the hierarchy).](fig_rollup.png)
+
+At $p = 0.5$, a coin toss for each contact:
+
+| Structure | Lost, random first arrest | Lost, best-connected first | Mean hops to controller |
+|:--|--:|--:|--:|
+| Star | 28% | 51% | 1.0 |
+| Cut-outs | **15%** | **23%** | 1.9 |
+| Cells of five | 29% | 46% | 1.8 |
+| Cells with cross-links | 56% | 69% | 1.8 |
+| Amateur ring | 70% | 82% | 2.3 |
+
+Several lessons stand out:
+
+- **Cut-outs win.** They have the same number of links as a star, but every path to the controller passes through an extra
+  person, who must also talk before the next layer falls.
+- **Cells are less safe than they look.** Inside a cell everyone knows everyone, so one arrest usually takes the whole cell.
+  Cells protect each other, not themselves.
+- **Cross-links are the killer.** Eight extra links between cell leaders, a 9% increase, nearly double the expected loss, from
+  29% to 56%. A link between groups lets the roll-up jump from one to the next.
+- **The amateur ring falls apart**, because with about four contacts each, it is above its percolation threshold.
+
+Before trusting the simulation, it was checked against cases with exact answers. For the star, the expected loss can be
+calculated by hand: arresting the controller loses $1 + 40p$ people, and arresting an agent loses $1 + p(1 + 39p)$. At $p = 0.5$
+the formula gives 28.0% and 20,000 simulated roll-ups give 28.2%.
+
+## The threshold
+
+The amateur ring's collapse is not just bad luck; it is a phase transition. In a large network where each member has, on
+average, $\langle k\rangle$ contacts at random, percolation theory gives a sharp threshold:
+
+$$
+p_c = \frac{\langle k\rangle}{\langle k^2\rangle - \langle k\rangle} = \frac{1}{\langle k\rangle} \quad\text{(random contacts)} .
+$$
+
+Below $p_c$, every roll-up stays small. Above it, a roll-up has a definite chance of reaching a finite fraction of the whole
+network, and that chance $S$ solves $S = 1 - e^{-\langle k\rangle pS}$. The intuition is a chain reaction: each arrest produces, on
+average, $p$ times the number of further contacts, and if that is more than one, the arrests grow like a branching process.
+
+![In a network of 20,000 members, each with about four contacts, the chance that a roll-up from a random member becomes large: simulation (dots) against the percolation formula (line). Below p = 0.25 roll-ups stay small; above it they can engulf most of the network.](fig_threshold.png)
+
+The simulation agrees with the theory: at $p = 0.35$, 51% of simulated roll-ups became large, against a predicted 51.1%. The
+formula's denominator also says which networks are most fragile: those where $\langle k^2\rangle$ is large, meaning a few people
+with very many contacts. A network with a few well-connected hubs percolates at a much lower $p$. That is the mathematical
+case for **need-to-know**: limiting how many people each person knows lowers $\langle k^2\rangle$ more than anything else.
+
+## Try it
+
+Pick a structure and a betrayal probability, then arrest someone. Each round, the newly arrested (orange) are questioned and
+may betray their contacts. "Run 2,000 roll-ups" gives the statistics.
+
+```{ojs}
+//| echo: false
+rollupView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("rollup.js", document.baseURI).href);
+  mod.mountRollup(host);
+  return host;
+}
+```
+
+Run the cross-linked cells at $p = 0.4$ several times. Most roll-ups stop inside one or two cells, but every so often one crosses
+a leader link and keeps going. That spread of outcomes, from small losses to near-total ones from the same structure and the
+same $p$, is typical of networks near their threshold.
+
+## Security against speed
+
+If cut-outs are safer, why not add more? Because every intermediary slows communication and is another person who might fail,
+be followed, or simply be away when an urgent message arrives. A network designer faces a trade-off between how quickly
+information reaches the controller and how much is lost in a roll-up:
+
+![Each point is a ring of 41 with a different structure, plotted by the mean number of hops from an agent to the controller (a measure of delay) and the expected loss at p = 0.5. The star is fastest but loses 28%. Hierarchies of cut-outs reach about 15%. Cells get steadily worse as they grow, because everyone in a cell can betray everyone else.](fig_tradeoff.png)
+
+Two details are worth noticing. A hierarchy of 20 cut-outs, each running a single agent, is exactly the same network as cells of
+two whose leaders report, so they sit at the same point. And the best hierarchies have a middling number of cut-outs: with only
+two, each cut-out knows twenty agents and is a star in miniature; with twenty, most agents are only one step from the controller.
+
+Roy Lindelauf, Peter Borm and Herbert Hamers made this trade-off precise in 2009. They defined secrecy as the expected fraction
+of a network that survives an exposure, and information efficiency from the distances between members, and then searched for the
+networks that balance the two best. The optimal shapes depend on how exposure works, and include stars and "windmills": small
+cells joined at a single centre. The same methods were applied to the structure of the 9/11 network, which Valdis Krebs had
+reconstructed from newspaper reports.
+
+## One link: the Rote Kapelle
+
+The cross-linked cells show how dangerous a single connection between groups can be. History supplies a stark example.
+
+The Soviet intelligence networks in occupied Europe that the Germans called the *Rote Kapelle*, the Red Orchestra (their radio
+operators were "pianists"), were organised as largely separate groups. On 13 December 1941, German radio direction-finders
+located a transmitter in Brussels, and the Abwehr raided it. Among the material seized were enciphered messages that German
+cryptanalysts gradually broke. One, sent from Moscow in October 1941, gave the Brussels group the names and addresses of contacts
+in Berlin, so that a courier could visit them. When it was read in mid-1942, it linked the Brussels network to an entirely
+separate Berlin resistance group around Harro Schulze-Boysen and Arvid Harnack. More than a hundred people in Berlin were arrested
+in the following months, and many were executed.
+
+In network terms, Moscow had added a single link between two otherwise separate clusters. A simple model shows the effect. Take
+two rings of 21, each organised in cells, and start a roll-up in the first with $p = 0.7$. Without a link between them, the second
+ring is never touched. With one link between the two controllers, the roll-up reaches the second ring half the time, and on
+average takes 36% of it. A ring's security depends on its weakest connection to the outside, not only on its internal structure.
+
+## What no structure can fix
+
+There is one case where the shape of the network is no protection at all: a mole at headquarters. A mole who can read the files
+is linked to every agent the files mention, and betrays each with probability close to 1. In network terms, the mole is a hub
+attached to everyone, with $p = 1$, and the whole ring is lost whatever its field structure.
+
+That is the situation Smiley faces in *Tinker Tailor*, and it is why the only real defence is **compartmentalisation inside the
+headquarters**: making sure that no single officer can see every network. It is also why finding the mole is a problem of a
+different kind, about inferring who had access to what. That is the subject of
+[the next post in the series](../mole-hunt/index.qmd).
+
+## Summary
+
+- A roll-up, in which each arrested member betrays each contact with probability $p$, is a cluster in bond percolation.
+- Structure matters. At $p = 0.5$, a ring of cut-outs loses 15% after a random arrest, a star 28%, cells 29%, cross-linked cells
+  56% and an amateur ring 70%.
+- Above a threshold, $p_c = \langle k\rangle/(\langle k^2\rangle - \langle k\rangle)$, roll-ups run away. Hubs lower the threshold;
+  need-to-know raises it.
+- Cut-outs buy security with delay. The best designs balance the two.
+- A single link between groups can doom both, as it did the Rote Kapelle. No field structure protects against a mole at
+  headquarters.
+
+*Code: [`src/intelligence`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/intelligence): `rings.py` (the model and its checks), `figs_rings.py`, `export_js.py`. The simulator is `rollup.js` in this post's folder.*
+
+## References
+
+- J. le Carré, *Tinker Tailor Soldier Spy* (Hodder & Stoughton, 1974).
+- R. Lindelauf, P. Borm and H. Hamers, "The influence of secrecy on the communication structure of covert networks", *Social Networks* 31, 126 (2009).
+- V. Krebs, "Mapping networks of terrorist cells", *Connections* 24(3), 43 (2002).
+- D. S. Callaway, M. E. J. Newman, S. H. Strogatz and D. J. Watts, ["Network robustness and fragility: percolation on random graphs"](https://arxiv.org/abs/cond-mat/0007300), *Physical Review Letters* 85, 5468 (2000).
+- M. E. J. Newman, *Networks*, 2nd edition (Oxford, 2018), chapter 15 (percolation and network resilience).
+- D. Kempe, J. Kleinberg and É. Tardos, "Maximizing the spread of influence through a social network", *Proceedings of KDD* (2003): the independent cascade model.
+- A. Nelson, *Red Orchestra: The Story of the Berlin Underground and the Circle of Friends Who Resisted Hitler* (Random House, 2009).

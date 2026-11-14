@@ -1,7 +1,7 @@
 ---
 title: "Eigenvectors and Eigenvalues"
 subtitle: "The directions a matrix leaves alone, and why they explain repeated application, stability, vibration, random walks and the shape of data"
-description: "An explainer on eigenvectors and eigenvalues: what a matrix does to the plane, the directions it only stretches, how to find them, diagonalisation and powers of a matrix, complex and repeated eigenvalues, and what they mean in different contexts: Fibonacci growth, Markov chains, stability of dynamical systems, vibration modes, covariance, networks, quantum mechanics and decision weights. With an interactive 2×2 explorer."
+description: "An explainer on eigenvectors and eigenvalues: what a matrix does to the plane, the directions it only stretches, how to find them, diagonalisation and powers of a matrix, what the determinant and trace measure (volume and its rate of change), how covariance, correlation and total variance are built from dot and outer products, complex and repeated eigenvalues, and what they mean in different contexts: Fibonacci growth, Markov chains, stability of dynamical systems, vibration modes, covariance, networks, quantum mechanics and decision weights. With an interactive 2×2 explorer."
 author: "Paul Milne"
 date: "2026-11-13"
 categories: [explainer, linear algebra, eigenvalues, dynamical systems, markov chains]
@@ -138,7 +138,105 @@ $$
 Applying the matrix $k$ times reduces to raising numbers to the $k$th power. In matrix form this is
 **diagonalisation**, $A = V \Lambda V^{-1}$, with the eigenvectors as the columns of $V$ and the eigenvalues on the
 diagonal of $\Lambda$. In the coordinates set by the eigenvectors, the matrix is just a list of independent
-stretches. Most uses of eigenvalues come down to this one idea.
+stretches. Most uses of eigenvalues come down to this one idea. The
+[diagonalisation explainer](../diagonalisation/index.qmd) develops it: functions of a matrix, principal axes, the Fourier
+transform, the SVD, and how computers find eigenvalues by diagonalising step by step.
+
+## Determinant and trace: what they measure
+
+The characteristic equation brought in two numbers, the determinant and the trace. They are worth understanding in
+their own right, because they are the two things about a matrix that do not depend on how you look at it.
+
+### The determinant is a volume
+
+A $2 \times 2$ matrix sends the unit square, spanned by $e_1 = (1, 0)$ and $e_2 = (0, 1)$, to the parallelogram spanned
+by its columns $Ae_1$ and $Ae_2$. The determinant is that parallelogram's area, with a sign:
+
+$$
+\det\begin{pmatrix} a & b \\ c & d \end{pmatrix} = ad - bc .
+$$
+
+The sign records orientation. If $Ae_1$ and $Ae_2$ come in the same anticlockwise order as $e_1$ and $e_2$, the
+determinant is positive; if the order is reversed, as in a reflection, it is negative. In three dimensions it is the
+signed volume of the parallelepiped spanned by the columns, and in $n$ dimensions the $n$-dimensional volume. Since a
+linear map stretches every region by the same factor, **$|\det A|$ is the factor by which $A$ multiplies every area or
+volume.** In the interactive above, the shaded parallelogram is the image of the dashed unit square.
+
+![The unit square (dashed) and its image under four matrices. The example A triples areas. A shear slides the square without changing its area. A reflection keeps the area but reverses the order of the edges: det = −1. A projection flattens the square onto a line: det = 0.](fig_det_area.png)
+
+Several facts follow from the picture:
+
+- **Composition multiplies.** Doing $B$ then $A$ scales areas by $\det B$ and then by $\det A$, so $\det(AB) = \det A\,\det B$.
+- **Zero means collapse.** $\det A = 0$ exactly when $A$ flattens space into something lower-dimensional. Then some
+  nonzero vector is sent to zero, which is an eigenvector with eigenvalue 0, and $A$ has no inverse. This is why
+  $\det(A - \lambda I) = 0$ finds the eigenvalues: it asks for which $\lambda$ the matrix $A - \lambda I$ collapses a direction.
+- **The determinant is the product of the eigenvalues.** In eigenvector coordinates, $A$ stretches by $\lambda_1$ along one
+  axis and $\lambda_2$ along the other, so it scales area by $\lambda_1\lambda_2$. In general $\det A = \lambda_1\lambda_2\cdots\lambda_n$,
+  including complex and repeated eigenvalues.
+- **It does not depend on the coordinates.** A change of basis gives $V^{-1}AV$, and
+  $\det(V^{-1}AV) = \det V^{-1}\det A\det V = \det A$. A volume scaling factor is a geometric fact, not an artefact of the axes.
+
+The determinant has a familiar cousin in three dimensions. The **cross product** $u \times v$ is perpendicular to $u$ and
+$v$, with length equal to the area of the parallelogram they span, and the **triple product** $u \cdot (v \times w)$ is the
+determinant of the matrix with rows $u$, $v$, $w$: the signed volume of the box they span.
+
+Volume scaling is also why the determinant appears whenever variables are changed in an integral. Under a change of
+coordinates, a small box of volume $dx\,dy$ becomes a parallelogram of volume $|\det J|\,dx\,dy$, where $J$ is the
+Jacobian matrix of partial derivatives. Polar coordinates give $|\det J| = r$, hence $r\,dr\,d\phi$. In general relativity
+the same factor becomes $\sqrt{-g}$, the volume element of spacetime ([General Relativity Part 3](/explainers/gr-3-metric-and-spacetime/#the-volume-element)).
+
+### The trace is a rate of change of volume
+
+The trace is the sum of the diagonal entries, $\operatorname{tr} A = a_{11} + a_{22} + \dots + a_{nn}$. Its meaning is less obvious
+than the determinant's, but just as geometric: **the trace is how fast volume grows under a matrix close to the identity.**
+Expanding the determinant of $I + \varepsilon A$ for small $\varepsilon$,
+
+$$
+\det(I + \varepsilon A) = 1 + \varepsilon\,\operatorname{tr} A + O(\varepsilon^2).
+$$
+
+So a map that differs from doing nothing by $\varepsilon A$ changes volumes by a fraction $\varepsilon\operatorname{tr} A$. The trace is the
+derivative of the determinant at the identity.
+
+Run this continuously and the result is exact. Under the flow $\dot x = Ax$, every region's volume grows like
+
+$$
+\text{volume}(t) = \text{volume}(0)\;e^{t\,\operatorname{tr} A}, \qquad\text{because}\qquad \det e^{tA} = e^{t\,\operatorname{tr} A} .
+$$
+
+This is **Liouville's formula**. A flow with negative trace shrinks every region, one with positive trace swells it, and
+one with zero trace preserves area, however much it shears and stretches.
+
+![A disc carried by three linear flows ẋ = Ax, at times 0 to 3. A stable spiral (trace −0.4) shrinks it while turning it. A saddle (trace 0) stretches it in one direction and squeezes it in the other, keeping its area. An unstable node (trace +0.5) swells it. Right: the measured area of each image matches e^(t tr A) exactly.](fig_trace_flow.png)
+
+In vector calculus the trace of the Jacobian of a vector field is its **divergence**, $\nabla\cdot F$, which measures
+exactly this local rate of expansion. Hamiltonian mechanics is the most important case of zero trace: its flows
+preserve volume in phase space, which is why a conservative system cannot have a stable spiral.
+
+The trace shares the determinant's independence from coordinates, through the identity $\operatorname{tr}(AB) = \operatorname{tr}(BA)$:
+$\operatorname{tr}(V^{-1}AV) = \operatorname{tr}(AVV^{-1}) = \operatorname{tr} A$. In diagonal form the trace is plainly $\lambda_1 + \dots + \lambda_n$. In the
+language of the [tensors explainer](/explainers/gr-2-tensors/#operations-on-tensors), the trace is the **contraction** of a
+$(1, 1)$ tensor, $A^\mu{}_\mu$, which is why it comes out the same in every coordinate system.
+
+### All the invariants at once
+
+Trace and determinant are the first and last of a family. Expanding the characteristic polynomial,
+
+$$
+\det(\lambda I - A) = \lambda^n - (\operatorname{tr} A)\,\lambda^{n-1} + \dots + (-1)^n \det A ,
+$$
+
+and every coefficient is unchanged by a change of basis. For a $3 \times 3$ matrix the middle coefficient is the sum of
+the three $2 \times 2$ principal minors, which is also $\lambda_1\lambda_2 + \lambda_1\lambda_3 + \lambda_2\lambda_3$. The coefficients are the
+symmetric functions of the eigenvalues, so between them they carry exactly the same information as the eigenvalues.
+
+For a $2 \times 2$ matrix, the trace and determinant are all there is, which is why they classify every linear
+system in the plane, as the [trace–determinant plane below](#dynamics-stability-and-the-shape-of-motion) shows. The trace is the sum
+of the growth rates, so it says whether areas grow or shrink. The determinant is their product, so its sign says whether
+the two directions agree (a node or spiral) or disagree (a saddle).
+
+All of these identities, and those in the next section, are checked numerically in
+[`src/eigen/check_detrace.py`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/eigen).
 
 ## What they mean in different contexts
 
@@ -263,6 +361,80 @@ decision makers compare criteria in pairs, and the weights are the principal eig
 matrix. If the comparisons were perfectly consistent, the largest eigenvalue would equal the number of criteria
 exactly; how far it exceeds that measures how much the judgements contradict each other.
 
+## Vectors, products and data
+
+The covariance matrix above is where eigenvectors meet data. Underneath it is a simpler idea: a data set is a collection
+of vectors, and almost every statistic of it is built from **products of vectors**.
+
+### Three products
+
+- The **dot product** $u \cdot v = \sum_i u_i v_i = |u|\,|v|\cos\theta$ measures how much two vectors point the same way. It gives
+  lengths ($|v|^2 = v \cdot v$), angles, and projections: the component of $v$ along a unit vector $e$ is $v \cdot e$.
+- The **cross product** and its generalisation, the determinant, measure the area or volume that vectors span: how far
+  they are from pointing the same way.
+- The **outer product** $u\,v^\mathsf{T}$ is a matrix, with entries $u_i v_j$. It has rank 1: applied to $x$, it gives
+  $u\,(v \cdot x)$, a multiple of $u$ scaled by how much $x$ points along $v$. Any matrix is a sum of outer products. A
+  symmetric one, diagonalised, is a sum of outer products of its eigenvectors:
+  $A = \lambda_1 v_1 v_1^\mathsf{T} + \dots + \lambda_n v_n v_n^\mathsf{T}$.
+
+### A data matrix, read two ways
+
+Arrange $n$ observations of $p$ variables as an $n \times p$ matrix $X$, and subtract each column's mean. It can be
+read by rows or by columns.
+
+**By rows**, each observation is a point in $p$-dimensional space: the cloud in the scatter plot. The covariance matrix
+is the average outer product of these points with themselves,
+
+$$
+\Sigma = \frac{1}{n - 1}\sum_{i=1}^n x_i\,x_i^\mathsf{T} = \frac{1}{n - 1}X^\mathsf{T}X .
+$$
+
+Each observation contributes a rank-1 matrix pointing along its own direction, and their average is the shape of the cloud.
+
+**By columns**, each variable is a single vector in $n$-dimensional space, with one component per observation. Then each
+entry of $X^\mathsf{T}X$ is a dot product of two variables, so the covariance is a dot product,
+$\operatorname{cov}(x, y) = \frac{x \cdot y}{n - 1}$, the variance is a squared length, and the **correlation is the cosine of the angle
+between the two variables**:
+
+$$
+r = \frac{x \cdot y}{|x|\,|y|} = \cos\theta .
+$$
+
+Uncorrelated variables are perpendicular vectors; perfectly correlated ones point the same way. This view, in which a
+regression is a projection of one variable onto the span of others, is the geometry behind least squares.
+
+The two readings are tied together: $X^\mathsf{T}X$ (variables, $p \times p$) and $XX^\mathsf{T}$ (observations, $n \times n$) have the same
+nonzero eigenvalues. Their eigenvectors are the two halves of the **singular value decomposition** of $X$, which is how
+PCA is computed in practice.
+
+### Trace and determinant of the covariance
+
+The two invariants of the previous section each say something about the data:
+
+- **The trace is the total variance.** $\operatorname{tr}\Sigma$ is the sum of the variables' variances, and also the average squared
+  distance of the points from their mean. Because it is the sum of the eigenvalues, it is shared out among the principal
+  axes. That is what "91% of the spread lies along the first axis" means: $\lambda_1 / \operatorname{tr}\Sigma$.
+- **The determinant is the generalised variance.** $\det\Sigma$ is the product of the variances along the principal axes,
+  so $\sqrt{\det\Sigma}$ is proportional to the area (or volume) of the data's ellipse. It shrinks when the variables move
+  together. For two variables, $\det\Sigma = \sigma_x^2\,\sigma_y^2\,(1 - r^2)$: the more correlated, the flatter the ellipse.
+
+![Left: two variables drawn as vectors in the space of observations. The correlation is the cosine of the angle between them. Centre: the 400 points from the covariance figure, with tr Σ = 4.46, the total variance, and det Σ = 1.64, the generalised variance. Right: for standardised variables, the determinant of the correlation matrix is 1 − r², and the ellipse collapses towards a line as r approaches 1.](fig_data_products.png)
+
+For the data in the figure, the eigenvalues are 4.06 and 0.40. They add to the trace, 4.46, and multiply to the
+determinant, 1.64. The correlation, 0.78, corresponds to an angle of 38° between the two variables.
+
+When the determinant of a covariance matrix is zero, some combination of the variables has no variance at all: one
+variable is an exact linear combination of the others. In regression this is **perfect multicollinearity**, and the
+coefficients cannot be determined. A determinant close to zero is the warning that they are poorly determined. The
+determinant also sets the height of the multivariate normal density, through the factor $1/\sqrt{(2\pi)^p\det\Sigma}$: the
+probability has to spread over a volume proportional to $\sqrt{\det\Sigma}$.
+
+In machine learning, the same products are everywhere. **Cosine similarity**, the dot product of two normalised vectors,
+is how embedding models compare words and documents (see the [embeddings posts](/ai/embeddings-part-1-words-to-vectors/)).
+**Attention** in a transformer is a matrix of dot products between queries and keys. And a **kernel matrix**, $XX^\mathsf{T}$
+with dot products replaced by a similarity function, is the observation-side reading of a data set, used when the
+observations are easier to compare than to describe.
+
 ## Summary
 
 - An eigenvector is a direction a matrix only stretches; the eigenvalue is the stretch.
@@ -272,8 +444,12 @@ exactly; how far it exceeds that measures how much the judgements contradict eac
 - The largest $|\lambda|$ governs repeated application, and the second-largest sets how fast the system settles.
 - Real parts of eigenvalues decide stability; imaginary parts give oscillation.
 - Symmetric matrices have real eigenvalues and perpendicular eigenvectors, which is what makes PCA possible.
+- The determinant is the factor by which a matrix scales volume, signed by orientation; zero means a direction is lost.
+  The trace is the rate at which volume grows under the flow $\dot x = Ax$. Both are independent of coordinates.
+- Data statistics are products of vectors: covariance is an average outer product, correlation is the cosine of an angle,
+  the trace of the covariance is the total variance and its determinant the generalised variance.
 
-*The figure scripts are in [`src/eigen`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/eigen).*
+*The figure scripts are in [`src/eigen`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/eigen): `figs_eigen.py`, `figs_detrace.py`, and `check_detrace.py` for the identities.*
 
 ## References
 

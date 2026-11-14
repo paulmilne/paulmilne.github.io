@@ -1,0 +1,196 @@
+---
+title: "The Mole Hunt: Barium Meals, Base Rates and Bayes"
+subtitle: "How do you find a traitor among a dozen trusted colleagues? Plant secrets, watch which ones reach the other side, and reason like Bayes. Why the best plants go to carefully chosen groups, why a general purge is a disaster, and why marked documents fail against moles who compare notes"
+description: "Part 2 of the Intelligence series. Mole-hunting as inference: the base-rate fallacy and James Angleton's damaging mole hunt; the canary trap or 'barium meal' as a binary code; group testing, in which a planted secret is fed to a group and the hunter watches for a leak; Bayesian updating when leaks are unreliable; the information-theoretic limit on how few planted secrets can find the mole, and a strategy that comes within 5% of it; and fingerprinting codes that resist collusion. With an interactive mole hunt."
+image: fig_hunt.png
+author: "Paul Milne"
+date: "2026-11-14"
+categories: [intelligence, bayesian inference, information theory, group testing, coding theory]
+resources:
+  - molehunt.js
+format:
+  html:
+    toc: true
+---
+
+```{=html}
+<style>
+.mh-box { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 1rem; align-items: start; margin: 1rem 0; padding: .8rem; border: 1px solid #ddd; border-radius: 8px; }
+.mh-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: .35rem; }
+.mh-card { border: 1px solid #ccd5e2; border-radius: 6px; padding: .3rem .35rem; cursor: pointer; font-size: .78rem; background: #fff; user-select: none; }
+.mh-sel { border: 2px solid #1f5fa8; background: #eef3fa; } .mh-mole { border: 2px solid #d9622b; background: #fbeee6; }
+.mh-name { font-weight: 600; } .mh-bar { height: 6px; background: #eee; border-radius: 3px; margin: .2rem 0 .1rem; } .mh-fill { height: 6px; background: #d9622b; border-radius: 3px; }
+.mh-p { color: #555; font-size: .72rem; }
+.mh-side { display: flex; flex-direction: column; gap: .5rem; font-size: .85rem; } .mh-lab { display: flex; flex-direction: column; gap: .1rem; } .mh-lab input { width: 100%; }
+.mh-btns { display: flex; flex-wrap: wrap; gap: .3rem; }
+.mh-btn { font-size: .78rem; padding: .2rem .5rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.mh-out { display: flex; flex-direction: column; gap: .2rem; } .mh-dim { color: #777; font-size: .8rem; }
+.mh-ok { color: #2a9d6f; font-weight: 600; } .mh-bad { color: #d9622b; font-weight: 600; }
+.mh-log { max-height: 9rem; overflow-y: auto; font-size: .78rem; border-top: 1px solid #eee; padding-top: .3rem; }
+.mh-leak { color: #d9622b; } .mh-quiet { color: #666; }
+@media (max-width: 760px) { .mh-box { grid-template-columns: 1fr; } }
+</style>
+```
+
+In *Tinker Tailor Soldier Spy*, the head of the Circus, known only as Control, is convinced there is a Soviet mole among the
+five men at the top of the service. He gives them code names from the children's rhyme: Tinker, Tailor, Soldier, Poorman, and,
+for George Smiley himself, Beggarman. Control dies before he can find out which. Smiley, brought out of retirement, has to finish
+the job without alerting the mole, by reading files, interviewing the people who left, and working out who could have known what.
+
+[Part 1](../spy-rings-percolation/index.qmd) ended with the observation that no network structure protects against a mole at
+headquarters. This post is about finding one. It is a problem of inference: the hunter cannot observe the mole directly, only
+what reaches the other side. The mathematics is Bayes' theorem, information theory and a branch of combinatorics invented to
+screen soldiers for syphilis.
+
+## The first trap: base rates
+
+The obvious approach is to test everyone. Suppose a service of 500 officers contains one mole, and some screening procedure, a
+polygraph or a review of finances and contacts, flags the mole 90% of the time and wrongly flags an innocent officer 10% of the
+time. That sounds like a good test. Bayes' theorem says otherwise:
+
+$$
+P(\text{mole} \mid \text{flagged}) = \frac{0.9 \times \frac{1}{500}}{0.9 \times \frac{1}{500} + 0.1 \times \frac{499}{500}} \approx 1.8\% .
+$$
+
+About 51 officers are flagged, and each is 98% likely to be innocent. The test is not useless (a flagged officer is about nine
+times as likely to be the mole as one picked at random), but almost everyone it accuses is loyal.
+
+![The probability that a flagged officer really is the mole, for a test that catches the mole 90% of the time, against the number of officers tested. When there is one mole among many, even a 1% false-positive rate means most of the accused are innocent.](fig_baserate.png)
+
+This is not a hypothetical danger. James Jesus Angleton, head of CIA counterintelligence from 1954 to 1975, became convinced,
+largely on the word of the defector Anatoliy Golitsyn, that the CIA was penetrated at a high level. The mole hunt that followed
+cast suspicion on many loyal officers and damaged a number of careers; some were later compensated. In the other direction,
+screening that is not sensitive enough misses the real mole: Aldrich Ames, who betrayed CIA agents in the Soviet Union for nine
+years, passed polygraph examinations in 1986 and 1991. Robert Hanssen of the FBI was identified in 2001 not by any screen but
+from a KGB file bought from a former Russian intelligence officer.
+
+The base rate is why Control's list of five matters so much. With one mole among five suspects, the same test would give a flagged
+suspect a 69% chance of being the mole. Narrowing the field is most of the battle.
+
+## The barium meal
+
+Rather than testing people, a hunter can test information. Give a piece of secret material to some suspects and not others, and
+watch whether it reaches the other side. Peter Wright, the MI5 officer whose memoir *Spycatcher* the British government tried to
+ban, called this a **barium meal**, after the medical test in which a patient swallows barium so that its path through the body
+shows up on an X-ray. Tom Clancy's *Patriot Games* (1987) popularised another name, the **canary trap**: give each suspect a
+copy of a document with slightly different wording, and the version that surfaces names its recipient.
+
+The canary trap is a binary code. Three independent two-way changes, a word here, a figure there, give $2^3 = 8$ distinguishable
+versions; in general $\lceil\log_2 n\rceil$ changes mark $n$ copies:
+
+![Left: a canary trap as a code. Each copy differs from the others in a unique pattern of three small changes, so eight copies can be told apart. Right: if several moles compare their copies, they can spot the places where the copies differ and remove or mix them. Codes that still identify a traitor need to be far longer (dashed lines), as Gábor Tardos showed.](fig_canary.png)
+
+The weakness is collusion. Two moles who compare their copies can see where they differ, and can blend or remove those passages
+before passing them on. Dan Boneh and James Shaw showed in 1998 that this can be defeated by fingerprinting codes with a random
+element. In 2003 Gábor Tardos found codes of the shortest possible length: with $c$ colluders, $n$ copies and a probability $\varepsilon$
+of accusing anyone innocent, $m = 100\,c^2\lceil\ln(n/\varepsilon)\rceil$ variations in his original version. Against two colluders
+and a thousand copies, that is 5,600 marks instead of 10. The same codes are used today to watermark digital films and leaked
+documents.
+
+## Group testing: one secret, several suspects
+
+A canary trap needs a distinctive document for every suspect, and the mole may not pass on documents verbatim. The more flexible
+tool is a planted *fact*: a forthcoming operation, a defector's name, a meeting place. Tell it to a chosen group of suspects, and
+watch whether the other side reacts.
+
+This is **group testing**, invented by Robert Dorfman in 1943. The US Army wanted to screen millions of recruits for syphilis, and
+the test was expensive. Dorfman's idea was to pool blood samples: if a pooled sample is negative, everyone in it is cleared at once.
+Feeding a secret to a group is a pooled test. A leak says the mole is in the group; silence says (if leaks are reliable) that they
+are not.
+
+**The information limit.** Each planted secret has two outcomes, leak or no leak, so it can provide at most one bit of information.
+Identifying one mole among $n$ suspects needs $\log_2 n$ bits: 4 bits for 16 suspects, 6 for 64. So no strategy can be sure of
+success with fewer than $\lceil\log_2 n\rceil$ planted secrets, and splitting the suspects in half each time achieves exactly
+that. Testing suspects one at a time takes $n/2$ secrets on average, which is far worse.
+
+## When leaks are unreliable
+
+Real leaks are noisy in both directions:
+
+- the mole's handlers may not act on everything the mole passes on, precisely to avoid exposing their source. Suppose a secret
+  given to the mole is only acted on with probability $q$;
+- the other side may learn something from another source, or appear to react by coincidence, with probability $f$.
+
+Now no single result is conclusive, and the hunter has to accumulate evidence. Bayes' theorem does it. If $S$ is the group given the
+secret, each suspect's probability of being the mole is multiplied by $q$ if they were in $S$ and it leaked, $1 - q$ if they were in
+$S$ and it did not, $f$ or $1 - f$ if they were not in $S$, and then all the probabilities are rescaled to add to 1.
+
+Which group should get the next secret? A good choice is the group whose outcome is most uncertain, in the precise sense of the
+greatest **expected reduction in entropy**. The entropy $H = -\sum_i p_i\log_2 p_i$ measures, in bits, how much the hunter still does
+not know. This greedy rule usually gives the secret to the most suspected officers, up to roughly half of the total suspicion.
+
+![A simulated hunt among 16 officers, with leaks that happen only 70% of the time when the mole is told and 5% of the time anyway. Left: the suspicion of each officer after each planted secret; blue dots mark who received each secret, and the top row whether it leaked. Right: the uncertainty left, in bits. Seven silences in a row barely change it; then three leaks among the next five secrets concentrate suspicion on the mole.](fig_hunt.png)
+
+With noise, a planted secret carries less than a bit. The most it can carry is the **capacity** of the noisy channel from "mole in the
+group" to "leak", which for $q = 0.7$ and $f = 0.05$ is 0.37 bits. So identifying one of 64 suspects needs at least $6/0.37 \approx 16$
+planted secrets on average, whatever the strategy. Simulations of 150 to 400 hunts show how close each strategy comes (each hunt
+continues until one officer is at least 95% likely to be the mole):
+
+![Average number of planted secrets needed. Solid lines: the noiseless limit, log₂ n. Dashed lines: the limit with noisy leaks, log₂ n divided by the channel capacity. Choosing the most informative group comes within 5% of the limit for 64 suspects.](fig_strategies.png)
+
+| 64 suspects | Reliable leaks | Noisy leaks |
+|:--|--:|--:|
+| one suspect at a time | 30.8 | 74.4 |
+| a random half | 7.3 | 22.7 |
+| the most informative group | **6.0** | **16.8** |
+| information limit | 6 | 16.1 |
+
+With noisy leaks, the informative strategy identified the right officer in 99.3% of hunts. Testing suspects one at a time needs four
+times as many secrets, and every planted secret is a risk: it can alert the mole, or mislead one's own side if it is acted on.
+
+## Try it
+
+One of these sixteen officers is the mole. Click officers to choose who receives the next planted secret, then feed it to them.
+"Smiley's choice" selects the most informative group. Change $q$ and $f$ to make leaks more or less reliable.
+
+```{ojs}
+//| echo: false
+moleView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("molehunt.js", document.baseURI).href);
+  mod.mountMolehunt(host);
+  return host;
+}
+```
+
+Try accusing someone after a single leak, then reveal. With $f = 0.05$ and sixteen suspects, a leak from a group of eight is far
+from proof. Then try reducing $q$: a mole whose handlers act on only a third of what he passes on is very hard to find, which is
+exactly why careful handlers ration their use of a source. Part 4 of this series turns that round, to the codebreakers at
+Bletchley Park rationing their use of Enigma decrypts so as not to reveal that it was broken.
+
+## What real mole hunts look like
+
+Real investigations combine all of these ideas, usually with far less data:
+
+- **Access.** The first step is always to list who could have known a compromised secret. Each betrayal that can be dated and
+  attributed is a group test performed by the enemy: the mole is among those who had access. In 1951, decrypted Soviet traffic from
+  the Venona project showed that an agent code-named Homer had travelled from Washington to New York to see his pregnant wife.
+  Combined with the list of British officials with access to the leaked material, that pointed to Donald Maclean.
+- **Barium meals.** Wright describes MI5 using planted information to test suspicions within the service in the 1960s, with
+  ambiguous results: the noise is large when the other side may simply decline to react.
+- **A trap.** Smiley's own solution is a deliberate test designed to make the mole act, so that the result is not ambiguous. In
+  Bayesian terms, he designs an experiment with $q$ close to 1 and $f$ close to 0.
+
+## Summary
+
+- When one mole hides among many officers, even accurate screening mostly accuses the innocent: base rates dominate.
+- A canary trap is a binary code: $\lceil\log_2 n\rceil$ variations mark $n$ copies. Against moles who compare copies, Tardos codes
+  need about $100c^2\ln(n/\varepsilon)$.
+- Feeding a planted secret to a group is a group test. With reliable leaks, $\lceil\log_2 n\rceil$ secrets suffice, by halving.
+- With unreliable leaks, Bayesian updating accumulates evidence, and choosing the most informative group comes within 5% of the
+  information-theoretic limit of $\log_2 n$ divided by the channel capacity.
+- The handlers' best defence is to act on only some of what the mole provides, which is the same dilemma, seen from the other
+  side, as using broken codes without revealing the break.
+
+*Code: [`src/intelligence`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/intelligence): `mole.py` (the model, strategies and bounds), `figs_mole.py`. The interactive is `molehunt.js` in this post's folder.*
+
+## References
+
+- J. le Carré, *Tinker Tailor Soldier Spy* (Hodder & Stoughton, 1974).
+- P. Wright with P. Greengrass, *Spycatcher* (Viking, 1987).
+- R. Dorfman, "The detection of defective members of large populations", *Annals of Mathematical Statistics* 14, 436 (1943).
+- M. Aldridge, O. Johnson and J. Scarlett, ["Group testing: an information theory perspective"](https://arxiv.org/abs/1902.06002), *Foundations and Trends in Communications and Information Theory* 15, 196 (2019).
+- D. Boneh and J. Shaw, "Collusion-secure fingerprinting for digital data", *IEEE Transactions on Information Theory* 44, 1897 (1998).
+- G. Tardos, "Optimal probabilistic fingerprint codes", *Proceedings of the 35th ACM Symposium on Theory of Computing* (2003).
+- D. C. Martin, *Wilderness of Mirrors* (Harper & Row, 1980), on Angleton's mole hunt.
+- J. E. Haynes and H. Klehr, *Venona: Decoding Soviet Espionage in America* (Yale, 1999).

@@ -1,0 +1,370 @@
+---
+title: "Diagonalisation: Changing to the Right Coordinates"
+subtitle: "Most problems about a matrix become easy in the coordinates set by its eigenvectors. How to change into them, what that buys (powers, exponentials, principal axes, Fourier analysis, compression), when it fails, and how computers actually do it"
+description: "An explainer on diagonalisation, between the eigenvectors and PCA explainers. The recipe A = VΛV⁻¹ as change of coordinates, stretch, change back; when a matrix can be diagonalised and the Jordan form when it cannot; functions of a matrix including the matrix exponential for coupled differential equations; orthogonal diagonalisation of symmetric matrices, quadratic forms and principal axes (with an interactive), the second-derivative test and Sylvester's law of inertia; simultaneous and generalised diagonalisation; the Fourier transform as the diagonaliser of every circulant matrix; the singular value decomposition and low-rank approximation; why the characteristic polynomial is never used in practice (Wilkinson's polynomial), Jacobi's method (with a step-through interactive), the QR algorithm, Lanczos; and the hazards of non-normal matrices."
+image: fig_recipe.png
+author: "Paul Milne"
+date: "2026-11-14"
+categories: [explainer, linear algebra, eigenvalues, numerical methods, fourier]
+resources:
+  - quadform.js
+  - jacobi.js
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+```{=html}
+<style>
+.dg-wrap { display: grid; grid-template-columns: auto minmax(230px, 1fr); gap: 1rem; align-items: start; margin: 1rem 0; }
+.dg-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+.dg-side { display: flex; flex-direction: column; gap: .5rem; font-size: .86rem; min-width: 0; }
+.dg-lab { display: flex; flex-direction: column; gap: .15rem; } .dg-lab input { width: 100%; }
+.dg-btns { display: flex; flex-wrap: wrap; gap: .35rem; }
+.dg-btn { font-size: .8rem; padding: .2rem .55rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.dg-out { display: flex; flex-direction: column; gap: .3rem; } .dg-mat { font-family: monospace; }
+.dg-hot { color: #d9622b; font-weight: 700; } .dg-ok { color: #2a9d6f; font-weight: 600; } .dg-dim { color: #777; font-size: .8rem; }
+.jc-box { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 1rem; align-items: start; margin: 1rem 0; padding: .8rem; border: 1px solid #ddd; border-radius: 8px; }
+.jc-grid { display: grid; gap: 3px; } .jc-cell { font-family: monospace; font-size: .8rem; text-align: right; padding: .35rem .3rem; border-radius: 3px; background: #f4f6fa; }
+.jc-diag { background: #dde6f2; font-weight: 700; } .jc-zeroed { outline: 2px solid #1f5fa8; }
+.jc-side { display: flex; flex-direction: column; gap: .5rem; font-size: .86rem; }
+@media (max-width: 720px) { .dg-wrap, .jc-box { grid-template-columns: 1fr; } }
+</style>
+```
+
+The [eigenvectors explainer](../eigenvectors/index.qmd) showed that a matrix acts on each of its eigenvectors by a
+simple stretch. This explainer is about using that systematically. **Diagonalisation** means changing to the coordinates
+set by the eigenvectors, where the matrix becomes a list of independent stretches, solving the problem there, and changing
+back. It is one of the most useful ideas in applied mathematics, and it is also, in a modified form, how computers find
+eigenvalues in the first place. The [PCA explainer](../pca/index.qmd) is one long application of it.
+
+## The recipe
+
+If an $n \times n$ matrix $A$ has $n$ independent eigenvectors $v_1, \dots, v_n$, with eigenvalues $\lambda_1, \dots, \lambda_n$, put
+the eigenvectors in the columns of a matrix $V$ and the eigenvalues on the diagonal of $\Lambda$. Then $AV = V\Lambda$ (column
+by column, this is $Av_i = \lambda_i v_i$), and since $V$ is invertible,
+
+$$
+\boxed{A = V\Lambda V^{-1}.}
+$$
+
+Read from right to left, it is a three-step recipe. $V^{-1}x$ gives the coordinates of $x$ along the eigenvectors. $\Lambda$
+stretches each coordinate by its eigenvalue. $V$ converts back to ordinary coordinates.
+
+![Left: A = [4 1; 2 3] in ordinary coordinates. Most points move off in a new direction; only along the dotted eigenvector lines is the motion a pure stretch, by 5 and by 2. Centre: the same points in eigen-coordinates, where A is just a stretch along each axis. Right: the recipe.](fig_recipe.png)
+
+For the example, $A = \begin{pmatrix} 4 & 1 \\ 2 & 3 \end{pmatrix}$ has eigenvalues 5 and 2 with eigenvectors $(1, 1)$ and $(-1, 2)$, so
+
+$$
+\begin{pmatrix} 4 & 1 \\ 2 & 3 \end{pmatrix} = \begin{pmatrix} 1 & -1 \\ 1 & 2 \end{pmatrix}\begin{pmatrix} 5 & 0 \\ 0 & 2 \end{pmatrix}\begin{pmatrix} 1 & -1 \\ 1 & 2 \end{pmatrix}^{-1}.
+$$
+
+The point is what happens next. Everything about $A$ that would be hard to compute directly becomes a calculation on the
+numbers 5 and 2.
+
+## When it works, and when it doesn't
+
+A matrix is **diagonalisable** when it has $n$ linearly independent eigenvectors. Two sufficient conditions cover most
+cases met in practice:
+
+- **distinct eigenvalues**: eigenvectors for different eigenvalues are always independent, so $n$ distinct eigenvalues
+  guarantee $n$ independent eigenvectors;
+- **symmetry**: a real symmetric matrix is always diagonalisable, with perpendicular eigenvectors (below).
+
+The failure happens with repeated eigenvalues. Each eigenvalue has an **algebraic multiplicity** (how many times it is a
+root of the characteristic polynomial) and a **geometric multiplicity** (how many independent eigenvectors it has). A matrix
+is diagonalisable exactly when the two agree for every eigenvalue. The shear $\begin{pmatrix} 1 & 1 \\ 0 & 1 \end{pmatrix}$ has the
+eigenvalue 1 twice, but only one eigenvector, $(1, 0)$. Its powers show what goes wrong:
+
+$$
+\begin{pmatrix} 1 & 1 \\ 0 & 1 \end{pmatrix}^k = \begin{pmatrix} 1 & k \\ 0 & 1 \end{pmatrix},
+$$
+
+which grows like $k$ although the only eigenvalue is 1. No stretch along fixed directions does that.
+
+The best that can be done for such a **defective** matrix is the **Jordan form**: block-diagonal, with each block an
+eigenvalue on the diagonal and 1s just above it. For example, $\begin{pmatrix} 3 & 1 \\ -1 & 1 \end{pmatrix}$ has the eigenvalue 2 twice
+with a single eigenvector, and its Jordan form is $\begin{pmatrix} 2 & 1 \\ 0 & 2 \end{pmatrix}$. Jordan blocks produce the polynomial
+factors, like $k\lambda^{k-1}$ or $t\,e^{\lambda t}$, that appear in critically damped oscillators and in repeated roots of
+recurrences. The Jordan form is important in theory but almost never computed numerically, because an arbitrarily small
+perturbation can split the repeated eigenvalue and change the form completely.
+
+## Functions of a matrix
+
+In eigen-coordinates, applying any function to a matrix means applying it to each eigenvalue:
+
+$$
+f(A) = V\,f(\Lambda)\,V^{-1}, \qquad f(\Lambda) = \mathrm{diag}(f(\lambda_1), \dots, f(\lambda_n)).
+$$
+
+**Powers.** $A^k = V\Lambda^kV^{-1}$. For the example,
+$A^k = \frac13\begin{pmatrix} 2\cdot5^k + 2^k & 5^k - 2^k \\ 2\cdot5^k - 2\cdot2^k & 5^k + 2\cdot2^k \end{pmatrix}$, so $A^{10}$ costs
+two exponentials instead of nine matrix products: $A^{10} = \begin{pmatrix} 6510758 & 3254867 \\ 6509734 & 3255891 \end{pmatrix}$. This is
+how the eigenvectors explainer found a closed formula for the Fibonacci numbers.
+
+**Inverses and square roots.** $A^{-1} = V\Lambda^{-1}V^{-1}$, which exists when no eigenvalue is zero. A symmetric matrix with
+positive eigenvalues has a unique positive square root, $V\sqrt\Lambda V^\mathsf{T}$: for $\begin{pmatrix} 5 & 2 \\ 2 & 2 \end{pmatrix}$, with
+eigenvalues 6 and 1, it is $\begin{pmatrix} 2.160 & 0.580 \\ 0.580 & 1.290 \end{pmatrix}$. Square roots of covariance matrices are used
+to generate correlated random numbers and to "whiten" data.
+
+**The exponential, and differential equations.** The system $\dot x = Ax$ has the solution $x(t) = e^{At}x(0)$, where
+$e^{At} = I + At + (At)^2/2! + \dots$ is defined by the usual power series. Diagonalising turns this into
+$e^{At} = Ve^{\Lambda t}V^{-1}$: each eigen-coordinate grows or decays independently as $e^{\lambda_i t}$.
+
+Take two connected tanks that each drain and exchange fluid, with
+$B = \begin{pmatrix} -2 & 1 \\ 1 & -2 \end{pmatrix}$. Its eigenvalues are $-1$, with eigenvector $(1, 1)$, and $-3$, with eigenvector
+$(1, -1)$. So the total amount in the two tanks decays as $e^{-t}$, and the imbalance between them as $e^{-3t}$:
+
+$$
+e^{Bt} = \frac12\begin{pmatrix} e^{-t} + e^{-3t} & e^{-t} - e^{-3t} \\ e^{-t} - e^{-3t} & e^{-t} + e^{-3t} \end{pmatrix}.
+$$
+
+![Left: starting with everything in tank 1, the two amounts converge and then drain together. Right: in eigen-coordinates the motion is two independent exponential decays, the sum at rate 1 and the difference at rate 3.](fig_tanks.png)
+
+The coupled problem has become two uncoupled ones. This is the general strategy for linear systems of differential
+equations, for vibration problems, for linear control systems and for quantum mechanics, where $e^{-iHt/\hbar}$ evolves a state
+in time.
+
+## Symmetric matrices: rotating into principal axes
+
+For a real symmetric matrix, the **spectral theorem** says more: the eigenvalues are real, and the eigenvectors can be chosen
+**orthonormal**. Then $V$ is an orthogonal matrix $Q$, a rotation (possibly with a reflection), and its inverse is just its
+transpose:
+
+$$
+A = Q\Lambda Q^\mathsf{T} = \lambda_1 q_1q_1^\mathsf{T} + \dots + \lambda_n q_nq_n^\mathsf{T}.
+$$
+
+Diagonalising a symmetric matrix is a **rotation of the axes**. Nothing is skewed or stretched by the change of coordinates
+itself, which is why it is numerically safe and geometrically clean.
+
+### Quadratic forms
+
+A symmetric matrix defines a **quadratic form** $q(x) = x^\mathsf{T}Ax$. In two dimensions,
+
+$$
+q(x, y) = ax^2 + 2bxy + cy^2, \qquad A = \begin{pmatrix} a & b \\ b & c \end{pmatrix}.
+$$
+
+The cross term $2bxy$ is what makes the curve $q = 1$ hard to recognise. In rotated coordinates $x' = Q^\mathsf{T}x$ along the
+eigenvectors it disappears:
+
+$$
+q = \lambda_1 x'^2 + \lambda_2 y'^2 .
+$$
+
+So the curve $q = 1$ is an ellipse with semi-axes $1/\sqrt{\lambda_1}$ and $1/\sqrt{\lambda_2}$ if both eigenvalues are positive, a
+hyperbola if they have opposite signs, and a pair of lines if one is zero. For $5x^2 + 4xy + 2y^2 = 1$, the eigenvalues are 6
+and 1, so it is an ellipse with semi-axes $1/\sqrt6$ and 1, its long axis along the eigenvector of the *smaller* eigenvalue.
+Turn the axes yourself, or let the button find the angle:
+
+```{ojs}
+//| echo: false
+quadView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("quadform.js", document.baseURI).href);
+  mod.mountQuadform(host);
+  return host;
+}
+```
+
+The angle that removes the cross term satisfies $\tan 2\varphi = 2b/(a - c)$. That one rotation, which zeroes one
+off-diagonal pair, is exactly the step that Jacobi's eigenvalue algorithm repeats on larger matrices, as described further down.
+
+### Where quadratic forms appear
+
+- **The second-derivative test.** Near a critical point, a function of several variables looks like a quadratic form whose
+  matrix is the **Hessian**, the matrix of second derivatives. Its eigenvalues decide the type: all positive, a minimum;
+  all negative, a maximum; mixed, a saddle. For $f = x^2 + 3xy + y^2$, the Hessian $\begin{pmatrix} 2 & 3 \\ 3 & 2 \end{pmatrix}$ has
+  eigenvalues 5 and −1, so the origin is a saddle, although $f$ increases along both axes.
+- **Energy.** Kinetic and potential energies near equilibrium are quadratic forms in the velocities and displacements;
+  diagonalising them finds the normal modes.
+- **Covariance.** The density of a multivariate normal distribution is $\propto e^{-\frac12 x^\mathsf{T}\Sigma^{-1}x}$, a quadratic form
+  whose principal axes are the principal components (see [PCA](../pca/index.qmd)).
+- **Spacetime.** A metric is a quadratic form on each tangent space. **Sylvester's law of inertia** says that however you
+  choose the basis, the numbers of positive, negative and zero eigenvalues do not change. That count is the metric's
+  **signature**, $(-, +, +, +)$ for spacetime, used in [General Relativity Part 3](/explainers/gr-3-metric-and-spacetime/) and in
+  [Metrics](/explainers/metrics/).
+
+## Two matrices at once
+
+**Commuting matrices.** Two diagonalisable matrices can be diagonalised by the **same** change of basis if and only if they
+commute, $AB = BA$. In quantum mechanics this is the statement that two observables can have definite values together exactly
+when their operators commute: position and momentum do not, so they cannot.
+
+**The generalised eigenproblem.** Vibration problems with unequal masses lead to $Kv = \omega^2Mv$, where $K$ is the stiffness
+matrix and $M$ the mass matrix. If both are symmetric and $M$ is positive definite, a single change of basis diagonalises both,
+with eigenvectors that are perpendicular in the sense $v_i^\mathsf{T}Mv_j = 0$. For two masses $m$ and $2m$ between three equal
+springs $k$, the natural frequencies are $\omega^2 = 0.634\,k/m$ and $2.366\,k/m$, and the heavier mass moves less in the faster
+mode. (With equal masses, the eigenvectors explainer found $k/m$ and $3k/m$.)
+
+## The Fourier transform diagonalises convolution
+
+Sometimes the eigenvectors are known in advance for a whole family of matrices. The most important case: every
+**circulant** matrix, in which each row is the previous one shifted one place to the right with wrap-around, has the same
+eigenvectors, the discrete Fourier modes
+
+$$
+f_k(j) = e^{2\pi i jk/n}, \qquad k = 0, 1, \dots, n - 1 .
+$$
+
+The reason is that a circulant matrix commutes with the cyclic shift, and the Fourier modes are the eigenvectors of the shift.
+Multiplying by a circulant matrix is a **circular convolution**, which is what a filter, a blur, or a discretised derivative
+on a periodic domain does. So:
+
+- the change of basis to eigen-coordinates is the **discrete Fourier transform**, computed by the FFT in $O(n\log n)$ operations
+  rather than the $O(n^2)$ of a general change of basis;
+- in those coordinates, convolution becomes multiplication by the eigenvalues, which form the Fourier transform of the filter.
+  That is the **convolution theorem**.
+
+The second-difference matrix on a ring, which models diffusion, is circulant. Its eigenvalues are $2\cos(2\pi k/n) - 2$:
+short-wavelength modes (large $k$) have the most negative eigenvalues and so decay fastest.
+
+![Left: Fourier modes on a ring of 64 points, each an eigenvector of the ring's second-difference matrix, with its eigenvalue. Right: heat spreading from a single hot point. In Fourier coordinates, each mode simply decays at its own rate; the sharp spike is smoothed because its high-frequency modes die first. The curves are computed by FFT and agree with the matrix exponential to machine precision.](fig_fourier.png)
+
+This is why Fourier analysis is everywhere in signal processing, image processing and the solution of linear differential
+equations with constant coefficients: those problems are diagonalised by the same basis, and that basis can be computed
+quickly.
+
+## The SVD: diagonalising any matrix
+
+Diagonalisation needs a square matrix, and works cleanly only for some. The **singular value decomposition** works for every
+matrix, square or rectangular, at the cost of using **two** orthonormal bases, one for the input and one for the output:
+
+$$
+G = U\Sigma V^\mathsf{T},
+$$
+
+with $U$ and $V$ orthogonal and $\Sigma$ diagonal with non-negative entries, the **singular values** $\sigma_1 \ge \sigma_2 \ge \dots$.
+Geometrically, every linear map is a rotation, then a stretch along the axes, then another rotation:
+
+![The SVD as three steps. The unit circle is rotated by Vᵀ, stretched by the singular values along the axes, and rotated by U, giving the ellipse that G makes of the circle. The right singular vectors (arrows) are carried to the axes of the ellipse.](fig_svd.png)
+
+The SVD comes from diagonalising two symmetric matrices: $G^\mathsf{T}G = V\Sigma^2V^\mathsf{T}$ and $GG^\mathsf{T} = U\Sigma^2U^\mathsf{T}$. For a
+symmetric positive definite matrix, the SVD and the eigendecomposition are the same thing.
+
+Its most important application is **low-rank approximation**. Keeping only the largest $r$ singular values gives the matrix of
+rank $r$ closest to $G$ (the **Eckart–Young theorem**), with an error set exactly by the singular values discarded:
+
+![An image of 160 × 240 numbers, approximated by keeping its largest singular values. Rank 10, which needs a tenth of the numbers, keeps the large-scale structure; rank 30 is hard to tell from the original. The error is the root-mean-square of the dropped singular values, relative to all of them.](fig_lowrank.png)
+
+The same idea underlies PCA (the SVD of the centred data matrix), recommendation systems, latent semantic analysis of text,
+and the compression of large neural networks.
+
+## How computers actually do it
+
+### Not by the characteristic polynomial
+
+Textbooks find eigenvalues as the roots of $\det(A - \lambda I) = 0$. No numerical library does, for two reasons. Polynomials of
+degree five and above have no general formula for their roots. Worse, the roots of a polynomial can be fantastically sensitive
+to its coefficients.
+
+James Wilkinson's example is the polynomial $(x - 1)(x - 2)\cdots(x - 20)$, whose roots are obviously the integers 1 to 20. Its
+coefficient of $x^{19}$ is $-210$. Change that to $-210 - 2^{-23}$, a relative change of six parts in ten billion, and solve
+again (with 60-digit arithmetic, so that rounding is not the issue):
+
+![The 20 roots of Wilkinson's polynomial, and the roots after one coefficient is changed by 2⁻²³. Ten of the roots become five complex pairs, some with imaginary parts near 3.](fig_wilkinson.png)
+
+Ten of the twenty roots have turned into complex pairs. Yet the matrix $\mathrm{diag}(1, 2, \dots, 20)$, whose characteristic
+polynomial this is, has perfectly well-behaved eigenvalues. Forming the polynomial throws away the structure that makes the
+problem easy. Wilkinson called this discovery, made in the 1950s, "the most traumatic experience in my career as a numerical
+analyst".
+
+### By diagonalising, step by step
+
+What computers do instead is the reverse of the textbook order. They do not find eigenvalues and then diagonalise; they
+**diagonalise, and read the eigenvalues off the result**. Each step replaces $A$ by $Q^\mathsf{T}AQ$ with $Q$ orthogonal. Such a
+**similarity transform** leaves the eigenvalues unchanged and is numerically stable, and the steps are chosen to push the
+off-diagonal entries towards zero.
+
+**Jacobi's method** (Carl Jacobi, 1846) is the most direct. Find the largest off-diagonal entry of a symmetric matrix and apply
+the plane rotation that makes it zero: the same rotation as in the quadratic-form interactive above, applied to one pair of
+coordinates at a time. The next rotation spoils some zeros made earlier, but the total size of the off-diagonal part always
+falls, and the matrix converges to a diagonal one. The diagonal holds the eigenvalues, and the product of all the rotations
+holds the eigenvectors. Step through it:
+
+```{ojs}
+//| echo: false
+jacobiView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("jacobi.js", document.baseURI).href);
+  mod.mountJacobi(host);
+  return host;
+}
+```
+
+For the starting matrix, 19 rotations bring the off-diagonal part below $10^{-12}$, and the diagonal then agrees with the
+eigenvalues computed by NumPy, $5.941107$, $2.903499$, $2.268664$ and $-0.613270$, to every digit shown.
+
+**The QR algorithm** (John Francis and Vera Kublanovskaya, independently, 1961) is what LAPACK, NumPy and MATLAB actually
+use. It factorises $A = QR$ into an orthogonal and a triangular matrix, then forms $RQ = Q^\mathsf{T}AQ$, another similarity
+transform, and repeats. On its own it converges slowly. Two refinements make it one of the great algorithms of the twentieth
+century:
+
+- a single preliminary pass reduces the matrix to **tridiagonal** form (or Hessenberg form if not symmetric), which makes each
+  step cheap;
+- **shifts** apply each step to $A - \mu I$, with $\mu$ an estimate of an eigenvalue. Then one row converges extremely fast,
+  roughly tripling its number of correct digits each step, and can be set aside, **deflating** the problem by one.
+
+![Left: the unshifted QR algorithm and Jacobi's method on the 4 × 4 matrix, measured by the size of the whole off-diagonal part. Right: QR with shifts works on one row at a time, each converging in two or three steps; the whole matrix is diagonal after 7 steps.](fig_algorithms.png)
+
+For a general, non-symmetric matrix the QR algorithm converges to the **Schur form**: upper triangular, with the eigenvalues on
+the diagonal, obtained by an orthogonal change of basis. It always exists, even for defective matrices, and is the stable
+substitute for the Jordan form.
+
+### Very large matrices
+
+A matrix with millions of rows, such as the link matrix of the web or the stiffness matrix of an aircraft, cannot be transformed
+as a whole, but it can be multiplied by a vector cheaply if it is sparse. **Power iteration**, multiplying a vector by $A$ again and
+again, finds the dominant eigenvector, as in the eigenvectors explainer and in PageRank. **Lanczos** (for symmetric matrices) and
+**Arnoldi** (for general ones) keep all the vectors $x, Ax, A^2x, \dots$ that power iteration throws away, use them to build a small
+subspace, and diagonalise the matrix restricted to it. Its eigenvalues, found by QR, approximate the extreme eigenvalues of the
+huge matrix remarkably well. `scipy.sparse.linalg.eigsh` is Lanczos.
+
+## A warning: nearly parallel eigenvectors
+
+Diagonalisation can be numerically dangerous when the eigenvectors are nearly parallel, which happens for **non-normal**
+matrices, those with $AA^\mathsf{T} \ne A^\mathsf{T}A$. Then $V$ is close to singular, and $V^{-1}$ amplifies errors. The eigenvalues also stop
+telling the whole story.
+
+The matrices $\mathrm{diag}(-1, -2)$ and $\begin{pmatrix} -1 & 10 \\ 0 & -2 \end{pmatrix}$ have the same eigenvalues, so both systems
+$\dot x = Ax$ are stable. But the second has eigenvectors $(1, 0)$ and $(1, -0.1)$, at about 6° to each other, and the condition
+number of its eigenvector matrix is 20. Started from the wrong direction, its solutions grow by a factor of up to 2.56 before
+they decay:
+
+![Left: the largest possible amplification of a starting vector, for a normal and a non-normal matrix with the same eigenvalues. Right: a trajectory of the non-normal system swings out from (0, 1) to x₁ ≈ 2.5 before decaying, because it is the small difference between two nearly parallel eigenvector components.](fig_nonnormal.png)
+
+Transient growth of this kind matters in practice. It is part of the explanation of how smooth flow in a pipe becomes turbulent
+although every eigenvalue of the linearised equations predicts decay, and it can push a nonlinear system out of the region where
+the linear analysis holds. For non-normal problems, the singular values of $e^{At}$, or the pseudospectrum, say more than the
+eigenvalues do.
+
+## Summary
+
+- Diagonalising, $A = V\Lambda V^{-1}$, means changing to eigen-coordinates, stretching each coordinate, and changing back.
+- It works when there are $n$ independent eigenvectors: always for distinct eigenvalues and for symmetric matrices. Defective
+  matrices have a Jordan form instead.
+- Functions of a matrix act on its eigenvalues: $f(A) = Vf(\Lambda)V^{-1}$. Powers, inverses, square roots and the matrix
+  exponential, which solves $\dot x = Ax$, all follow.
+- A symmetric matrix is diagonalised by a rotation. That rotation removes the cross terms from a quadratic form, giving its
+  principal axes; the signs of the eigenvalues classify it, and Sylvester's law makes their count a coordinate-free fact.
+- Commuting matrices share eigenvectors; the Fourier transform diagonalises every circulant matrix, which turns convolution
+  into multiplication.
+- The SVD diagonalises any matrix with two rotations. Truncating it gives the best low-rank approximation.
+- Computers never use the characteristic polynomial. They diagonalise by repeated orthogonal similarity transforms (Jacobi,
+  and the shifted QR algorithm) or, for huge sparse matrices, by Lanczos and Arnoldi.
+- Nearly parallel eigenvectors are a warning: for non-normal matrices, eigenvalues can hide large transient growth.
+
+*Code: [`src/diag`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/diag): `check.py` (every number quoted, with SymPy, NumPy and 60-digit mpmath), `figs.py`. The interactives are `quadform.js` and `jacobi.js` in this post's folder.*
+
+## References
+
+- G. Strang, *Introduction to Linear Algebra*, 6th edition, Wellesley-Cambridge Press (2023), chapters 6 and 7.
+- L. N. Trefethen and D. Bau, *Numerical Linear Algebra*, SIAM (1997), lectures 24–33 (eigenvalue algorithms) and 4–5 (the SVD).
+- G. H. Golub and C. F. Van Loan, *Matrix Computations*, 4th edition, Johns Hopkins (2013), chapters 7–8.
+- J. H. Wilkinson, "The perfidious polynomial", in *Studies in Numerical Analysis*, ed. G. H. Golub, MAA (1984).
+- C. G. J. Jacobi, "Über ein leichtes Verfahren, die in der Theorie der Säcularstörungen vorkommenden Gleichungen numerisch aufzulösen", *Journal für die reine und angewandte Mathematik* 30, 51 (1846).
+- J. G. F. Francis, "The QR transformation", *The Computer Journal* 4, 265 and 332 (1961–62).
+- L. N. Trefethen and M. Embree, *Spectra and Pseudospectra: The Behavior of Nonnormal Matrices and Operators*, Princeton (2005).
+- C. Eckart and G. Young, "The approximation of one matrix by another of lower rank", *Psychometrika* 1, 211 (1936).
