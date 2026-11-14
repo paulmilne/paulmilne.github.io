@@ -1,0 +1,227 @@
+---
+title: "Using Ultra Without Blowing It"
+subtitle: "Bletchley Park could read the enemy's signals. Every time the British acted on them, they risked telling the Germans so. A model of the dilemma as a detection problem: the German statistician's alarm, the cover stories that kept it quiet, how much could safely be used, and the decibans that Turing invented to break the cipher in the first place"
+description: "Part 4 of the Intelligence series. Using decrypted Enigma traffic (Ultra) without revealing the break, modelled as sequential change detection: each attack on an Axis convoy is evidence for a German analyst running a CUSUM test. Attacks with a reconnaissance 'sighting' as cover carry a log-likelihood ratio of +0.41; unexplained attacks carry +2.30, most of the way to the alarm in one step. The optimum is to attack about 37% of convoys with cover, versus 20% without Ultra; at a 5% risk of losing Ultra, 27%. Plus Turing's decibans and Banburismus as the same sequential test, run by the other side. With an interactive convoy war."
+image: fig_frontier.png
+author: "Paul Milne"
+date: "2026-11-14"
+categories: [intelligence, bayesian inference, sequential analysis, history]
+resources:
+  - ultra.js
+format:
+  html:
+    toc: true
+---
+
+```{=html}
+<style>
+.ux-wrap { display: grid; grid-template-columns: auto minmax(240px, 1fr); gap: 1rem; align-items: start; margin: 1rem 0; }
+.ux-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+.ux-side { display: flex; flex-direction: column; gap: .5rem; font-size: .85rem; min-width: 0; } .ux-lab { display: flex; flex-direction: column; gap: .1rem; } .ux-lab input { width: 100%; }
+.ux-btns { display: flex; flex-wrap: wrap; gap: .35rem; }
+.ux-btn { font-size: .8rem; padding: .2rem .55rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.ux-out { display: flex; flex-direction: column; gap: .2rem; } .ux-dim { color: #777; font-size: .8rem; }
+@media (max-width: 720px) { .ux-wrap { grid-template-columns: 1fr; } }
+</style>
+```
+
+In *Tinker Tailor Soldier Spy*, the Circus is fed a stream of high-grade Soviet intelligence, codenamed Witchcraft, and the
+question Smiley eventually asks is not whether it is good but why the other side lets it flow. Every source has this problem
+in reverse: the more you use it, the more you reveal that you have it. The largest real example is **Ultra**, the intelligence
+that Bletchley Park produced by reading German and Italian ciphers, Enigma above all.
+
+[Part 3](../double-cross/index.qmd) was about giving the enemy true information to keep a lie believable. This part is the mirror
+image: using information that the enemy believes is secret, without letting it notice. The mathematics is the same kind
+(evidence accumulating in log-odds) but the British are now on the other side of the test.
+
+## The dilemma
+
+In 1941 and 1942 Rommel's army in North Africa depended on convoys from Italy, and Bletchley could often read the signals giving
+their sailing times and routes. Sinking every one would have been easy for a few months, and then the Germans would have changed
+the cipher. Masterman's problem in Part 3 was to keep a source credible; here the problem is to keep a **leak** invisible.
+
+The British rule, as described in the official history by Harry Hinsley and in many accounts since, was that no attack based on
+Ultra should be made unless the enemy could believe it had another explanation. For the convoys the usual explanation was an
+aircraft: a reconnaissance plane from Malta was sent to fly where the Germans would see it, and to report the convoy by radio,
+before the strike went in. To the Germans, the convoy had been unlucky enough to be spotted.
+
+How much use could the British make of Ultra before the pattern gave it away? That depends on what the other side would do with
+the pattern, so we need a model of the German analyst.
+
+## The German analyst's test
+
+Suppose a German staff officer keeps a record of every convoy and classifies its fate in one of three ways:
+
+- **covered**: attacked after being spotted by an aircraft;
+- **uncovered**: attacked with no visible explanation, for example at night with no sighting;
+- **untouched**.
+
+If the cipher is secure, the British can find convoys only by reconnaissance, and he expects the proportions $P_0 = (0.20, 0.02, 0.78)$:
+one convoy in five spotted and attacked, a few attacked by chance (a submarine that happened to be there), the rest left alone. If the
+cipher were broken, he would expect something like $P_1 = (0.30, 0.20, 0.50)$: more attacks of both kinds, and many more of the
+unexplained kind. These numbers are illustrative; the conclusions depend on their shape, not their exact values.
+
+Each convoy then contributes a **log-likelihood ratio** to the evidence that the cipher is broken:
+
+$$
+\log\frac{P_1}{P_0} = \bigl(\underbrace{+0.41}_{\text{covered}},\; \underbrace{+2.30}_{\text{uncovered}},\; \underbrace{-0.45}_{\text{untouched}}\bigr).
+$$
+
+An attacked convoy, even one that was spotted first, is mild evidence of a break. An unexplained attack is strong evidence: on its own
+it multiplies the odds by ten. An untouched convoy is evidence that the cipher is secure.
+
+The analyst does not know when (or whether) the break happened, so he should look for a change, not test one fixed hypothesis. The
+standard tool for that is the **CUSUM** test of E. S. Page (1954): add up the log-likelihood ratios, but never let the total fall below
+zero, and raise the alarm when it passes a threshold $h$:
+
+$$
+S_n = \max\bigl(0,\; S_{n-1} + \log\tfrac{P_1(o_n)}{P_0(o_n)}\bigr), \qquad \text{alarm when } S_n > h .
+$$
+
+Resetting at zero means old evidence of security does not cancel new evidence of a break. CUSUM is the optimal detector of a change in
+a well-defined sense (it minimises the worst-case delay for a given false-alarm rate). The Germans did not have it, which is a point we
+return to below; the model gives them the best available tool so as to ask how careful the British had to be. With $h = \log 19 = 2.94$,
+the analyst raises the alarm at 19:1 odds and, in the model, the cipher is changed and Ultra is lost.
+
+![Sample CUSUM traces over 300 convoys for three policies. Grey: reconnaissance alone, no Ultra (20% of convoys attacked, all covered). Blue: Ultra used with cover stories on 37.5% of convoys. Orange: reconnaissance plus 5% of convoys attacked using Ultra without cover. Each cross is an alarm. Uncovered attacks jump the evidence most of the way to the threshold in one step.](fig_cusum.png)
+
+## Drift and jumps
+
+Write $x_c$ for the fraction of convoys attacked with cover and $x_u$ for the fraction attacked without. The expected evidence per convoy is
+
+$$
+\Delta = 0.41\,x_c + 2.30\,x_u - 0.45\,(1 - x_c - x_u).
+$$
+
+With reconnaissance alone ($x_c = 0.2$, $x_u = 0$) the drift is $-0.27$ per convoy: the record looks like a secure cipher, as it should.
+The drift reaches zero at $x_c = 0.52$ if every attack is covered, but at only $x_u = 0.10$ of extra uncovered attacks.
+
+Zero drift is not the safe limit, though. The CUSUM is a random walk with a floor at zero, and a walk with zero drift eventually
+crosses any threshold. What matters is the size of the steps as well as their average. A covered attack is a small step, and the
+untouched convoys pull the total back down before many accumulate. An uncovered attack is a step of 2.30 against a threshold of 2.94:
+any two in a short run, or one on top of some unlucky covered attacks, ends Ultra. That is why one unexplained attack in a hundred
+convoys, on top of genuine reconnaissance, gives the Germans a 46% chance of detecting the break within 300 convoys, and one in twenty
+makes it almost certain, usually within 60.
+
+## How much can be used?
+
+Count every convoy attacked over a campaign of 300, including those attacked after an alarm, when the British are back to
+reconnaissance alone. Then there is an optimum: attack too few and Ultra is wasted, too many and it is lost early.
+
+![Left: convoys attacked against the probability that the Germans detect the break, as the covered fraction rises from 0.20 (blue, labelled) and as uncovered attacks are added to reconnaissance (orange). Right: expected attacks over the whole grid of policies; the star is the best.](fig_frontier.png)
+
+The numbers, from 4,000 simulated campaigns per policy:
+
+| Policy | Covered $x_c$ | Uncovered $x_u$ | Convoys attacked (of 300) | Ultra lost |
+|---|---|---|---|---|
+| No Ultra: reconnaissance only | 0.20 | 0 | 60 | 0.2% |
+| Ultra, cautious | 0.275 | 0 | 82 | 3% |
+| Ultra, best on average | 0.375 | 0 | 102 | 38% |
+| Ultra, overused | 0.50 | 0 | 84 | 99% |
+| Reconnaissance + unexplained attacks | 0.20 | 0.05 | 63 | 99% |
+
+Three things stand out.
+
+1. **Cover stories are what make Ultra usable.** With every attack covered, the British can attack 70% more convoys than with
+   reconnaissance alone (102 against 60). Without cover, Ultra adds almost nothing: it is found out so quickly that the campaign is
+   fought on reconnaissance anyway.
+2. **The best policy on average still loses Ultra 38% of the time.** That is a poor bargain when Ultra is worth more than one
+   campaign: it was used against the U-boats, the Luftwaffe and the German army for the rest of the war. A planner who valued the
+   future would choose the cautious row: 37% more attacks than reconnaissance alone, at a 3% risk.
+3. **Over-use loses even in the short run.** At $x_c = 0.5$ the alarm comes after about 75 convoys and the total falls to 84.
+
+The model's moral is the one Bletchley drew: use only what can be explained, and less than you could.
+
+## Run the convoy war
+
+Choose how often convoys are attacked with a cover story and without one. The upper chart is the German analyst's evidence; the strip
+below shows each convoy's fate. "Fight 2,000 campaigns" gives the averages.
+
+```{ojs}
+//| echo: false
+ultraView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("ultra.js", document.baseURI).href);
+  mod.mountUltra(host);
+  return host;
+}
+```
+
+Try adding a single percent of uncovered attacks to a cautious covered policy, and watch the probability of losing Ultra.
+
+## What the Germans did
+
+In reality there was no German CUSUM. There were suspicions and inquiries. After the *Bismarck* was found and sunk in May 1941, and
+again as supply ships and U-boats were lost, the German navy investigated whether its signals were being read. Each time it concluded
+that Enigma was secure and looked for other explanations: spies, traitors, and above all Allied radar and direction-finding. Dönitz
+had his doubts about the U-boat cipher and tightened procedures, and the four-rotor naval Enigma of February 1942 shut Bletchley out of
+the U-boat traffic for most of that year, but the conclusion that the machine itself had been broken was never reached.
+
+Part of the reason is in the model. A cover story does not just add a plausible explanation; it makes the evidence ambiguous, because
+covered attacks are only weak evidence. And the alternative explanations the Germans believed, radar and spies, also predicted more
+attacks, so a rising attack rate did not single out the cipher. The rest is the prior. Like the Abwehr in Part 3, the German signals
+authorities started from near-certainty that Enigma could not be broken, and evidence that would have moved an open mind did not move
+theirs.
+
+Two well-known stories should be treated with care. It is often said that Churchill knew from Ultra that Coventry would be bombed on 14
+November 1940 and let it happen to protect the secret. The official history shows that the target was not identified from Ultra in time;
+the story comes from an early, unreliable account. And there is a story, told in several histories, that when a convoy was sunk in
+weather that made a reconnaissance sighting implausible, the British sent a message in a cipher they knew the Germans could read,
+congratulating a fictitious agent network in Naples on its information. Whether or not it happened as told, it is exactly the right move
+in the model: replace an uncovered attack (+2.30) with a covered one by supplying the explanation after the event.
+
+## Turing's decibans: the same test, the other way round
+
+Ultra existed because Bletchley had already won a sequential-testing problem of its own. The mathematics that Alan Turing devised for
+it is the same as the German analyst's, applied by the British to the cipher.
+
+Turing measured evidence in **bans**, after the town of Banbury where the scoring sheets were printed. A ban is a factor of 10 in the odds,
+and a **deciban** a tenth of that: a factor of $10^{0.1} \approx 1.26$. I. J. Good, who worked with Turing, later described the deciban as
+about the smallest change in the weight of evidence that a person can perceive. Weights of evidence add, so a long calculation could be
+done by clerks summing small whole numbers.
+
+The technique Turing called **Banburismus** attacked the naval Enigma by comparing pairs of messages. Two messages enciphered with the
+machine at the same positions agree, letter for letter, exactly where their plaintexts agree; two at unrelated positions agree only by
+chance. In German, two letters picked from two texts agree with probability $\kappa = \sum p_i^2 \approx 0.076$, about 1 in 13 (Bletchley's
+working figure for naval traffic, with its own vocabulary, was nearer 1 in 17), against 1 in 26 for random letters. Slide one message along
+the other: at the right offset, repeats are about twice as common. Each repeated letter is worth
+
+$$
+10\log_{10}\frac{\kappa}{1/26} = +3.0 \text{ decibans}, \qquad\text{each non-repeat } 10\log_{10}\frac{1 - \kappa}{25/26} = -0.17 \text{ decibans}.
+$$
+
+![Left: the total weight of evidence from 60 overlapping letters, for the right alignment (blue) and a wrong one (grey). They overlap heavily: one pair of short messages is not enough. Right: running totals for six right and six wrong alignments, continued until one reaches 100:1 (±20 decibans) either way.](fig_banburismus.png)
+
+Single letters are weak evidence, which is why the real method scored repeated runs of two, three or more letters (much stronger
+evidence, since a repeated four-letter run almost never happens by chance) and combined many message pairs. The right panel is the idea
+in its pure form: keep adding evidence and **stop as soon as it is decisive**. In the simulation, reaching 100:1 takes about 300 letters
+on average, and the decision is right about 99% of the time either way.
+
+This is the **sequential probability ratio test**. Abraham Wald published it in the United States in 1945, after developing it for
+munitions testing; Turing had used it at Bletchley in 1940, and the British work stayed secret for decades. The German analyst's CUSUM
+is a descendant: a sequential test that restarts itself when the evidence goes the wrong way.
+
+## Summary
+
+- Using decrypted intelligence is a detection problem for the enemy. Every action is evidence, and the right measure of evidence is the
+  log-likelihood ratio.
+- An attack with a cover story carries little evidence (+0.41 in the model); an unexplained one carries a great deal (+2.30, most of the
+  way to a 19:1 alarm). Cover stories more than double the attack rate that can be sustained.
+- The variance of the evidence matters, not only its average. Large, rare jumps trip a change detector even when the average drift is
+  negative.
+- At the optimum on average, about 37% of convoys are attacked rather than 20%, at a 38% risk of losing Ultra. Valuing the future, the
+  cautious policy (27%, 3% risk) is better.
+- Turing's decibans and Banburismus are the same mathematics, used to break the cipher: add weights of evidence and stop when they are
+  decisive, the sequential probability ratio test that Wald published in 1945.
+
+*Code: [`src/intelligence`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/intelligence): `ultra.py` (the convoy model and the policy grid), `figs_ultra.py` (the figures and the Banburismus simulation). The interactive is `ultra.js` in this post's folder; it reproduces the Python results.*
+
+## References
+
+- F. H. Hinsley et al., *British Intelligence in the Second World War*, vols. 1–2 (HMSO, 1979–81), the official history.
+- F. H. Hinsley and A. Stripp (eds.), *Codebreakers: The Inside Story of Bletchley Park* (Oxford, 1993).
+- I. J. Good, "Studies in the history of probability and statistics XXXVII: A. M. Turing's statistical work in World War II", *Biometrika* 66, 393 (1979).
+- A. Wald, "Sequential tests of statistical hypotheses", *Annals of Mathematical Statistics* 16, 117 (1945).
+- E. S. Page, "Continuous inspection schemes", *Biometrika* 41, 100 (1954).
+- R. Erskine, "Enigma's security: what the Germans really knew", in R. Erskine and M. Smith (eds.), *Action This Day* (Bantam, 2001).
+- J. le Carré, *Tinker Tailor Soldier Spy* (Hodder & Stoughton, 1974).

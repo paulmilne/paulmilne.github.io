@@ -1,0 +1,187 @@
+---
+title: "The Double Cross System: The Price of Credibility"
+subtitle: "In the Second World War, every German agent in Britain was working for the British. To keep the Germans believing them, MI5 had to give away real secrets. How many? A Bayesian model of credibility, the optimal sacrifice, the corroboration that wasn't, and the D-Day warning that arrived too late"
+description: "Part 3 of the Intelligence series. The Double Cross System modelled as a credibility game: the Abwehr updates its trust in an agent by Bayes from how often the agent delivers important true information; the break-even fraction of real secrets the British had to sacrifice (14.6% under the model's assumptions) and the optimal sacrifice before the D-Day deception; the signalling-game reason the Abwehr could be fooled at all; true information timed to be useless; and the error of treating controlled agents as independent sources. With an interactive in which you run a double agent through the war."
+image: fig_credibility.png
+author: "Paul Milne"
+date: "2026-11-14"
+categories: [intelligence, bayesian inference, game theory, deception, history]
+resources:
+  - dcross.js
+format:
+  html:
+    toc: true
+---
+
+```{=html}
+<style>
+.dx-wrap { display: grid; grid-template-columns: auto minmax(240px, 1fr); gap: 1rem; align-items: start; margin: 1rem 0; }
+.dx-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+.dx-side { display: flex; flex-direction: column; gap: .5rem; font-size: .85rem; min-width: 0; } .dx-lab { display: flex; flex-direction: column; gap: .1rem; } .dx-lab input { width: 100%; }
+.dx-btns { display: flex; flex-wrap: wrap; gap: .35rem; }
+.dx-btn { font-size: .8rem; padding: .2rem .55rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.dx-out { display: flex; flex-direction: column; gap: .2rem; } .dx-dim { color: #777; font-size: .8rem; }
+@media (max-width: 720px) { .dx-wrap { grid-template-columns: 1fr; } }
+</style>
+```
+
+George Smiley's world is full of agents whose loyalty is in doubt, and le Carré's plots often turn on a double agent: someone
+who appears to serve one side while serving the other. The most successful double-agent operation in history was real, and
+British. From 1941, a committee of MI5 and the other services met weekly in London to run agents that the German intelligence
+service, the Abwehr, believed it had planted in Britain. Its chairman, the Oxford historian John Masterman, wrote afterwards
+that "we actively ran and controlled the German espionage system in this country". The committee was called the Twenty
+Committee, after the Roman numerals XX: a double cross.
+
+[Part 1](../spy-rings-percolation/index.qmd) of this series looked at networks, and [Part 2](../mole-hunt/index.qmd) at finding
+a traitor. This part looks at the other side of the same coin: how to keep an enemy believing a source that you control. The
+answer has a price, and the price can be calculated.
+
+## The problem of credibility
+
+A controlled agent is only useful if the enemy trusts it. The Abwehr was not naive: it judged its agents by results. An agent
+who sent nothing but trivia, or whose information proved wrong when checked, would be dropped or suspected. So the British
+faced a dilemma that Masterman described in his report: to keep an agent credible, they had to give the Germans **true**
+information, some of it of real value. The low-grade true material was called **chicken feed**. The real secrets were a
+sacrifice, made in order to deliver, at the decisive moment, a lie that would be believed.
+
+That decisive moment was D-Day. Operation Fortitude South set out to convince the Germans that the Normandy landings were a
+diversion, and that the main invasion would come later, across the narrowest part of the Channel to the Pas-de-Calais, by a
+"First US Army Group" (FUSAG) under General Patton. FUSAG existed only as radio traffic, dummy equipment, and the reports of
+double agents.
+
+## A model of the Abwehr's trust
+
+Treat each monthly report as a test of the agent. The Abwehr asks: did it contain something important that later proved true?
+From experience with its agents elsewhere, suppose it expects a genuine agent to manage this in a fraction $g = 0.30$ of reports.
+A captured agent, run by the British, would surely give away almost nothing of value, so the Abwehr assumes such an agent would
+manage only $h = 0.05$.
+
+The Abwehr's belief $b$ that the agent is genuine starts high (say 0.9) and is updated by Bayes after each report. In log-odds,
+each report adds
+
+$$
+\log\frac{g}{h} = \log 6 = +1.79 \quad\text{if it contained a real secret,}\qquad
+\log\frac{1 - g}{1 - h} = -0.31 \quad\text{if it did not.}
+$$
+
+The British choose $s$, the fraction of reports carrying a real secret. The expected change in log-odds per report is then
+
+$$
+\Delta(s) = s\log\frac{g}{h} + (1 - s)\log\frac{1 - g}{1 - h},
+$$
+
+which is negative for small $s$ and positive for large $s$. It is zero at the **break-even rate**
+
+$$
+s^* = \frac{\log\frac{1-h}{1-g}}{\log\frac{g}{h} + \log\frac{1-h}{1-g}} = 0.146 .
+$$
+
+Under these assumptions, the British have to put a genuine secret into one report in seven **just to stop the Abwehr's trust from
+draining away**. Give away nothing, and an agent trusted at 90% falls to 50% in about seven months.
+
+![Left: sample histories of the Abwehr's trust in one agent over three years, for four policies. With no real secrets, trust collapses. At the break-even rate it wanders. At higher rates it rises towards certainty. Right: the expected drift in the Abwehr's log-odds per report, against the fraction of real secrets s. It crosses zero at s* = 0.146.](fig_credibility.png)
+
+## How much truth to spend
+
+The secrets are not free. Each one helps the enemy: a real bomb-damage report, a genuine troop movement, the true name of a ship.
+Suppose each costs one unit, and that on D-Day the Abwehr acts on the agent's big lie with probability equal to its trust $b$. If the
+lie is worth $W$ units, the British want to maximise
+
+$$
+W \cdot \mathbb{E}[b_N] - \mathbb{E}[\text{secrets given}]
+$$
+
+over $N$ monthly reports. Simulating 36 months of reports, the best $s$ depends on how much the lie is worth:
+
+![Left: the net payoff, as a fraction of the lie's value, against s, for three values of the lie. Right: the best s against the value of the lie. A cheap lie is not worth defending: give nothing. Above about eight secrets' worth, it pays to spend more than the break-even rate, and for a lie worth more than a few hundred secrets, more than a genuine agent would.](fig_optimum.png)
+
+For a lie worth 40 secrets, the best policy puts a real secret in about a quarter of reports: roughly nine secrets over three
+years, giving 96% trust on D-Day. Fortitude, which protected the whole invasion, was worth vastly more than any single secret, so
+the model says the British should have been generous, and they were. They let agents report genuine bomb damage, real (if
+unimportant) military details, and, at least once, staged a sabotage: in January 1943 MI5 faked an explosion at the de Havilland
+aircraft factory at Hatfield, with camouflage and a planted newspaper report, so that the agent Eddie Chapman (ZIGZAG) would be
+believed when he claimed it.
+
+## Why the Abwehr could be fooled at all
+
+The model hides a game. The Abwehr's test works only because it assumes a controlled agent gives away almost nothing ($h = 0.05$).
+If the Abwehr had known that the British were willing to sacrifice real secrets at the genuine rate, then genuine and controlled
+agents would produce reports with exactly the same statistics, and no amount of checking could tell them apart.
+
+In the language of game theory this is a **signalling game**, and the British strategy aims at a **pooling equilibrium**, in which
+both types of agent send the same signals. In a pooling equilibrium the receiver learns nothing, and its belief stays at its
+prior: whatever it thought before about how many of its agents had been caught. The Abwehr's prior was disastrously optimistic. It
+believed its network in Britain was largely intact, and every report confirming the agents' value pushed its belief higher.
+
+There is also a cheaper trick. Credibility comes from information proving true; military value comes from information arriving in
+time to act on. The two can be separated:
+
+![The military value of a warning depends on how much time the enemy has to act on it; the credibility it earns when it proves true does not. A true warning that arrives too late is free credibility.](fig_timing.png)
+
+On the night of 5–6 June 1944, MI5 allowed Juan Pujol García (GARBO) to radio his Abwehr controllers in Madrid a warning that the
+invasion was under way. It was sent around 3 a.m., but, as the British expected, the German operator was not on duty, and it was
+read hours later, after the first troops were ashore. The warning was accurate and useless. The Abwehr's regard for GARBO went up.
+
+## The corroboration that wasn't
+
+GARBO's most remarkable feature was that he had no network at all. He claimed 27 sub-agents across Britain, all invented by him
+and his MI5 case officer, Tomás Harris, each with a personality, a history and, when convenient, an illness or a death to explain a
+silence. Other double agents, BRUTUS, TATE, TRICYCLE and more, reported to their own controllers. When several of them described the
+build-up of FUSAG in south-east England, the Abwehr had what looked like independent confirmation.
+
+Independent evidence multiplies. If each report makes the Pas-de-Calais three times more likely, relative to a prior of 30%, then
+five independent reports take the probability to 99%. But the reports were not independent: they had one author.
+
+![Left: the probability of a main landing at the Pas-de-Calais after several reports, each tripling the odds. Treated as independent, five reports give 99%. Recognised as a single source, they justify 56%. Right: what the Abwehr saw, and what it was.](fig_corroboration.png)
+
+Treating correlated evidence as independent is one of the most common errors in reasoning under uncertainty, and not only in
+intelligence: it inflates confidence whenever several reports trace back to one source, such as a news story repeated by many
+outlets. The Abwehr could not see the correlation because the whole network was controlled; the defence is to ask, for each
+confirming report, how it could have come to be.
+
+On 9 June, three days after the landings, GARBO sent a long message arguing that Normandy was a diversion and that the main attack
+would follow at the Pas-de-Calais. It was passed up to Hitler's headquarters. German divisions in the Pas-de-Calais were held there,
+waiting for an invasion that never came, for weeks. GARBO was awarded the Iron Cross by the Germans, and an MBE by the British.
+
+## Run a double agent
+
+Choose how often your agent's reports carry a real secret, how long until D-Day, and how much the lie is worth. Each green dot is a
+real secret given away. On D-Day, the lie is believed with probability equal to the Abwehr's trust.
+
+```{ojs}
+//| echo: false
+dcrossView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("dcross.js", document.baseURI).href);
+  mod.mountDcross(host);
+  return host;
+}
+```
+
+With the defaults, a single war can go either way. "Run 5,000 wars" shows the average, and moving $s$ finds the best policy for the
+chosen values. Notice that the answer is never "give nothing" unless the lie is worth very little.
+
+## Summary
+
+- A double agent stays credible only by delivering true information. Under the model, the Abwehr's trust drifts down unless at least
+  14.6% of reports carry a real secret.
+- The best sacrifice depends on the value of the final deception. For a lie worth 40 secrets, about a quarter of reports should carry
+  one; for a lie as valuable as Fortitude, more than a genuine agent would give.
+- The deception works because the enemy assumes controlled agents give little away. If both types send identical signals, nothing
+  can be learned, and everything depends on the enemy's prior.
+- True information that arrives too late earns credibility at no cost: GARBO's D-Day warning.
+- Several reports from one source are one piece of evidence. Treating them as independent turned 56% into 99%.
+
+[Part 4](../ultra-secret/index.qmd) turns the problem round: the British reading German ciphers, and acting on what they read
+without letting the Germans notice.
+
+*Code: [`src/intelligence`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/intelligence): `doublecross.py` (the model and the optimum), `figs_dc.py`. The interactive is `dcross.js` in this post's folder.*
+
+## References
+
+- J. C. Masterman, *The Double-Cross System in the War of 1939 to 1945* (Yale, 1972; written in 1945).
+- B. Macintyre, *Double Cross: The True Story of the D-Day Spies* (Bloomsbury, 2012).
+- J. Pujol with N. West, *Operation Garbo* (Weidenfeld & Nicolson, 1985).
+- M. Howard, *Strategic Deception in the Second World War* (Norton, 1995), the official history.
+- D. Fudenberg and J. Tirole, *Game Theory* (MIT Press, 1991), chapter 8 (signalling games).
+- J. le Carré, *The Spy Who Came in from the Cold* (Gollancz, 1963).
