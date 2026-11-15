@@ -1,0 +1,195 @@
+---
+title: "Perfect Secrecy and Venona"
+subtitle: "Shannon proved that the one-time pad cannot be broken: the ciphertext tells you nothing. In 1942 a Soviet factory printed some of its pads twice, and American codebreakers spent decades reading the result. It led them to the atom spies and to the Cambridge Five, the real world behind Tinker Tailor Soldier Spy"
+description: "Part 6 of the Intelligence series. Shannon's theorem on perfect secrecy and why the key must be as long as the message; unicity distance (Enigma: about 23 letters of German); the one-time pad, and what happens when a page is used twice: the key cancels, and the redundancy of two messages is enough to separate them. A model of the Venona problem: finding the pairs in depth among hundreds of thousands, with Bayesian weights in decibans and the multiple-testing problem, and reading a depth from code-group frequencies. With an interactive two-time pad to break by crib dragging."
+image: fig_depth.png
+author: "Paul Milne"
+date: "2026-11-14"
+categories: [intelligence, cryptography, information theory, bayesian inference, history]
+resources:
+  - twotime.js
+format:
+  html:
+    toc: true
+---
+
+```{=html}
+<style>
+.tt-wrap { display: flex; flex-direction: column; gap: .6rem; margin: 1rem 0; }
+.tt-ctl { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; font-size: .85rem; }
+.tt-lab { display: flex; align-items: center; gap: .35rem; } .tt-crib { width: 9rem; font-family: monospace; font-size: .9rem; text-transform: uppercase; }
+.tt-btn { font-size: .8rem; padding: .2rem .55rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.tt-grid { display: flex; flex-direction: column; gap: .7rem; overflow-x: auto; padding-bottom: .3rem; } .tt-blk { display: flex; flex-direction: column; gap: .15rem; }
+.tt-row { display: flex; align-items: center; white-space: nowrap; } .tt-name { width: 5.5rem; flex: none; font-size: .75rem; color: #777; }
+.tt-cells { display: flex; } .tt-c { width: .95rem; text-align: center; font-family: monospace; font-size: .8rem; }
+.tt-ct { color: #999; } .tt-pt { color: #222; font-weight: bold; } .tt-hi { background: #fff0c2; color: #b4530a; }
+.tt-best { font-size: .8rem; display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.tt-pick { font-family: monospace; font-size: .75rem; border: 1px solid #ccc; border-radius: 4px; background: #fafafa; cursor: pointer; }
+.tt-dim { color: #777; font-size: .8rem; }
+</style>
+```
+
+Bill Haydon, the mole at the top of the Circus in *Tinker Tailor Soldier Spy*, was modelled on Kim Philby. The real
+Philby was exposed slowly, and the trail that led towards him began with a mathematical mistake made by his Soviet masters. Their
+ciphers were, in principle, unbreakable. In practice, in 1942, some of the key material was used twice.
+
+[Part 5](../breaking-enigma/index.qmd) broke a cipher whose key was short and whose messages were long. This part is about the one
+cipher that cannot be broken that way, why, and what happens when its single rule is broken.
+
+## Perfect secrecy
+
+Claude Shannon gave the definition in 1945, in a report that was classified and then published in 1949. A cipher has **perfect
+secrecy** if seeing the ciphertext tells you nothing about the message: for every message $m$ and every ciphertext $c$,
+
+$$
+P(M = m \mid C = c) = P(M = m).
+$$
+
+The posterior equals the prior. However much computing power the enemy has, the intercept is useless.
+
+The **one-time pad** achieves it. Write the message as numbers $m_1, m_2, \dots$, take a key $k_1, k_2, \dots$ of the same length,
+chosen uniformly at random, and send $c_i = m_i + k_i \bmod 26$. Given $c$, every message of the same length is possible, each from
+exactly one key, and all keys are equally likely. So every message keeps its prior probability. (Gilbert Vernam built the
+teleprinter version in 1917, adding a key tape to the message tape; Joseph Mauborgne saw that the key must be random and never reused.)
+
+Shannon also proved the price: **perfect secrecy needs at least as much key as message**. For a fixed ciphertext $c$, every possible
+message must be reachable from $c$ by some key, and different messages need different keys, so there must be at least as many keys as
+messages. In information terms, $H(K) \ge H(M)$. A short key can never give perfect secrecy, which is why every practical cipher,
+Enigma included, is only computationally secure.
+
+### Unicity distance
+
+For a cipher with a short key, how much ciphertext does it take before only one key fits? Shannon's answer uses the **redundancy** of
+the language. German, written in 26 letters, could carry $\log_2 26 = 4.7$ bits per letter, but carries only about 1.4 bits of real
+information; the remaining $D \approx 3.3$ bits per letter are redundancy, and each letter of ciphertext rules out keys at that rate.
+The **unicity distance** is roughly
+
+$$
+n_u = \frac{H(K)}{D}.
+$$
+
+![The remaining uncertainty about the key as ciphertext accumulates, in Shannon's approximation. A cipher with a fixed key is pinned down after a few dozen letters: Enigma after about 23. A one-time pad's key grows with the message, so the uncertainty never falls.](fig_unicity.png)
+
+For Enigma, with about 76.5 bits of key, $n_u \approx 23$ letters. That is why the cribs of Part 5 needed only a sentence or so: there
+is, in principle, only one key that turns 20-odd letters of ciphertext into German. The bombe was a way of finding it. For a one-time
+pad, $H(K)$ grows with the message and the unicity distance is infinite.
+
+## The two-time pad
+
+The pad's security rests on one rule: **never use the same key twice**. Suppose two messages are enciphered with the same pad:
+
+$$
+c_i = m_i + k_i, \qquad c'_i = m'_i + k_i \quad\Longrightarrow\quad c_i - c'_i = m_i - m'_i .
+$$
+
+The key cancels. What is left is the difference of two plaintexts, and plaintext is redundant. Each message has about 1.4 bits of
+information per letter, so the pair has about 2.8, while the difference reveals 4.7. There is more than enough to separate them, and
+the method is to guess.
+
+Guess a word in one message (a **crib**) at some position. The difference gives the letters of the other message at the same position.
+If they look like language, the guess is probably right; then extend both fragments, and repeat. This is **crib dragging**.
+
+Below, two messages have been enciphered with the same random key. Try the crib ` THE ` (with spaces) in message 1 at each position, or
+click the suggestions; when a result reads as part of a word, keep it, and guess how it continues. ` STATION`, ` TRAIN` and ` NEXT ` are
+worth trying.
+
+```{ojs}
+//| echo: false
+twoTimeView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("twotime.js", document.baseURI).href);
+  mod.mountTwoTime(host);
+  return host;
+}
+```
+
+The two ciphertext rows on their own look random, and they are: each is a perfect one-time pad encipherment. The weakness is only in the
+pair.
+
+## Venona
+
+The Soviet intelligence services sent their messages by commercial telegraph, enciphered in two stages: the text was first turned into
+numerical **code groups** from a codebook, and then a one-time pad of random digits was added, digit by digit, without carrying. In
+1942, under the pressure of the German advance on Moscow, the factory producing the pads printed some pages twice, about 35,000 pages of
+duplicated key. The duplicates were issued to different users, so a page used for a trade message in New York might be used again for an
+NKVD message from Washington.
+
+In February 1943 the US Army's Signal Intelligence Service at Arlington Hall began studying the Soviet traffic, a project started by Gene
+Grabeel. Richard Hallock found that some pads had been used twice. The codebook had to be reconstructed, group by group, mostly by
+Meredith Gardner; in December 1946 he read a message listing scientists working on the atomic bomb. The project, later named
+**Venona**, ran until 1980. Of the hundreds of thousands of messages intercepted, about 3,000 were read in whole or in part.
+
+Two mathematical problems sit inside it: finding which messages share a pad, and reading them once found.
+
+### Finding depth
+
+Messages enciphered with the same key are said to be **in depth**. To find them, compare every pair of messages, group by group: where
+both ciphertexts have the same group at the same position, the underlying code groups are probably the same too. For messages on
+different pads, two ciphertext groups agree by chance once in 10,000 (for four-digit groups). For messages in depth, they agree whenever
+the code groups agree, and codebooks are used very unevenly: common words, punctuation and spelling markers recur. In my model, a
+codebook of 10,000 groups used with Zipf frequencies, two code groups agree about once in 58.
+
+Each agreement is then strong evidence: $10\log_{10}(10{,}000/58) \approx +19$ decibans, in Turing's units from
+[Part 4](../ultra-secret/index.qmd). But there are many pairs to test. With 1,200 messages, there are 719,400 pairs, of which (in the model)
+40 share a pad, so the **prior** odds that a given pair is in depth are about 1 in 18,000, or $-43$ decibans. One agreement does not
+overcome that; two do.
+
+![Left: all 719,400 pairs of 1,200 simulated messages of 50 groups, by how many identical ciphertext groups they share; the decibans of evidence for each count are shown along the top. One agreement happens by chance 3,514 times; two, only 7 times; three, never. Right: as the overlap gets longer, more true depths are found (solid lines), but chance agreements grow too (dotted, right-hand scale), so a stricter rule is needed.](fig_depth.png)
+
+This is the base-rate problem from [Part 2](../mole-hunt/index.qmd) again. A test that is right 99.99% of the time, applied to 719,400
+pairs, produces dozens of false alarms; the decision threshold has to be set against the prior, not against the test alone. In practice
+the codebreakers also had clues from the messages' indicators and dates.
+
+### Reading a depth
+
+Once messages are found in depth, the key can be attacked one group at a time. For a guess $K$ at the key group, each message gives a
+code group $c_j - K$; a good guess makes them all common groups. With only the code-group frequencies to go on, the most probable key
+group is right a third of the time for a pair of messages, and more often the deeper the depth:
+
+![The fraction of positions where the most probable key group is the true one, by the number of messages sharing the pad. One message on its own gives nothing beyond the most common group (perfect secrecy); each additional message adds evidence.](fig_reading.png)
+
+Real codebreakers used much more: the meaning of the groups recovered so far, the grammar of the message, the format of telegrams, and
+the codebook as it was reconstructed. But the statistics show why depth matters, and why a single message enciphered with an unused pad
+page remained unreadable.
+
+## Homer
+
+Among the messages read were cables from the Soviet consulate in New York in 1944–45 about an agent codenamed HOMER, with access to
+communications between Churchill and Roosevelt, who travelled to New York to see his pregnant wife. By 1951 the clues had narrowed to
+Donald Maclean of the Foreign Office.
+
+Kim Philby, then the MI6 liaison officer in Washington, had been briefed on Venona in 1949. He worked out that HOMER was Maclean and
+arranged a warning. On 25 May 1951, Maclean and Guy Burgess left for Moscow. Their flight made Philby the obvious suspect as "the third
+man"; he was forced out of MI6, survived years of suspicion, and defected in 1963. This is the background of *Tinker Tailor Soldier
+Spy*: a mole at the top, a trail of half-evidence, and a long hunt.
+
+Venona also identified Klaus Fuchs at Los Alamos, and Julius Rosenberg, whose codename was LIBERAL. The Soviets learned of the project
+in the late 1940s from their own agent at Arlington Hall, William Weisband, but could not recall messages already sent. The decrypts were
+kept secret until 1995.
+
+## Summary
+
+- Perfect secrecy means the ciphertext leaves the probabilities of the messages unchanged. The one-time pad achieves it, and Shannon
+  proved that nothing with a shorter key can.
+- A cipher with a short key is determined by about $H(K)/D$ letters of ciphertext: about 23 for Enigma.
+- Using a pad twice cancels the key. The difference of two messages is redundant enough to separate them by guessing words.
+- Finding which of hundreds of thousands of messages share a pad is a multiple-testing problem: the evidence per pair has to beat prior
+  odds of thousands to one.
+- Venona read about 3,000 Soviet messages, all because pages of pad were printed twice in 1942. It led to Fuchs, the Rosenbergs and
+  Maclean, and to the long suspicion of Philby.
+
+The series has now gone round the circle that le Carré's novels draw: networks and how they fail, the hunt for a traitor, the
+management of deception, the discipline of using secrets, and the mathematics that makes secrets readable. In every case, the
+mathematics was sound, and the failures came from the people using it.
+
+*Code: [`src/intelligence`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/intelligence): `venona.py` (unicity distances, the depth search, reading a depth), `figs_venona.py`. The interactive is `twotime.js` in this post's folder.*
+
+## References
+
+- C. E. Shannon, "Communication theory of secrecy systems", *Bell System Technical Journal* 28, 656 (1949).
+- G. S. Vernam, "Cipher printing telegraph systems for secret wire and radio telegraphic communications", *Journal of the AIEE* 45, 109 (1926).
+- R. L. Benson, *The Venona Story* (National Security Agency, Center for Cryptologic History, 2001).
+- J. E. Haynes and H. Klehr, *Venona: Decoding Soviet Espionage in America* (Yale, 1999).
+- N. West, *Venona: The Greatest Secret of the Cold War* (HarperCollins, 1999).
+- B. Macintyre, *A Spy Among Friends: Kim Philby and the Great Betrayal* (Bloomsbury, 2014).
+- J. le Carré, *Tinker Tailor Soldier Spy* (Hodder & Stoughton, 1974).

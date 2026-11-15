@@ -1,0 +1,246 @@
+---
+title: "Breaking Enigma: Permutations, Cribs and the Bombe"
+subtitle: "Enigma had 76 bits of key, more than enough to defeat brute force. It was broken by mathematics: Rejewski's theorem on the cycles of permutations, a catalogue of 105,456 settings, a property that no letter could encipher to itself, and loops in a graph. With a working Enigma whose wiring you can watch"
+description: "Part 5 of the Intelligence series. The Enigma machine as a product of permutations; its key space (about 2^76.5); Marian Rejewski's 1932 attack on the doubled indicator, using the theorem that the product of two fixed-point-free involutions has cycles in equal pairs and that the plugboard cannot change cycle lengths; a reconstruction of his catalogue (21,225 characteristics for 105,456 settings); cribs and the no-self-encipherment property; Turing's loops and Welchman's diagonal board, simulated: one loop leaves 63% of rotor positions possible, three leave 21 in 17,576, and the diagonal board leaves one. With an interactive Enigma that shows the path of the current."
+image: fig_bombe.png
+author: "Paul Milne"
+date: "2026-11-14"
+categories: [intelligence, cryptography, group theory, graph theory, history]
+resources:
+  - enigma.js
+format:
+  html:
+    toc: true
+---
+
+```{=html}
+<style>
+.en-wrap { display: flex; flex-direction: column; gap: .6rem; margin: 1rem 0; outline: none; max-width: 720px; }
+.en-ctl { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; font-size: .85rem; }
+.en-lab { display: flex; align-items: center; gap: .3rem; } .en-plug { width: 15rem; font-family: monospace; font-size: .85rem; }
+.en-sel { font-size: .85rem; }
+.en-wins { display: flex; gap: .3rem; } .en-win { display: flex; flex-direction: column; align-items: center; border: 1px solid #ccc; border-radius: 5px; padding: 0 .2rem; background: #fafafa; }
+.en-letter { font-family: monospace; font-weight: bold; font-size: 1.1rem; } .en-mini { border: none; background: none; font-size: .6rem; cursor: pointer; color: #555; padding: 0; }
+.en-btn { font-size: .8rem; padding: .2rem .55rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.en-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+.en-board { display: flex; flex-direction: column; align-items: center; gap: .25rem; }
+.en-row { display: flex; gap: .25rem; }
+.en-lamp, .en-key { width: 2rem; height: 2rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: monospace; font-size: .9rem; }
+.en-lamp { background: #333; color: #777; } .en-lamp.on { background: #ffd34d; color: #000; box-shadow: 0 0 10px #ffd34d; }
+.en-key { border: 2px solid #444; background: #f3f3f3; cursor: pointer; padding: 0; }
+.en-key:active { background: #ddd; }
+.en-text { font-family: monospace; font-size: .9rem; min-height: 2.6rem; overflow-wrap: anywhere; } .en-dim { color: #888; }
+</style>
+```
+
+Le Carré's novels are set after the war, in a world where the Second World War's codebreaking was still secret: the existence
+of Ultra was not made public until the 1970s. [Part 4](../ultra-secret/index.qmd) was about using Ultra without giving it away. This
+part is about how the cipher was broken in the first place. The story starts in Poland, with three mathematicians, and ends at
+Bletchley Park with an electromechanical search through every rotor position. At each stage, the decisive idea was mathematical.
+
+## The machine as a permutation
+
+An Enigma machine enciphers one letter at a time. Pressing a key sends a current through:
+
+1. the **plugboard** $S$, which swaps some pairs of letters (ten pairs, in the war);
+2. three **rotors**, each a fixed scrambling of the 26 contacts, $N$, $M$, $L$ from right to left;
+3. a **reflector** $U$, which pairs the letters and sends the current back;
+4. the rotors in reverse, and the plugboard again, to light a lamp.
+
+As a permutation of the alphabet, one key press is
+
+$$
+E = S^{-1}\,N^{-1} M^{-1} L^{-1}\; U \; L M N\; S \qquad (S^{-1} = S).
+$$
+
+(Products here are written so that the rightmost acts first.) This is a **conjugate of the reflector**: $E = X^{-1} U X$ with
+$X = LMNS$. Two consequences follow, and both mattered.
+
+- $U$ is an involution (it swaps letters in pairs), so $E$ is too: if A enciphers to Q at some position, Q enciphers to A. The same
+  machine, set the same way, deciphers.
+- $U$ has no fixed points (no letter is wired to itself), so neither has $E$: **no letter ever enciphers to itself**.
+
+Before each key press the right-hand rotor steps one place, and every 26 steps it carries the middle rotor on (with a quirk, the
+"double step" of the middle rotor). Stepping changes $N$ to $P^{-k} N P^{k}$, where $P$ is the cyclic shift, so every letter of
+a message is enciphered by a different involution.
+
+```{ojs}
+//| echo: false
+enigmaView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("enigma.js", document.baseURI).href);
+  mod.mountEnigma(host);
+  return host;
+}
+```
+
+Click the keys (or click the machine and type). The blue line is the current going in, the orange line coming back. Type the
+same letter repeatedly: the output changes each time, but it is never the letter you typed. Set the rotors back to the same start
+and type the output: you get the input back.
+
+### How many keys?
+
+With five rotors to choose from (from December 1938), the key space was
+
+| Part of the key | Choices |
+|---|---|
+| Rotor order: 3 of 5 rotors, in order | 60 |
+| Starting positions | $26^3 = 17{,}576$ |
+| Ring settings (the two that matter) | $26^2 = 676$ |
+| Plugboard, 10 pairs | $\dfrac{26!}{6!\,10!\,2^{10}} = 150{,}738{,}274{,}937{,}250$ |
+| **Total** | about $1.1\times10^{23} \approx 2^{76.5}$ |
+
+Almost all of it is the plugboard. No machine of the 1940s could search $2^{76}$ keys, and none could today in a reasonable
+time without exploiting structure. Both attacks below work by **separating the plugboard from the rest**, leaving only the
+rotor settings to search.
+
+## Rejewski: the cycles of the indicators
+
+In 1932, Marian Rejewski, a 27-year-old mathematician at the Polish Cipher Bureau, attacked the procedure for sending message keys.
+The operator set the machine to the day's key (the **ground setting**, the same for every operator that day), chose his own three
+letters for the message, say `ABL`, and typed them **twice**. The six enciphered letters, the **indicator**, went at the start of the
+message; he then reset the rotors to `ABL` and enciphered the message.
+
+Write $A_1, \dots, A_6$ for the machine's permutations at the six positions. In every message of the day, the first and fourth
+indicator letters are encipherments of the same letter, so if the indicator starts $x$ and has $y$ in fourth place, then
+$y = A_4 A_1 x$. With enough messages, a day's traffic reveals the whole permutation $A_4A_1$, and likewise $A_5A_2$ and $A_6A_3$,
+without knowing any message key.
+
+Each $A_i$ is an involution with no fixed points. Rejewski used a theorem about such products:
+
+> **Theorem.** If $X$ and $Y$ are permutations of 26 letters that each swap all the letters in 13 pairs, then the cycles of $XY$
+> come in pairs of equal length.
+
+The idea of the proof is that $X$ conjugates $XY$ into its inverse: $X(XY)X^{-1} = YX = (XY)^{-1}$. So $X$ maps each cycle of $XY$
+onto a cycle of $(XY)^{-1}$, which has the same length; a short argument shows that it cannot be the same cycle without $X$ or $Y$
+fixing a letter. So the cycles pair up. (The converse also holds, and Rejewski used it to recover $A_1, \dots, A_6$ themselves.)
+The [group theory explainer](../../explainers/group-theory/index.qmd) gives the full proof, and the background on cycles and
+conjugation used here.
+
+The plugboard does not change these cycle lengths. With the plugboard, every $A_i = S A_i' S$, where $A_i'$ is the permutation
+without it, so
+
+$$
+A_4A_1 = S\,(A_4'A_1')\,S^{-1},
+$$
+
+a **conjugate**. Conjugation relabels the letters in the cycles but keeps their lengths. So the triple of cycle structures, the
+**characteristic** of the day, depends on the rotor order and positions alone. The plugboard, all 150 trillion settings of it, drops
+out.
+
+![One day's first product $A_4A_1$, computed with the rotors alone and with six plugboard pairs. The letters move between cycles, but the cycle lengths (10, 10, 3, 3) do not change. Each length appears twice, as the theorem requires.](fig_cycles.png)
+
+### The catalogue
+
+There were then 6 rotor orders and 17,576 starting positions, so 105,456 settings. With his cyclometer, an Enigma-like device that
+showed the cycle lengths directly, Rejewski spent over a year building a card catalogue of the characteristic of each setting. Then a
+day's key could be found by reading off the cycle structure from the day's indicators and looking it up.
+
+I built the same catalogue (rotors I, II and III, the reflector in use before 1937, the right-hand rotor stepping alone). It takes
+five seconds now:
+
+- 105,456 settings produce **21,225 different characteristics**. (Published analyses of Rejewski's catalogue give almost exactly
+  this number.)
+- **11%** of settings have a characteristic all of their own; 39% share it with at most 9 others. The median day leaves 20 settings to
+  try, each a quick test on a real machine.
+- Some characteristics are common (the most common single-product pattern, two 13-cycles, occurs in a quarter of settings), so on bad
+  days the list was long.
+
+![Left: the fraction of settings whose characteristic is shared with at most a given number of others. Right: the number of messages needed in a day to fill in all three permutations, if operators chose message keys at random.](fig_catalogue.png)
+
+In my worked example (rotor order II–I–III, six plugboard pairs, 120 intercepted messages), the characteristic is
+(10, 10, 3, 3), (9, 9, 4, 4), (8, 8, 4, 4, 1, 1). The catalogue gives six candidate settings, one of which is right. Comparing the
+cycles with and without the plugboard then gives the plugboard pairs.
+
+With random message keys, filling in all three permutations takes about 90 messages. Rejewski reported needing about 60 in practice.
+The difference is human: operators chose keys like `AAA`, `ABC` or three keys in a row on the keyboard, and the patterns helped.
+
+The catalogue was made obsolete by German changes: a new reflector in November 1937 (the catalogue was rebuilt), and in September 1938
+a change in how indicators were sent. The Poles answered with the *bomba* and with Zygalski's perforated sheets, and in July 1939, weeks
+before the invasion, they gave everything, including replica machines, to the French and British.
+
+## Bletchley: cribs
+
+The doubled indicator was dropped in May 1940, and with it Rejewski's attack. Bletchley Park's answer was the **crib**: a guess at a
+piece of plaintext. Military messages were stereotyped. Weather reports from the Bay of Biscay began with the same words every day;
+other messages carried the same addresses, signatures and phrases. The classic crib is `WETTERVORHERSAGE`, "weather forecast".
+
+The first job is to place the crib. The property that no letter enciphers to itself rules out every position where a crib letter would
+sit on top of the same ciphertext letter. For a random alignment, each of $n$ crib letters avoids a clash with probability 25/26, so a
+23-letter crib survives with probability $(25/26)^{23} \approx 0.41$.
+
+![Placing the crib WETTERVORHERSAGEBISKAYA in a 63-letter message. Positions where a crib letter matches the ciphertext letter beneath it are impossible. 19 of 41 positions survive, including the true one, at offset 14.](fig_placement.png)
+
+## Turing's loops
+
+At each position $i$ of a placed crib, plaintext letter $p_i$ enciphers to $c_i$:
+
+$$
+c_i = S\,E_i'\,S\,p_i ,
+$$
+
+where $E_i'$ is the rotors-and-reflector permutation at that position. The plugboard is unknown, so this one equation connects the
+unknown plugboard partners $S(p_i)$ and $S(c_i)$: knowing one gives the other, $S(c_i) = E_i'(S(p_i))$.
+
+Draw the crib as a graph, the **menu**: one node per letter, and an edge labelled $i$ joining $p_i$ and $c_i$. Turing saw that a
+**loop** in the menu removes the plugboard. If letters $a \to b \to c \to a$ are joined at positions $i, j, k$, then going round the loop
+gives
+
+$$
+S(a) = E_k'\,E_j'\,E_i'\;S(a),
+$$
+
+so $S(a)$ must be a **fixed point** of a product of rotor permutations. That condition involves the rotor setting and one unknown
+letter, not the rest of the plugboard. A random permutation has on average one fixed point, so each loop leaves about one candidate for
+$S(a)$, and a rotor position where the loop's product has no fixed point at all is impossible.
+
+The bombe ran this test electrically. For one rotor order, it stepped through all 17,576 starting positions, and at each one it put a
+voltage on a hypothesis "$S(a)$ = some letter" and let it spread round the menu through banks of Enigma scramblers. A position where the
+hypotheses were not all contradicted was a **stop**, to be checked by hand.
+
+Gordon Welchman added the **diagonal board**: since the plugboard is a set of swaps, "$S(a) = x$" implies "$S(x) = a$". Wiring this in
+connects deductions across the whole menu, not only round loops, and makes every chain of the menu useful.
+
+I simulated a bombe for one rotor order, using `WETTERVORHERSAGEBISKAYA` enciphered with ten plugboard pairs, testing all 17,576
+positions with a crib of increasing length:
+
+![Left: the menu for the 23-letter crib, with its three loops in orange (one is the letter pair B–T, which the crib joins twice). Right: the number of stops among 17,576 rotor positions as the crib grows, for a bombe that uses loops only and for one with the diagonal board. The true setting is always among the stops.](fig_bombe.png)
+
+- **Loops only.** With one loop, 63% of positions stop; that is $1 - 1/e$, the probability that a random permutation has a fixed point.
+  Each further loop divides the stops by about 20: two loops leave 553, three leave 21. This is why Bletchley wanted menus with three or
+  more loops.
+- **With the diagonal board**, the same crib gives a single stop, the true one, from 15 letters, before the menu has a second loop.
+
+A full run tried every rotor order (60 of them), so the stops multiplied accordingly; each was tested on a replica Enigma, which also
+recovered the plugboard. By the end of the war Britain had over two hundred bombes, and the US Navy had built more of its own.
+
+## What really broke Enigma
+
+The machine was strong; the way it was used was not. Rejewski's attack depended on the doubled indicator; the catalogue needed fewer
+messages because operators chose lazy keys; Bletchley's cribs came from routine messages and fixed phrases. The mathematics turned these
+regularities into a search small enough to finish. The lesson, repeated in [Part 6](../perfect-secrecy/index.qmd), is that the weak
+point of a cipher is usually its procedures.
+
+## Summary
+
+- Each Enigma key press is a conjugate of the reflector: an involution with no fixed points. It deciphers itself, and no letter ever
+  enciphers to itself.
+- The key space is about $2^{76.5}$, almost all of it plugboard. Both attacks remove the plugboard.
+- Rejewski: the doubled indicator gives products of pairs of permutations, whose cycles come in equal pairs; the plugboard conjugates
+  them and cannot change cycle lengths. A catalogue of 105,456 settings has 21,225 characteristics, and a day's traffic usually narrows
+  the key to a handful.
+- Turing: a loop in a crib's menu forces a plugboard letter to be a fixed point of a product of rotor permutations, independent of the
+  rest of the plugboard. Each loop cuts the false stops by a factor of about 20.
+- Welchman: the plugboard is symmetric, and using that turns the whole menu into evidence. One stop instead of thousands.
+
+*Code: [`src/intelligence`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/intelligence): `enigma.py` (the machine, Rejewski's catalogue and a simulated bombe), `figs_enigma.py`. The interactive is `enigma.js` in this post's folder; it gives the same output as the Python machine and the standard test vector (AAAAA at AAA gives BDZGO).*
+
+## References
+
+- M. Rejewski, "How Polish mathematicians deciphered the Enigma", *Annals of the History of Computing* 3, 213 (1981).
+- C. Christensen, "Polish mathematicians finding patterns in Enigma messages", *Mathematics Magazine* 80, 247 (2007).
+- G. Welchman, *The Hut Six Story* (McGraw-Hill, 1982).
+- A. M. Turing, "Treatise on the Enigma" (1940), released by the National Archives (HW 25/3).
+- B. J. Copeland (ed.), *The Essential Turing* (Oxford, 2004).
+- D. Kahn, *Seizing the Enigma* (Houghton Mifflin, 1991).
+- F. W. Winterbotham, *The Ultra Secret* (Weidenfeld & Nicolson, 1974), the first public account.

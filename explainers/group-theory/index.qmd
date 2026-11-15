@@ -1,0 +1,286 @@
+---
+title: "Group Theory: Symmetries and Shuffles"
+subtitle: "The algebra of things that can be undone. Groups and permutations, cycle notation, conjugation as renaming, involutions and how to count them, why two reflections make a rotation, and what a random shuffle looks like: the mathematics behind Rejewski's attack on Enigma"
+description: "An explainer on group theory, written to support Part 5 of the Intelligence series (Breaking Enigma). The group axioms with examples; the symmetric group, two-line and cycle notation, composition, inverses and order; subgroups, Lagrange's theorem and cyclic groups; conjugation as relabelling, and the theorem that two permutations are conjugate exactly when they have the same cycle type; counting a conjugacy class with the orbit-stabiliser theorem, and with it plugboards and reflectors; involutions, dihedral groups and the theorem that the product of two fixed-point-free involutions has its cycles in equal pairs, with a full proof and an interactive; random permutations, fixed points and 1/e. With pointers onward to Galois theory, Rubik's cube and the symmetries of physics."
+image: fig_paired.png
+author: "Paul Milne"
+date: "2026-11-15"
+categories: [explainer, group theory, algebra, permutations, cryptography]
+resources:
+  - perm.js
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+```{=html}
+<style>
+.pm-wrap { display: grid; grid-template-columns: auto minmax(240px, 1fr); gap: 1rem; align-items: start; margin: 1rem 0; }
+.pm-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+.pm-side { display: flex; flex-direction: column; gap: .5rem; font-size: .85rem; min-width: 0; }
+.pm-lab { display: flex; align-items: center; gap: .35rem; } .pm-btns { display: flex; flex-wrap: wrap; gap: .35rem; }
+.pm-btn { font-size: .8rem; padding: .2rem .55rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.pm-out { display: flex; flex-direction: column; gap: .3rem; } .pm-chips { display: flex; flex-wrap: wrap; }
+.pm-cyc { font-family: monospace; font-size: .8rem; margin: 0 .25rem .25rem 0; padding: .1rem .35rem; border: 1.5px solid; border-radius: 4px; background: #fff; cursor: pointer; }
+.pm-cyc.on { background: #fff4cf; } .pm-ok { color: #2a9d6f; } .pm-bad { color: #d9622b; } .pm-dim { color: #777; font-size: .8rem; }
+@media (max-width: 720px) { .pm-wrap { grid-template-columns: 1fr; } }
+</style>
+```
+
+[Part 5](../../intelligence/breaking-enigma/index.qmd) of the Intelligence series broke Enigma with a theorem about permutations:
+the product of two "pairings" has cycles that come in equal pairs, and a plugboard cannot change cycle lengths. Both facts belong to
+**group theory**, the mathematics of operations that can be undone. This explainer builds up what Part 5 uses, from the definition of
+a group to that theorem, with proofs.
+
+The [eigenvectors](../eigenvectors/index.qmd) and [diagonalisation](../diagonalisation/index.qmd) explainers did something similar for
+matrices. There is a strong family resemblance: a permutation is a matrix of 0s and 1s, conjugation is a change of basis, and cycle
+type plays the role that eigenvalues play.
+
+## What a group is
+
+A **group** is a set $G$ with a way of combining two elements, written $gh$, such that:
+
+1. **Closure:** if $g, h \in G$ then $gh \in G$.
+2. **Associativity:** $(gh)k = g(hk)$.
+3. **Identity:** there is an element $e$ with $eg = ge = g$ for all $g$.
+4. **Inverses:** every $g$ has a $g^{-1}$ with $gg^{-1} = g^{-1}g = e$.
+
+There is no requirement that $gh = hg$. Groups where it holds are called **abelian**, after Niels Abel; most interesting groups are not.
+
+Examples:
+
+- The integers under addition: identity 0, inverse of $n$ is $-n$. Abelian and infinite.
+- The integers modulo 26 under addition, $\mathbb{Z}_{26}$: the Caesar shifts. Abelian, 26 elements.
+- The symmetries of a square: four rotations and four reflections, eight in all, combined by doing one after the other. Not abelian:
+  reflect then rotate is different from rotate then reflect. This is the **dihedral group** $D_4$.
+- The invertible $n\times n$ matrices under multiplication. Not abelian.
+- All the rearrangements of a set. This is the main example here.
+
+The idea behind the axioms: the elements are **actions**, the combination is "do one, then the other", and every action can be undone.
+That is exactly the situation of a cipher machine, where every encipherment must be reversible.
+
+## Permutations
+
+A **permutation** of a finite set is a rearrangement of it: a function from the set to itself that is one-to-one, so it can be undone.
+The permutations of $n$ objects form the **symmetric group** $S_n$, which has $n!$ elements. $S_{26}$, the permutations of the alphabet,
+has $26! \approx 4\times 10^{26}$.
+
+A permutation can be written in **two-line notation**, each letter above its image, or more usefully in **cycle notation**. Start at A,
+follow where it goes, and keep going until you return to A; that is one cycle. Then start again from a letter not yet used.
+
+![The permutation σ of eight letters with A→D, B→H, C→G, D→F, E→C, F→A, G→E, H→B. Following the arrows gives three cycles: (A D F)(B H)(C G E).](fig_notation.png)
+
+Cycle notation shows the structure at a glance. The **cycle type** of a permutation is the list of its cycle lengths: here (3, 3, 2).
+Letters that do not move are **fixed points**, cycles of length 1, usually left out.
+
+### Composition and inverse
+
+Permutations combine by doing one after the other. Here, as in Part 5, $\sigma\tau$ means "first $\tau$, then $\sigma$", like composing
+functions: $(\sigma\tau)(x) = \sigma(\tau(x))$.
+
+- The **inverse** runs each cycle backwards: $\sigma^{-1} = (A\,F\,D)(B\,H)(C\,E\,G)$.
+- The **order** of a permutation, the smallest $k$ with $\sigma^k = e$, is the least common multiple of its cycle lengths. For $\sigma$,
+  $\operatorname{lcm}(3, 3, 2) = 6$.
+- Disjoint cycles commute, but in general permutations do not: $(A\,B)(B\,C) = (A\,B\,C)$ while $(B\,C)(A\,B) = (A\,C\,B)$.
+
+Every permutation is a product of **transpositions** (2-cycles): $(a_1\,a_2\,\dots\,a_k) = (a_1\,a_k)\cdots(a_1\,a_3)(a_1\,a_2)$. A
+permutation always needs an even number, or always an odd number, however it is written; this **parity** splits $S_n$ into two halves.
+The famous 15-puzzle is unsolvable from half its positions for exactly this reason.
+
+## Subgroups and cycles
+
+A **subgroup** is a subset that is a group in its own right. Taking one element $g$ and all its powers $e, g, g^2, \dots$ gives the
+**cyclic subgroup** generated by $g$; its size is the order of $g$.
+
+**Lagrange's theorem:** the size of a subgroup divides the size of the group. (The subgroup's copies $gH$ split the group into equal
+pieces.) So the order of every element of $S_n$ divides $n!$.
+
+In Enigma, the right-hand rotor's step is the cyclic shift $P = (A\,B\,C\,\dots\,Z)$, of order 26. After $k$ steps the rotor's wiring $N$
+has become $P^{-k}NP^k$: the same wiring, seen from a turned position. That expression is a **conjugate**, the most important idea here.
+
+## Conjugation is renaming
+
+Two elements $\sigma$ and $\rho$ are **conjugate** if $\rho = \tau\sigma\tau^{-1}$ for some $\tau$. For permutations this has a simple
+meaning: if $\sigma$ sends $a$ to $b$, then $\tau\sigma\tau^{-1}$ sends $\tau(a)$ to $\tau(b)$, since
+
+$$
+\tau\sigma\tau^{-1}\bigl(\tau(a)\bigr) = \tau\bigl(\sigma(a)\bigr) = \tau(b).
+$$
+
+So **conjugating by $\tau$ renames every letter in the cycles of $\sigma$ according to $\tau$**, and leaves the shape alone:
+
+![Conjugation in S₈. Each cycle of σ (left) is copied with its letters renamed by τ (right), so the cycle type (3, 3, 2) is unchanged.](fig_conjugation.png)
+
+> **Theorem.** Two permutations in $S_n$ are conjugate if and only if they have the same cycle type.
+
+One direction is the picture: conjugation preserves cycle type. For the other, if $\sigma$ and $\rho$ have the same cycle type, line up
+their cycles of equal length one under the other and let $\tau$ send each letter of $\sigma$'s cycles to the letter below it. Then
+$\tau\sigma\tau^{-1} = \rho$.
+
+This is the fact that defeated the Enigma plugboard. The plugboard $S$ enters the indicator products as a conjugation, $S(\cdot)S^{-1}$,
+so it renames letters but cannot change cycle lengths. Rejewski could read the cycle type of the rotors through any plugboard. In linear
+algebra the analogue is that $V A V^{-1}$ has the same eigenvalues as $A$: similar matrices are conjugate in the group of invertible
+matrices, and eigenvalues are the invariant that survives the change of basis.
+
+### Conjugacy classes and partitions
+
+The theorem means that the **conjugacy classes** of $S_n$, the sets of mutually conjugate elements, correspond to the ways of writing $n$
+as a sum of cycle lengths: the **partitions** of $n$. There are $p(26) = 2{,}436$ cycle types of permutations of the alphabet.
+
+How many permutations have a given cycle type? Suppose the type has $m_k$ cycles of length $k$. The answer is
+
+$$
+\frac{n!}{\prod_k k^{m_k}\, m_k!}.
+$$
+
+The reason is the **orbit-stabiliser theorem**: if a group $G$ acts on a set and moves an element $x$ around its **orbit** (everything $x$
+can be sent to), then
+
+$$
+|\text{orbit of } x| = \frac{|G|}{|\text{stabiliser of } x|},
+$$
+
+where the stabiliser is the set of group elements that leave $x$ unchanged. Here $S_n$ acts on itself by conjugation, the orbit of $\sigma$ is
+its class, and the stabiliser is the set of $\tau$ that rename $\sigma$ into itself: rotating any cycle within itself ($k$ ways for each
+$k$-cycle) and swapping cycles of the same length ($m_k!$ ways). The formula follows.
+
+## Involutions: counting plugboards and reflectors
+
+An **involution** is a permutation that is its own inverse: $\sigma^2 = e$. Its cycles have length 1 or 2, so it is a set of disjoint swaps.
+The Enigma plugboard is an involution (each cable swaps two letters), and so is the reflector.
+
+With $k$ swaps among $n$ letters the cycle type has $m_2 = k$ and $m_1 = n - 2k$, so the class-size formula gives
+
+$$
+\#\{\text{involutions with } k \text{ swaps}\} = \frac{n!}{(n-2k)!\,k!\,2^k}.
+$$
+
+For Enigma:
+
+| Involution | Count |
+|---|---|
+| Plugboard with 10 cables | $\dfrac{26!}{6!\,10!\,2^{10}} = 150{,}738{,}274{,}937{,}250$ |
+| Plugboard with 11 cables (the most possible settings) | $205{,}552{,}193{,}096{,}250$ |
+| Reflector: 13 swaps, no fixed points | $\dfrac{26!}{13!\,2^{13}} = 25 \times 23 \times \dots \times 3 \times 1 = 7{,}905{,}853{,}580{,}625$ |
+
+The count peaks at 11 cables, not 13: with more cables there are fewer letters left over to choose from. The German choice of ten was close
+to the maximum. The fixed-point-free count is the **double factorial** $25!!$: A's partner can be chosen 25 ways, then the first unpaired letter's
+partner 23 ways, and so on.
+
+## Two reflections make a rotation
+
+Rejewski's theorem is about the product of two involutions, and the simplest picture of such a product is geometric. A reflection is an
+involution: do it twice and nothing has changed. But two different reflections, one after the other, make a **rotation**, through twice
+the angle between the mirrors.
+
+![The symmetries of a square. Reflecting in the horizontal mirror (X) and then in the diagonal (Y), at 45° to it, rotates the square by 90°. The group generated by two reflections is a dihedral group: the rotations they generate, and the reflections.](fig_reflections.png)
+
+In general, two involutions $X$ and $Y$ generate a **dihedral group**: the powers of the "rotation" $R = XY$, and the "reflections"
+$XR^k$. The defining relation is
+
+$$
+X R X^{-1} = X(XY)X = YX = (XY)^{-1} = R^{-1}:
+$$
+
+**conjugating by a reflection reverses a rotation.** That one line is the heart of Rejewski's theorem.
+
+## The theorem behind Part 5
+
+> **Theorem.** Let $X$ and $Y$ be involutions of a finite set with no fixed points (each swaps every letter with another). Then the
+> cycles of $XY$ come in pairs of equal length, and $X$ maps each cycle onto its partner.
+
+*Proof.* Let $R = XY$ and let $c = (a_1\,a_2\,\dots\,a_k)$ be a cycle of $R$, so $R(a_i) = a_{i+1}$ (indices mod $k$). From
+$XRX^{-1} = R^{-1}$, we get $R^{-1}(X(a_i)) = X(R(a_i)) = X(a_{i+1})$. So the letters $X(a_k), X(a_{k-1}), \dots, X(a_1)$ form a
+cycle of $R$, of the same length $k$, run backwards. Call it $c'$. Since $X$ is an involution, it maps $c'$ back onto $c$; so the cycles
+are matched in pairs $\{c, c'\}$, as long as $c' \ne c$.
+
+Suppose $c' = c$, so that $X$ maps the cycle onto itself, reversing it: $X(a_i) = a_{j-i}$ for some fixed $j$. Then
+
+$$
+Y(a_i) = X(R(a_i)) = X(a_{i+1}) = a_{j-i-1}.
+$$
+
+So $X$ fixes $a_i$ when $2i \equiv j$, and $Y$ fixes $a_i$ when $2i \equiv j - 1 \pmod k$. If $k$ is odd, one of these always has a
+solution, so $X$ has a fixed point. If $k$ is even, one of $j$ and $j - 1$ is even, and $2i \equiv$ that number has a solution; so either
+$X$ or $Y$ has a fixed point. Both cases contradict the hypothesis, so $c' \ne c$. $\blacksquare$
+
+![Left: two fixed-point-free involutions X (solid) and Y (dashed) on twelve letters. Right: the cycles of XY, with lengths 4, 4, 2, 2. X maps (B F H D) onto (I G L E) and (A J) onto (C K).](fig_paired.png)
+
+The **converse** also holds: any permutation whose cycles pair up in equal lengths is a product of two fixed-point-free involutions, and
+the possible pairs $(X, Y)$ can be listed from the cycles. Rejewski used it to recover the individual permutations $A_1, \dots, A_6$ once he
+knew the products. So the cycle types of products like $A_4A_1$ are the partitions of 13, doubled: $p(13) = 101$ possibilities, of which
+the real Enigma produced 82.
+
+Try it. Click a cycle to see its partner; rename the letters (conjugate both $X$ and $Y$) and the lengths stay; let $Y$ fix two letters and
+the pairing breaks.
+
+```{ojs}
+//| echo: false
+permView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("perm.js", document.baseURI).href);
+  mod.mountPerm(host);
+  return host;
+}
+```
+
+## What a random shuffle looks like
+
+Many arguments in cryptanalysis need to know what a "typical" permutation looks like. Three facts are worth knowing.
+
+**Fixed points are Poisson.** The expected number of fixed points of a random permutation is exactly 1 for every $n$ (each of the $n$ letters
+is fixed with probability $1/n$). As $n$ grows, the number of fixed points tends to a Poisson distribution with mean 1. In particular, the
+probability of **no** fixed point, a **derangement**, is, by inclusion and exclusion,
+
+$$
+\frac{D_n}{n!} = \sum_{j=0}^{n} \frac{(-1)^j}{j!} \;\longrightarrow\; \frac{1}{e} \approx 0.368 .
+$$
+
+![Left: the number of fixed points of 200,000 random permutations of 26 letters, against a Poisson distribution with mean 1. Right: the fraction of permutations with no fixed point, which settles at 1/e by n ≈ 6.](fig_random.png)
+
+This is the number behind the bombe in Part 5. Turing's test asks whether a permutation (a product of rotor scramblers round a loop of the
+menu) has a fixed point. At a wrong rotor position it behaves like a random permutation, so it has one with probability $1 - 1/e = 0.63$:
+exactly the fraction of positions that the simulated bombe could not rule out with one loop.
+
+**Cycles are few.** A random permutation of $n$ letters has on average $H_n = 1 + \tfrac12 + \dots + \tfrac1n \approx \ln n + 0.58$ cycles:
+3.85 for 26 letters.
+
+**One cycle is usually huge.** The probability that a random permutation of $n = 2m$ letters has a cycle longer than $m$ is
+$\sum_{k=m+1}^{n} 1/k$, which tends to $\ln 2 \approx 0.69$; for 26 letters it is 0.67. (Exactly $n!/k$ permutations have a cycle of
+length $k$ when $k > n/2$: choose its letters, arrange them in a cycle, and permute the rest, $\binom{n}{k}(k-1)!\,(n-k)!$ ways. A
+permutation can have at most one such cycle, so the probabilities add.) This is the basis of the well-known "100 prisoners" puzzle.
+
+## Where group theory goes next
+
+- **Galois theory.** Évariste Galois invented groups around 1830 to answer why the quintic equation has no formula in radicals: the
+  permutations of a polynomial's roots form a group, and the equation is solvable by radicals exactly when that group can be broken down
+  into abelian pieces. $S_5$ cannot.
+- **Rubik's cube.** The cube's positions form a group of about $4.3 \times 10^{19}$ elements, a subgroup of the permutations of its stickers.
+  Solving methods are built from commutators $ghg^{-1}h^{-1}$ and conjugates, as in Enigma.
+- **Physics.** The symmetries of a physical law form a group. Rotations, the Lorentz boosts of the [general relativity series](../gr-3-metric-and-spacetime/index.qmd)
+  and gauge symmetries are continuous groups, **Lie groups**, and by Noether's theorem each continuous symmetry gives a conserved quantity.
+- **Modern cryptography.** Diffie–Hellman key exchange and elliptic-curve cryptography work in groups where taking powers is easy and undoing
+  them (the discrete logarithm) is believed to be hard.
+
+## Summary
+
+- A group is a set of reversible actions, closed under doing one after another. Most are not commutative.
+- Permutations are best written as cycles. The order is the lcm of the cycle lengths; the inverse runs the cycles backwards.
+- Conjugation $\tau\sigma\tau^{-1}$ renames letters. Two permutations are conjugate exactly when they have the same cycle type, so cycle type
+  is invariant under renaming, as eigenvalues are under a change of basis.
+- The orbit-stabiliser theorem counts a conjugacy class: $n!/\prod k^{m_k} m_k!$. With it, 150 trillion ten-cable plugboards and 7.9
+  trillion reflectors.
+- Two involutions generate a dihedral group, in which conjugating by a reflection reverses the rotation. For two fixed-point-free
+  involutions, this forces the cycles of the product into equal pairs: Rejewski's theorem.
+- A random permutation has no fixed point with probability about $1/e$, the 63% in the single-loop bombe test.
+
+*Code: [`src/group`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/group): `check.py` (class sizes, involution counts, an exhaustive check of the pairing theorem on 8 letters, random permutations), `figs.py`. The interactive is `perm.js` in this explainer's folder.*
+
+## References
+
+- M. A. Armstrong, *Groups and Symmetry* (Springer, 1988).
+- J. A. Gallian, *Contemporary Abstract Algebra*, 10th edn (Chapman & Hall, 2021), chapters 5–7.
+- M. Rejewski, "An application of the theory of permutations in breaking the Enigma cipher", *Applicationes Mathematicae* 16, 543 (1980).
+- H. S. Wilf, *generatingfunctionology* (Academic Press, 1990), on derangements and cycles of random permutations.
+- D. Joyner, *Adventures in Group Theory: Rubik's Cube, Merlin's Machine, and Other Mathematical Toys* (Johns Hopkins, 2008).
