@@ -31,8 +31,8 @@ s=[3,7,6,5,2,0,4,1]   # sigma(i)
 fig,ax=plt.subplots(1,2,figsize=(11.5,3.2),gridspec_kw=dict(width_ratios=[1,1.3]))
 for i in range(8):
     ax[0].text(i,1,L[i],ha='center',fontsize=12,fontweight='bold'); ax[0].text(i,0,L[s[i]],ha='center',fontsize=12,fontweight='bold',color=C1)
-    ax[0].annotate('',xy=(s[i],0.25),xytext=(i,0.85),arrowprops=dict(arrowstyle='-|>',color=GR,lw=1))
-ax[0].set_xlim(-.6,7.6); ax[0].set_ylim(-.4,1.5); ax[0].axis('off'); ax[0].set_title('Two-line notation: each letter and where it goes',fontsize=10)
+    ax[0].annotate('',xy=(i,0.3),xytext=(i,0.85),arrowprops=dict(arrowstyle='-|>',color=GR,lw=1))
+ax[0].set_xlim(-.6,7.6); ax[0].set_ylim(-.4,1.5); ax[0].axis('off'); ax[0].set_title('Two-line notation: each letter, with its image below it',fontsize=10)
 draw_cycles(ax[1],s,title='Cycle notation: σ = (A D F)(B H)(C G E)')
 fig.tight_layout(); fig.savefig(OUT+'fig_notation.png'); plt.close(fig)
 
