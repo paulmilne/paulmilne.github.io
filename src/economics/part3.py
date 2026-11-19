@@ -39,9 +39,9 @@ for n,ys in PER.items():
     edge[n]=dict(top10=float(top.mean()),se=float(top.std(ddof=1)/np.sqrt(len(top))),rest=float(rest.mean()),n=len(top),sd_all=float(np.std(np.concatenate([M.g[y][3]-M.g[y][3].mean() for y in ys]))),turnover=float(np.mean([turn[y] for y in ys])))
 R['inputs']={k:{a:round(b,3) for a,b in v.items()} for k,v in edge.items()}; R['sd_by_year']={y:round(v,3) for y,v in sd.items()}; R['turnover_by_year']=turn
 fig,ax=plt.subplots(1,3,figsize=(12,3.7))
-ax[0].bar(list(sd),list(sd.values()),color=[GR if y<2020 else C2 if y<2023 else C1 for y in sd]); ax[0].set_title('Spread of one-year growth rates\n(standard deviation of log growth)',fontsize=9.5); ax[0].set_ylim(0,.42); ax[0].set_xticks(range(2011,2026,2))
-ax[1].bar(list(turn),list(turn.values()),color=[GR if y<2020 else C2 if y<2023 else C1 for y in turn]); ax[1].set_title('Turnover: new members of the top 1,000\neach year',fontsize=9.5); ax[1].set_xticks(range(2011,2026,2))
-xx=np.arange(3); ax[2].bar(xx,[(edge[n]['top10']-edge[n]['rest'])*100 for n in PER],yerr=[edge[n]['se']*100 for n in PER],color=[GR,C2,C1],capsize=4); ax[2].axhline(0,color='k',lw=.6)
+ax[0].bar(list(sd),list(sd.values()),color=[C1 if y<2020 else BR if y<2023 else C2 for y in sd]); ax[0].set_title('Spread of one-year growth rates\n(standard deviation of log growth)',fontsize=9.5); ax[0].set_ylim(0,.42); ax[0].set_xticks(range(2011,2026,2))
+ax[1].bar(list(turn),list(turn.values()),color=[C1 if y<2020 else BR if y<2023 else C2 for y in turn]); ax[1].set_title('Turnover: new members of the top 1,000\neach year',fontsize=9.5); ax[1].set_xticks(range(2011,2026,2))
+xx=np.arange(3); ax[2].bar(xx,[(edge[n]['top10']-edge[n]['rest'])*100 for n in PER],yerr=[edge[n]['se']*100 for n in PER],color=[C1,BR,C2],capsize=4); ax[2].axhline(0,color='k',lw=.6)
 ax[2].set_xticks(xx); ax[2].set_xticklabels(PER); ax[2].set_ylabel('% a year'); ax[2].set_title('Growth advantage of the ten richest\nover the rest of the top 1,000',fontsize=9.5)
 fig.tight_layout(); fig.savefig(out+'fig_inputs.png'); plt.close(fig)
 
@@ -58,12 +58,12 @@ fig,ax=plt.subplots(1,4,figsize=(12.5,3.9),sharey=True)
 for k,(y0,y1) in enumerate(VAL):
     e=M.run(y0,years=range(y0,y1),nsim=800,seed=3); r=M.run(y0,years=range(y0,y1),by_rank=True,nsim=800,seed=4)
     ve=np.array([p[-1]['t10'] for p in e]); vr=np.array([p[-1]['t10'] for p in r]); a1=act[y1]['t10']
-    bp=ax[k].boxplot([ve,vr],widths=.5,showfliers=False,whis=(5,95),patch_artist=True,tick_labels=['equal\nodds','by rank\ngroup'])
-    for b_,c in zip(bp['boxes'],(C1,BR)): b_.set_facecolor(c); b_.set_alpha(.5)
-    ax[k].axhline(a1,color=C2,lw=2); ax[k].axhline(act[y0]['t10'],color=GR,lw=1,ls='--'); ax[k].set_title(f'{y0} → {y1}',fontsize=10)
+    bp=ax[k].boxplot([ve,vr],widths=.5,showfliers=False,whis=(5,95),patch_artist=True,medianprops=dict(color='k',lw=1.2),tick_labels=['equal\nodds','by rank\ngroup'])
+    for b_,c in zip(bp['boxes'],(GR,PU)): b_.set_facecolor(c); b_.set_alpha(.5)
+    ax[k].axhline(a1,color='k',lw=2); ax[k].axhline(act[y0]['t10'],color=GR,lw=1,ls='--'); ax[k].set_title(f'{y0} → {y1}',fontsize=10)
     val[f'{y0}-{y1}']=dict(start=round(act[y0]['t10'],1),actual=round(a1,1),equal_median=round(float(np.median(ve)),1),equal_pct=round(float((ve<a1).mean()*100)),rank_median=round(float(np.median(vr)),1),rank_pct=round(float((vr<a1).mean()*100)),
                           equal_t100_pct=round(float((np.array([p[-1]['t100'] for p in e])<act[y1]['t100']).mean()*100)))
-ax[0].set_ylabel('top-10 share of the top 1,000 (%)'); ax[0].plot([],[],color=C2,lw=2,label='actual, end of period'); ax[0].plot([],[],color=GR,ls='--',label='actual, start'); ax[0].legend(fontsize=8,loc='upper left')
+ax[0].set_ylabel('top-10 share of the top 1,000 (%)'); ax[0].plot([],[],color='k',lw=2,label='actual, end of period'); ax[0].plot([],[],color=GR,ls='--',label='actual, start'); ax[0].legend(fontsize=8,loc='upper left')
 fig.tight_layout(); fig.savefig(out+'fig_validation.png'); plt.close(fig); R['validation']=val
 
 # ---- F4: projections

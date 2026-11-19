@@ -1,0 +1,214 @@
+---
+title: "Entropy and Information"
+subtitle: "Surprise, entropy, variety, mutual information and channel capacity: the measures of uncertainty that Shannon introduced in 1948, and that Ashby turned into the Law of Requisite Variety"
+description: "An explainer on information theory, written to support the cybernetics series. Surprise and entropy, with the proof that entropy is greatest for a uniform distribution; Ashby's variety; joint and conditional entropy and the chain rule; mutual information and relative entropy; why functions can only lose entropy, and the data processing inequality; channels, capacity and Shannon's Theorem 10, which Ashby used for requisite variety. With an interactive joint-distribution editor."
+image: fig_venn.png
+author: "Paul Milne"
+date: "2026-11-18"
+categories: [explainer, information theory, probability, cybernetics]
+resources:
+  - info.js
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+```{=html}
+<style>
+.in-wrap { display: grid; grid-template-columns: auto minmax(260px, 1fr); gap: 1.2rem; align-items: start; margin: 1rem 0; }
+.in-left { display: flex; flex-direction: column; gap: .5rem; font-size: .85rem; }
+.in-grid { display: grid; gap: .25rem; align-items: center; }
+.in-cell { height: 2.3rem; border: 1px solid #ccc; border-radius: 4px; font-family: monospace; font-size: .8rem; cursor: pointer; }
+.in-h { font-size: .75rem; color: #666; text-align: center; } .in-m { font-family: monospace; font-size: .75rem; color: #444; text-align: center; }
+.in-right { display: flex; flex-direction: column; gap: .6rem; font-size: .85rem; min-width: 0; }
+.in-bars { display: flex; flex-direction: column; gap: .45rem; }
+.in-row { display: grid; grid-template-columns: 8.5rem 1fr; align-items: center; gap: .4rem; }
+.in-lab { font-family: monospace; font-size: .8rem; }
+.in-track { display: flex; height: 1.1rem; background: #f3f3f3; border-radius: 3px; overflow: hidden; }
+.in-seg { height: 100%; } .in-x { background: #1f5fa8aa; } .in-y { background: #d9622baa; }
+.in-xgy { background: #1f5fa8; } .in-i { background: #7b4fa3; } .in-ygx { background: #d9622b; }
+.in-legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-family: monospace; font-size: .8rem; }
+.in-legend i { display: inline-block; width: .8rem; height: .8rem; margin-right: .3rem; vertical-align: -1px; border-radius: 2px; }
+.in-dim { color: #777; font-size: .8rem; }
+@media (max-width: 720px) { .in-wrap { grid-template-columns: 1fr; } }
+</style>
+```
+
+In 1948 Claude Shannon published "A Mathematical Theory of Communication", which defined a measure of information and proved what
+a noisy channel can carry. Within a few years W. Ross Ashby, a psychiatrist building machines that adapt, had taken the same
+mathematics and turned it on the problem of control: how much a regulator must know, and how many responses it must have, to keep
+something stable. That is the [Law of Requisite Variety](../../complexity/cybernetics-2-requisite-variety/index.qmd), the subject of
+Part 2 of the cybernetics series. This explainer sets out the information theory it needs.
+
+The same quantities appeared in the Intelligence series: Turing's decibans were a unit of evidence, a log-likelihood ratio, in
+[Part 4](../../intelligence/ultra-secret/index.qmd), and the unicity distance of [Part 6](../../intelligence/perfect-secrecy/index.qmd)
+was an entropy divided by a redundancy.
+
+## Surprise and entropy
+
+If an event has probability $p$, the information you gain when you learn that it happened, its **surprise**, is
+
+$$
+s = -\log_2 p \quad \text{bits}.
+$$
+
+A fair coin landing heads is 1 bit; a particular face of a die, $\log_2 6 = 2.58$ bits; a particular letter of the alphabet chosen at
+random, $\log_2 26 = 4.70$ bits. Certain events carry no information, and rare ones a lot. The logarithm makes surprise **add** over
+independent events: two coins carry 2 bits, because their probabilities multiply.
+
+The **entropy** of a random variable $X$ is its average surprise:
+
+$$
+H(X) = -\sum_x p(x)\log_2 p(x).
+$$
+
+It measures uncertainty: how many yes/no questions, on average, you need to pin down $X$ (Shannon's source coding theorem makes this
+precise: $H(X)$ is the shortest average length of a code for $X$).
+
+![Left: surprise against probability. Centre: the entropy of a coin that lands heads with probability p, largest (1 bit) when the coin is fair. Right: the capacity of a binary channel that flips each bit with probability ε, which is zero at ε = 0.5, where the output is independent of the input.](fig_binary.png)
+
+### Entropy is greatest when everything is equally likely
+
+> **Theorem.** If $X$ takes $n$ values, then $0 \le H(X) \le \log_2 n$, with equality on the right exactly when $X$ is uniform.
+
+*Proof.* Let $q(x) = 1/n$. Then
+
+$$
+\log_2 n - H(X) = \sum_x p(x)\log_2\frac{p(x)}{q(x)} = D(p\,\|\,q) \ge 0,
+$$
+
+where $D$ is the relative entropy defined below, which is never negative and is zero only when $p = q$. $\blacksquare$
+
+## Variety
+
+Ashby used a cruder measure that needs no probabilities at all. The **variety** of a set is the number of distinguishable elements in it,
+or its logarithm:
+
+$$
+V = \log_2 (\text{number of distinct states}).
+$$
+
+A traffic light has a variety of 3 states, or $\log_2 3 = 1.58$ bits. By the theorem above, variety is the largest entropy a variable with
+that many states can have. Variety is what matters when you have to cope with **every** possibility, as a regulator facing an adversary
+must; entropy is what matters on average.
+
+![Left: three distributions over 8 states. Their entropies are all at most the variety, 3 bits, which only the uniform one reaches. Right: the data processing inequality. Sending a bit through one noisy channel, then through a second, can only lose information about the original.](fig_variety.png)
+
+## Two variables
+
+For two variables $X$ and $Y$:
+
+- The **joint entropy** $H(X, Y)$ is the entropy of the pair.
+- The **conditional entropy** $H(Y \mid X) = \sum_x p(x)\, H(Y \mid X = x)$ is the uncertainty left in $Y$ once you know $X$, averaged
+  over $X$.
+- The **chain rule** connects them:
+
+$$
+H(X, Y) = H(X) + H(Y \mid X) = H(Y) + H(X \mid Y).
+$$
+
+Knowing $X$ can never increase uncertainty about $Y$ on average: $H(Y \mid X) \le H(Y)$.
+
+### Mutual information
+
+The **mutual information** is the reduction in uncertainty about one variable from learning the other:
+
+$$
+I(X; Y) = H(Y) - H(Y \mid X) = H(X) - H(X \mid Y) = H(X) + H(Y) - H(X, Y).
+$$
+
+It is symmetric, never negative, and zero exactly when $X$ and $Y$ are independent. The relations fit together in an **information
+diagram**, like a Venn diagram of uncertainty:
+
+![A worked example: the weather (sun, cloud, rain) and whether someone carries an umbrella. Seeing the umbrella removes 0.42 of the weather's 1.54 bits of uncertainty.](fig_venn.png)
+
+### Relative entropy
+
+The **relative entropy** (Kullback–Leibler divergence) of a distribution $p$ from another $q$ is
+
+$$
+D(p \,\|\, q) = \sum_x p(x)\log_2\frac{p(x)}{q(x)} .
+$$
+
+It is the average log-likelihood ratio, in bits, in favour of $p$ when $p$ is true: Turing's weight of evidence per observation. **Gibbs'
+inequality** says $D(p\,\|\,q) \ge 0$, with equality only when $p = q$. (Proof: $-\log$ is convex, so by Jensen's inequality
+$D = \mathbb{E}_p[-\log_2(q/p)] \ge -\log_2 \mathbb{E}_p[q/p] = -\log_2 \sum_x q(x) \ge 0$.) Mutual information is a relative entropy:
+$I(X;Y) = D\bigl(p(x,y)\,\|\,p(x)p(y)\bigr)$, how far the pair is from independence.
+
+## Functions lose information
+
+If $Y = f(X)$ for some function $f$, then knowing $X$ tells you $Y$ exactly, so $H(Y \mid X) = 0$ and
+
+$$
+H(f(X)) = H(X) - H(X \mid f(X)) \le H(X).
+$$
+
+A function can merge states but never split them, so it can only lose entropy. Conversely, $H(Y \mid X) = 0$ **exactly when** $Y$ is a
+function of $X$. This is the form in which "the regulator is a model of the system" appears in the Conant–Ashby theorem of Part 2: the
+regulator's action is a function of the system's state.
+
+More generally, if $X \to Y \to Z$ is a chain in which $Z$ depends on $X$ only through $Y$, the **data processing inequality** says
+
+$$
+I(X; Z) \le I(X; Y).
+$$
+
+No processing of $Y$, however clever, can recover information about $X$ that $Y$ did not carry. A regulator that sees the world through a
+sensor can know no more than the sensor tells it.
+
+## Channels and capacity
+
+A **channel** takes an input $X$ and produces an output $Y$ with probabilities $p(y \mid x)$. Its **capacity** is the most information the
+output can carry about the input:
+
+$$
+C = \max_{p(x)} I(X; Y) \quad \text{bits per use}.
+$$
+
+For a binary channel that flips each bit with probability $\varepsilon$, $C = 1 - h(\varepsilon)$, where
+$h(\varepsilon) = -\varepsilon\log_2\varepsilon - (1-\varepsilon)\log_2(1-\varepsilon)$. Shannon's **noisy channel coding theorem** says
+that any rate below $C$ can be achieved with an arbitrarily small error rate, by coding over long blocks, and no rate above $C$ can.
+
+Shannon's paper also contains a result that Ashby seized on. **Theorem 10** concerns a correction channel: an observer who sees both what was
+sent and what was received, and sends corrections so that the receiver can repair the errors. To correct everything, the correction channel
+needs a capacity of at least $H(X \mid Y)$, the equivocation, the uncertainty about the input that remains after seeing the output. Ashby
+read this as a statement about regulation: the corrections are the regulator's responses, the errors are the disturbances, and the
+correction channel must have at least as much variety as the errors it removes. That is requisite variety.
+
+## Try it
+
+Edit the joint distribution of $X$ (rows) and $Y$ (columns) and watch the quantities change. The bottom bar is the joint entropy, split into
+$H(X \mid Y)$, $I(X;Y)$ and $H(Y \mid X)$; the two bars above show $H(X)$ and $H(Y)$ in the same positions, so their overlap is the mutual
+information.
+
+```{ojs}
+//| echo: false
+infoView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("info.js", document.baseURI).href);
+  mod.mountInfo(host);
+  return host;
+}
+```
+
+"Y copies X" puts all the uncertainty in the overlap; "Independent" leaves none. "Y = X mod 2" makes $Y$ a function of $X$: $H(Y \mid X) = 0$,
+and the right-hand segment disappears.
+
+## Summary
+
+- Surprise is $-\log_2 p$; entropy is average surprise, and measures uncertainty in bits.
+- Entropy is at most $\log_2 n$ for $n$ states, reached only by the uniform distribution. Ashby's variety is that maximum.
+- The chain rule $H(X,Y) = H(X) + H(Y \mid X)$; mutual information $I(X;Y) = H(X) + H(Y) - H(X,Y)$, zero only under independence.
+- Relative entropy is average weight of evidence and is never negative.
+- $H(Y \mid X) = 0$ exactly when $Y$ is a function of $X$; processing can only lose information.
+- Channel capacity limits what can be transmitted, and Shannon's Theorem 10 limits what can be corrected: the root of requisite variety.
+
+*Code: [`src/cybernetics`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/cybernetics): `figs_entropy.py`. The interactive is `info.js` in this explainer's folder.*
+
+## References
+
+- C. E. Shannon, "A mathematical theory of communication", *Bell System Technical Journal* 27, 379 and 623 (1948).
+- T. M. Cover and J. A. Thomas, *Elements of Information Theory*, 2nd edn (Wiley, 2006), chapters 2 and 7.
+- W. R. Ashby, *An Introduction to Cybernetics* (Chapman & Hall, 1956), chapters 7 and 11.
+- D. J. C. MacKay, *Information Theory, Inference, and Learning Algorithms* (Cambridge, 2003).

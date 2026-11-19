@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.7.29">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Paul Milne">
+<meta name="dcterms.date" content="2026-11-19">
+<meta name="description" content="A post on computational complexity theory. Polynomial against exponential time; decision problems and the class P; NP as the problems whose solutions can be checked quickly; reductions, the Cook–Levin theorem and NP-completeness, with a worked reduction from 3-SAT to independent set; random 3-SAT, simulated with a DPLL solver, showing the satisfiability threshold near 4.27 clauses per variable and the easy-hard-easy pattern; the wider zoo (co-NP, PSPACE, EXPTIME, BPP, BQP); the P versus NP problem, what a proof either way would mean, and the barriers that have stopped every attempt; and how NP-hard problems are solved in practice, from SAT solvers to answer set programming. With an interactive 3-SAT playground.">
+
+<title>Computational Complexity: P, NP and the Hardest Problems – math-blog</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-0815c480559380816a4d1ea211a47e91.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-c1fac2584b48ed01fb6e278e36375074.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script type="module" src="../../site_libs/quarto-ojs/quarto-ojs-runtime.js"></script>
+<link href="../../site_libs/quarto-ojs/quarto-ojs.css" rel="stylesheet">
+<script data-goatcounter="https://pmilne.goatcounter.com/count" async="" src="//gc.zgo.at/count.js"></script>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN") {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content="Computational Complexity: P, NP and the Hardest Problems – math-blog">
+<meta property="og:description" content="A post on computational complexity theory. Polynomial against exponential time; decision problems and the class P; NP as the problems whose solutions can be checked quickly; reductions, the Cook–Levin theorem and NP-completeness, with a worked reduction from 3-SAT to independent set; random 3-SAT, simulated with a DPLL solver, showing the satisfiability threshold near 4.27 clauses per variable and the easy-hard-easy pattern; the wider zoo (co-NP, PSPACE, EXPTIME, BPP, BQP); the P versus NP problem, what a proof either way would mean, and the barriers that have stopped every attempt; and how NP-hard problems are solved in practice, from SAT solvers to answer set programming. With an interactive 3-SAT playground.">
+<meta property="og:image" content="https://paulmilne.github.io/complexity/computational-complexity/fig_phase.png">
+<meta property="og:site_name" content="math-blog">
+<meta property="og:image:height" content="600">
+<meta property="og:image:width" content="1725">
+<meta name="twitter:title" content="Computational Complexity: P, NP and the Hardest Problems – math-blog">
+<meta name="twitter:description" content="A post on computational complexity theory. Polynomial against exponential time; decision problems and the class P; NP as the problems whose solutions can be checked quickly; reductions, the Cook–Levin theorem and NP-completeness, with a worked reduction from 3-SAT to independent set; random 3-SAT, simulated with a DPLL solver, showing the satisfiability threshold near 4.27 clauses per variable and the easy-hard-easy pattern; the wider zoo (co-NP, PSPACE, EXPTIME, BPP, BQP); the P versus NP problem, what a proof either way would mean, and the barriers that have stopped every attempt; and how NP-hard problems are solved in practice, from SAT solvers to answer set programming. With an interactive 3-SAT playground.">
+<meta name="twitter:image" content="https://paulmilne.github.io/complexity/computational-complexity/fig_phase.png">
+<meta name="twitter:image-height" content="600">
+<meta name="twitter:image-width" content="1725">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+
+<body class="nav-fixed quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top quarto-banner">
+    <nav class="navbar navbar-expand-xl " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">math-blog</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../index.html"> 
+<span class="menu-text">Posts</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../explainers/index.html"> 
+<span class="menu-text">Explainers</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../papers/index.html"> 
+<span class="menu-text">Papers</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-maths" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Maths</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-maths">    
+        <li>
+    <a class="dropdown-item" href="../../probability/index.html">
+ <span class="dropdown-text">Probability</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../geb/index.html">
+ <span class="dropdown-text">GEB</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../intelligence/index.html">
+ <span class="dropdown-text">Intelligence</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../complexity/index.html">
+ <span class="dropdown-text">Complexity</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-physics--space" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Physics &amp; Space</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-physics--space">    
+        <li>
+    <a class="dropdown-item" href="../../cosmology/index.html">
+ <span class="dropdown-text">Cosmology</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../astronomy/index.html">
+ <span class="dropdown-text">Astronomy</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../space/index.html">
+ <span class="dropdown-text">Space</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../mechanics/index.html">
+ <span class="dropdown-text">Mechanics</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-engineering" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Engineering</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-engineering">    
+        <li>
+    <a class="dropdown-item" href="../../electronics/index.html">
+ <span class="dropdown-text">Electronics</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../ai/index.html">
+ <span class="dropdown-text">AI</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../../economics/index.html"> 
+<span class="menu-text">Economics</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../sci-fi/index.html"> 
+<span class="menu-text">Sci-Fi</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../about.html"> 
+<span class="menu-text">About</span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://www.linkedin.com/in/paulmilne/"> <i class="bi bi-linkedin" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/paulmilne"> <i class="bi bi-github" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<header id="title-block-header" class="quarto-title-block default page-columns page-full">
+  <div class="quarto-title-banner page-columns page-full">
+    <div class="quarto-title column-body">
+      <h1 class="title">Computational Complexity: P, NP and the Hardest Problems</h1>
+            <p class="subtitle lead">Some problems get only a little harder as they grow; others become impossible within the age of the universe. Complexity theory sorts them into classes. What P and NP are, why checking an answer seems easier than finding one, how Cook and Karp found thousands of problems that are all equally hard, the phase transition in random 3-SAT, and why P versus NP is still open</p>
+                  <div>
+        <div class="description">
+          A post on computational complexity theory. Polynomial against exponential time; decision problems and the class P; NP as the problems whose solutions can be checked quickly; reductions, the Cook–Levin theorem and NP-completeness, with a worked reduction from 3-SAT to independent set; random 3-SAT, simulated with a DPLL solver, showing the satisfiability threshold near 4.27 clauses per variable and the easy-hard-easy pattern; the wider zoo (co-NP, PSPACE, EXPTIME, BPP, BQP); the P versus NP problem, what a proof either way would mean, and the barriers that have stopped every attempt; and how NP-hard problems are solved in practice, from SAT solvers to answer set programming. With an interactive 3-SAT playground.
+        </div>
+      </div>
+                          <div class="quarto-categories">
+                <div class="quarto-category">complexity</div>
+                <div class="quarto-category">computer science</div>
+                <div class="quarto-category">logic</div>
+                <div class="quarto-category">algorithms</div>
+                <div class="quarto-category">phase transitions</div>
+              </div>
+                  </div>
+  </div>
+    
+  
+  <div class="quarto-title-meta">
+
+      <div>
+      <div class="quarto-title-meta-heading">Author</div>
+      <div class="quarto-title-meta-contents">
+               <p>Paul Milne </p>
+            </div>
+    </div>
+      
+      <div>
+      <div class="quarto-title-meta-heading">Published</div>
+      <div class="quarto-title-meta-contents">
+        <p class="date">November 19, 2026</p>
+      </div>
+    </div>
+    
+      
+    </div>
+    
+  
+  </header><div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#fast-and-slow" id="toc-fast-and-slow" class="nav-link active" data-scroll-target="#fast-and-slow">Fast and slow</a></li>
+  <li><a href="#p-the-problems-we-can-solve" id="toc-p-the-problems-we-can-solve" class="nav-link" data-scroll-target="#p-the-problems-we-can-solve">P: the problems we can solve</a></li>
+  <li><a href="#np-the-problems-we-can-check" id="toc-np-the-problems-we-can-check" class="nav-link" data-scroll-target="#np-the-problems-we-can-check">NP: the problems we can check</a></li>
+  <li><a href="#the-hardest-problems-in-np" id="toc-the-hardest-problems-in-np" class="nav-link" data-scroll-target="#the-hardest-problems-in-np">The hardest problems in NP</a>
+  <ul class="collapse">
+  <li><a href="#reductions" id="toc-reductions" class="nav-link" data-scroll-target="#reductions">Reductions</a></li>
+  <li><a href="#sat-and-the-cooklevin-theorem" id="toc-sat-and-the-cooklevin-theorem" class="nav-link" data-scroll-target="#sat-and-the-cooklevin-theorem">SAT and the Cook–Levin theorem</a></li>
+  <li><a href="#karps-twenty-one-and-thousands-more" id="toc-karps-twenty-one-and-thousands-more" class="nav-link" data-scroll-target="#karps-twenty-one-and-thousands-more">Karp’s twenty-one, and thousands more</a></li>
+  </ul></li>
+  <li><a href="#the-phase-transition-in-random-3-sat" id="toc-the-phase-transition-in-random-3-sat" class="nav-link" data-scroll-target="#the-phase-transition-in-random-3-sat">The phase transition in random 3-SAT</a></li>
+  <li><a href="#try-it" id="toc-try-it" class="nav-link" data-scroll-target="#try-it">Try it</a></li>
+  <li><a href="#the-wider-zoo" id="toc-the-wider-zoo" class="nav-link" data-scroll-target="#the-wider-zoo">The wider zoo</a></li>
+  <li><a href="#why-p-versus-np-is-so-hard" id="toc-why-p-versus-np-is-so-hard" class="nav-link" data-scroll-target="#why-p-versus-np-is-so-hard">Why P versus NP is so hard</a>
+  <ul class="collapse">
+  <li><a href="#what-either-answer-would-mean" id="toc-what-either-answer-would-mean" class="nav-link" data-scroll-target="#what-either-answer-would-mean">What either answer would mean</a></li>
+  </ul></li>
+  <li><a href="#living-with-np-hardness" id="toc-living-with-np-hardness" class="nav-link" data-scroll-target="#living-with-np-hardness">Living with NP-hardness</a></li>
+  <li><a href="#summary" id="toc-summary" class="nav-link" data-scroll-target="#summary">Summary</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content quarto-banner-title-block" id="quarto-document-content">
+
+
+
+
+
+<style>
+.st-wrap { display: flex; flex-direction: column; gap: .6rem; margin: 1rem 0; max-width: 760px; }
+.st-ctl { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; align-items: end; font-size: .85rem; }
+.st-lab { display: flex; flex-direction: column; gap: .1rem; min-width: 12rem; flex: 1; } .st-lab input { width: 100%; }
+.st-btns { display: flex; flex-wrap: wrap; gap: .35rem; }
+.st-btn { font-size: .8rem; padding: .2rem .55rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.st-vars { display: flex; flex-wrap: wrap; gap: .25rem; }
+.st-var { width: 2.6rem; font-size: .7rem; line-height: 1.1; padding: .15rem 0; border: 1px solid #bbb; border-radius: 5px; background: #fafafa; cursor: pointer; }
+.st-var.on { background: #e8f0fa; border-color: #1f5fa8; }
+.st-stat { display: flex; flex-direction: column; gap: .15rem; font-size: .85rem; }
+.st-clauses { display: flex; flex-wrap: wrap; gap: .25rem .45rem; font-family: monospace; font-size: .75rem; max-height: 14rem; overflow-y: auto; }
+.st-cl { padding: .05rem .25rem; border-radius: 3px; } .st-cl.ok { background: #e6f4ec; } .st-cl.no { background: #fde3d6; } .st-cl .t { font-weight: bold; color: #2a9d6f; }
+.st-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+</style>
+<p>Some problems stay easy as they grow. Sorting a list twice as long takes a little more than twice as long. Others turn impossible: checking every route through 100 cities would take longer than the age of the universe on any computer that could ever be built. <strong>Computational complexity theory</strong> asks which problems are which, and why. Its central question, whether <strong>P equals NP</strong>, is one of the seven Millennium Prize Problems, with a million dollars from the Clay Mathematics Institute for its solution, and it has been open since 1971.</p>
+<p>The question has turned up across this blog without its name. The <a href="../../intelligence/breaking-enigma/index.html">Enigma</a> post was about avoiding a search through <span class="math inline">\(2^{76}\)</span> keys; <a href="../../intelligence/perfect-secrecy/index.html">perfect secrecy</a> is the one form of security that does not depend on a problem being hard; and Part 2 of the <a href="../../complexity/cybernetics-2-requisite-variety/index.html">cybernetics series</a> showed that the number of possible regulators for <span class="math inline">\(n\)</span> binary inputs is <span class="math inline">\(2^{2^n}\)</span>. This post sets out the theory underneath.</p>
+<section id="fast-and-slow" class="level2">
+<h2 class="anchored" data-anchor-id="fast-and-slow">Fast and slow</h2>
+<p>Complexity theory measures how the time an algorithm needs grows with the size <span class="math inline">\(n\)</span> of its input, in the worst case, ignoring constant factors. Finding the largest number in a list takes time proportional to <span class="math inline">\(n\)</span>, written <span class="math inline">\(O(n)\)</span>; sorting takes <span class="math inline">\(O(n \log n)\)</span>; multiplying two <span class="math inline">\(n \times n\)</span> matrices the schoolbook way takes <span class="math inline">\(O(n^3)\)</span>. These are <strong>polynomial</strong>: the time is bounded by some fixed power of <span class="math inline">\(n\)</span>. Trying every subset of <span class="math inline">\(n\)</span> items takes <span class="math inline">\(2^n\)</span> steps, and every ordering <span class="math inline">\(n!\)</span>. These are <strong>exponential</strong>, and they are a different kind of thing.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="fig_growth.png" class="img-fluid figure-img"></p>
+<figcaption>Running time at a billion steps a second. Polynomial algorithms stay practical; exponential ones become impossible at modest sizes. Every extra item doubles a 2ⁿ algorithm’s time, so a computer a thousand times faster handles only ten more items.</figcaption>
+</figure>
+</div>
+<p>In 1965 Jack Edmonds and Alan Cobham independently proposed <strong>polynomial time</strong> as the mathematical meaning of “efficient”. It is a crude definition (an <span class="math inline">\(n^{100}\)</span> algorithm is useless in practice), but it has two virtues. It does not depend on the details of the machine, since any reasonable model of computation can simulate any other with only polynomial slowdown; and in practice, when a natural problem has a polynomial algorithm at all, the exponent is usually small.</p>
+</section>
+<section id="p-the-problems-we-can-solve" class="level2">
+<h2 class="anchored" data-anchor-id="p-the-problems-we-can-solve">P: the problems we can solve</h2>
+<p>To compare problems, complexity theory mostly studies <strong>decision problems</strong>: questions with a yes-or-no answer. “What is the shortest route?” becomes “Is there a route shorter than <span class="math inline">\(k\)</span>?”. Little is lost, since an algorithm for the decision version can usually be turned into one that finds the answer.</p>
+<p><strong>P</strong> is the class of decision problems that can be solved in polynomial time. It includes:</p>
+<ul>
+<li>sorting and searching;</li>
+<li>shortest paths in a network (Dijkstra, 1959) and maximum flow;</li>
+<li>linear programming, shown to be in P by Leonid Khachiyan in 1979;</li>
+<li>deciding whether a number is prime, shown to be in P by Agrawal, Kayal and Saxena in 2002, after centuries of effort;</li>
+<li><strong>2-SAT</strong>: deciding whether a formula in which every clause has two literals, such as <span class="math inline">\((x_1 \lor \lnot x_2) \land (x_2 \lor x_3)\)</span>, can be made true. It is solved in linear time by turning each clause into two implications and looking for a contradiction in the resulting graph.</li>
+</ul>
+</section>
+<section id="np-the-problems-we-can-check" class="level2">
+<h2 class="anchored" data-anchor-id="np-the-problems-we-can-check">NP: the problems we can check</h2>
+<p>Now take a Sudoku. Solving a large one may take a long search. <strong>Checking</strong> a completed grid is easy: look at each row, column and box. Many problems share this shape. Finding a route through every city with total length below <span class="math inline">\(k\)</span> may be hard; checking a proposed route is easy. Finding the factors of a large number may be hard; multiplying two proposed factors together is easy.</p>
+<p><strong>NP</strong> is the class of decision problems whose “yes” answers can be <strong>verified in polynomial time</strong>, given a suitable certificate (the filled grid, the route, the factors). Formally, a problem is in NP if there is a polynomial-time checker <span class="math inline">\(V\)</span> such that the answer for input <span class="math inline">\(x\)</span> is yes exactly when some certificate <span class="math inline">\(c\)</span>, of length polynomial in <span class="math inline">\(x\)</span>, makes <span class="math inline">\(V(x, c)\)</span> accept.</p>
+<p>The name stands for <strong>nondeterministic polynomial time</strong>: equivalently, NP is the class of problems that a machine could solve in polynomial time if it could guess the certificate correctly at each step. Every problem in P is in NP (the checker can ignore the certificate and solve the problem itself), so <span class="math inline">\(\mathrm{P} \subseteq \mathrm{NP}\)</span>.</p>
+<p>The question is whether the inclusion is strict:</p>
+<blockquote class="blockquote">
+<p><strong>P versus NP.</strong> If a solution can be checked quickly, can it also be found quickly?</p>
+</blockquote>
+<p>In a 1956 letter to John von Neumann, Kurt Gödel asked essentially this question, about proofs: could a machine decide whether a theorem has a proof of length <span class="math inline">\(n\)</span> in time growing only linearly or quadratically with <span class="math inline">\(n\)</span>? If so, he wrote, the mental work of mathematicians could be completely replaced by machines. The letter was not widely known until the late 1980s.</p>
+</section>
+<section id="the-hardest-problems-in-np" class="level2">
+<h2 class="anchored" data-anchor-id="the-hardest-problems-in-np">The hardest problems in NP</h2>
+<section id="reductions" class="level3">
+<h3 class="anchored" data-anchor-id="reductions">Reductions</h3>
+<p>To say that one problem is at least as hard as another, complexity theory uses <strong>reductions</strong>. Problem <span class="math inline">\(A\)</span> <strong>reduces</strong> to problem <span class="math inline">\(B\)</span> if there is a polynomial-time translation that turns any instance of <span class="math inline">\(A\)</span> into an instance of <span class="math inline">\(B\)</span> with the same answer. Then an efficient algorithm for <span class="math inline">\(B\)</span> gives one for <span class="math inline">\(A\)</span>: translate, and solve.</p>
+</section>
+<section id="sat-and-the-cooklevin-theorem" class="level3">
+<h3 class="anchored" data-anchor-id="sat-and-the-cooklevin-theorem">SAT and the Cook–Levin theorem</h3>
+<p>The <strong>satisfiability problem</strong>, SAT, asks whether a Boolean formula can be made true by some assignment of true and false to its variables. It is in NP: the certificate is the assignment, and checking it means evaluating the formula.</p>
+<p>In 1971 Stephen Cook proved that <strong>every</strong> problem in NP reduces to SAT, and Leonid Levin found the same result independently in the Soviet Union. The idea is to write the operation of the checker <span class="math inline">\(V\)</span>, step by step, as a Boolean formula: one variable for each bit of memory at each time step, and clauses saying that each step follows from the previous one by the machine’s rules and that the machine ends by accepting. The certificate’s bits are left as free variables. The formula is satisfiable exactly when some certificate makes the checker accept, and since the checker runs in polynomial time, the formula has polynomial size.</p>
+<p>So SAT is <strong>NP-complete</strong>: it is in NP, and every problem in NP reduces to it. A polynomial algorithm for SAT would give a polynomial algorithm for everything in NP.</p>
+</section>
+<section id="karps-twenty-one-and-thousands-more" class="level3">
+<h3 class="anchored" data-anchor-id="karps-twenty-one-and-thousands-more">Karp’s twenty-one, and thousands more</h3>
+<p>The next year Richard Karp showed that 21 well-known problems are also NP-complete, by reducing SAT to them, directly or through a chain. Among them were graph colouring, the travelling salesman problem (in its decision form), Hamiltonian cycles, clique, vertex cover, and subset sum. Thousands of problems have since been added, from scheduling and protein folding to Sudoku, Tetris and Minesweeper (each suitably generalised to boards of any size).</p>
+<p>A useful stepping stone is <strong>3-SAT</strong>, SAT restricted to formulas in which every clause has exactly three literals. Any clause can be broken into three-literal clauses with new variables: <span class="math inline">\((a \lor b \lor c \lor d)\)</span> becomes <span class="math inline">\((a \lor b \lor y) \land (\lnot y \lor c \lor d)\)</span>, which can be satisfied exactly when the original can. So 3-SAT is NP-complete too. 2-SAT is in P, so the jump from two literals to three is the jump from easy to (apparently) hard.</p>
+<p>Here is one reduction in full: <strong>3-SAT to independent set</strong>. An independent set in a graph is a set of nodes no two of which are joined by an edge. Given a formula with <span class="math inline">\(m\)</span> clauses, build a graph with a triangle for each clause, one node per literal, and join every pair of nodes that contradict each other (<span class="math inline">\(x_i\)</span> and <span class="math inline">\(\lnot x_i\)</span>). An independent set of size <span class="math inline">\(m\)</span> must take exactly one node from each triangle and never two contradictory literals; setting those literals true satisfies every clause. Conversely, a satisfying assignment gives such a set. So the formula is satisfiable exactly when the graph has an independent set of size <span class="math inline">\(m\)</span>.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="fig_reduction.png" class="img-fluid figure-img"></p>
+<figcaption>The reduction for (x₁ ∨ x₂ ∨ ¬x₃) ∧ (¬x₁ ∨ x₂ ∨ x₃) ∧ (x₁ ∨ ¬x₂ ∨ x₃). The blue nodes are an independent set of size 3, one per clause, and setting x₂ and x₃ true satisfies the formula.</figcaption>
+</figure>
+</div>
+<p>Because reductions compose, all NP-complete problems stand or fall together. A fast algorithm for any one of them would give fast algorithms for all of them, and a proof that any one needs exponential time would show the same for every one.</p>
+</section>
+</section>
+<section id="the-phase-transition-in-random-3-sat" class="level2">
+<h2 class="anchored" data-anchor-id="the-phase-transition-in-random-3-sat">The phase transition in random 3-SAT</h2>
+<p>NP-completeness is about the <strong>worst case</strong>. Most instances that arise in practice, or at random, can be much easier. Random 3-SAT shows where the hard ones are.</p>
+<p>Generate a formula with <span class="math inline">\(n\)</span> variables and <span class="math inline">\(m\)</span> clauses, each made of three distinct variables chosen at random and negated with probability one half. The key parameter is the ratio <span class="math inline">\(\alpha = m/n\)</span> of clauses to variables. With few clauses there are few constraints, and almost every formula is satisfiable. With many, there are too many constraints, and almost none is. In between, the probability of satisfiability drops from near 1 to near 0, more sharply as <span class="math inline">\(n\)</span> grows, at about <span class="math inline">\(\alpha_c \approx 4.27\)</span>. Statistical physicists, treating the problem like a disordered magnet, predicted the threshold at <span class="math inline">\(\alpha_c \approx 4.267\)</span> (Mézard, Parisi and Zecchina, 2002); for random <span class="math inline">\(k\)</span>-SAT with large enough <span class="math inline">\(k\)</span> the threshold has since been proved to exist exactly where that theory places it (Ding, Sly and Sun, announced in 2015 and published in 2022), while for <span class="math inline">\(k = 3\)</span> it is still a conjecture.</p>
+<p>I generated 200 random formulas at each of 21 values of <span class="math inline">\(\alpha\)</span>, for <span class="math inline">\(n = 25\)</span>, 50, 75 and 100 variables, and solved them with the <strong>DPLL</strong> algorithm (Davis, Putnam, Logemann and Loveland, 1962). DPLL picks a variable, tries it true and then false, and after each choice applies <strong>unit propagation</strong>: any clause with only one literal left forces that literal. It backtracks when a clause becomes false. The number of search nodes measures the work.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="fig_phase.png" class="img-fluid figure-img"></p>
+<figcaption>Left: the fraction of random 3-SAT formulas that are satisfiable, against the number of clauses per variable. The transition sharpens as n grows and centres near 4.27. Right: the median number of DPLL search nodes. Formulas far below the threshold are easy to satisfy and those far above are easy to refute; the hardest sit at the transition, and their cost grows by a factor of about 3.7 for every 25 extra variables.</figcaption>
+</figure>
+</div>
+<p>This is the <strong>easy-hard-easy</strong> pattern that David Mitchell, Bart Selman and Hector Levesque reported in 1992. Under-constrained formulas have so many solutions that the solver stumbles on one quickly; over-constrained ones fail so fast that contradictions appear after a few choices. At the threshold, formulas are balanced on the edge, with few solutions, if any, hidden in a vast space, and the search must explore much of it. Median effort at the threshold went from about 20 nodes at <span class="math inline">\(n = 25\)</span> to about 980 at <span class="math inline">\(n = 100\)</span>: exponential growth, which is exactly what NP-completeness leads one to expect in the worst case.</p>
+<p>The same pattern appears in graph colouring, number partitioning and many other NP-complete problems, and it connects complexity theory with the physics of phase transitions that runs through this section of the blog.</p>
+</section>
+<section id="try-it" class="level2">
+<h2 class="anchored" data-anchor-id="try-it">Try it</h2>
+<p>Flip the variables to try to satisfy the formula. Each clause turns green when one of its literals is true. Checking is instant; that is NP. Then let DPLL search. Near <span class="math inline">\(\alpha = 4.3\)</span> some formulas are satisfiable and some are not, and the solver has to prove the second kind by exhausting the possibilities. “Sweep” repeats the experiment above in your browser for <span class="math inline">\(n = 30\)</span>.</p>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb1" data-startfrom="176" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 175;"><span id="cb1-176"><a href="#cb1-176" aria-hidden="true" tabindex="-1"></a>satView <span class="op">=</span> {</span>
+<span id="cb1-177"><a href="#cb1-177" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> host <span class="op">=</span> htl<span class="op">.</span><span class="fu">html</span><span class="vs">`&lt;div&gt;&lt;/div&gt;`</span><span class="op">;</span></span>
+<span id="cb1-178"><a href="#cb1-178" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> mod <span class="op">=</span> <span class="cf">await</span> <span class="im">import</span>(<span class="kw">new</span> <span class="fu">URL</span>(<span class="st">"sat.js"</span><span class="op">,</span> <span class="bu">document</span><span class="op">.</span><span class="at">baseURI</span>)<span class="op">.</span><span class="at">href</span>)<span class="op">;</span></span>
+<span id="cb1-179"><a href="#cb1-179" aria-hidden="true" tabindex="-1"></a>  mod<span class="op">.</span><span class="fu">mountSAT</span>(host)<span class="op">;</span></span>
+<span id="cb1-180"><a href="#cb1-180" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> host<span class="op">;</span></span>
+<span id="cb1-181"><a href="#cb1-181" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div id="ojs-cell-1" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+</section>
+<section id="the-wider-zoo" class="level2">
+<h2 class="anchored" data-anchor-id="the-wider-zoo">The wider zoo</h2>
+<p>P and NP are two of several hundred classes that complexity theorists have defined. A few matter most:</p>
+<ul>
+<li><strong>co-NP</strong>: problems whose “no” answers have short certificates. “Is this formula a tautology?” is in co-NP: a falsifying assignment proves it is not. If NP ≠ co-NP then P ≠ NP. <strong>Factoring</strong> (in its decision form) lies in both NP and co-NP, which is one reason few believe it NP-complete.</li>
+<li><strong>NP-hard</strong>: at least as hard as everything in NP, but not necessarily in NP. Optimisation versions (“find the shortest route”) are NP-hard.</li>
+<li><strong>PSPACE</strong>: problems solvable with polynomial <strong>memory</strong>, however long it takes. Deciding quantified Boolean formulas (“for all <span class="math inline">\(x\)</span> there exists <span class="math inline">\(y\)</span> such that …”) is PSPACE-complete, and so are many two-player games, in which players alternate “for all” and “there exists”.</li>
+<li><strong>EXPTIME</strong>: problems solvable in exponential time. Chess and Go, generalised to <span class="math inline">\(n \times n\)</span> boards, are EXPTIME-complete.</li>
+<li><strong>BPP</strong>: problems solvable in polynomial time by a randomised algorithm that is right with probability at least 2/3. Many believe BPP = P.</li>
+<li><strong>BQP</strong>: problems solvable by a quantum computer in polynomial time. Peter Shor’s 1994 algorithm puts factoring in BQP; nobody believes quantum computers can solve NP-complete problems efficiently.</li>
+<li>Beyond all of these are <strong>undecidable</strong> problems, such as Turing’s halting problem, that no algorithm solves at all.</li>
+</ul>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="fig_classes.png" class="img-fluid figure-img"></p>
+<figcaption>Left: how the main classes are believed to fit together if P ≠ NP. Right: the collapse if P = NP. What is known for certain is the chain of inclusions, and that P is strictly smaller than EXPTIME.</figcaption>
+</figure>
+</div>
+<p>The <strong>time hierarchy theorem</strong> (Hartmanis and Stearns, 1965) shows, by a diagonal argument like Turing’s, that more time lets you solve strictly more problems; in particular P ≠ EXPTIME. Since <span class="math inline">\(\mathrm{P} \subseteq \mathrm{NP} \subseteq \mathrm{PSPACE} \subseteq \mathrm{EXPTIME}\)</span>, at least one of those inclusions must be strict. Nobody knows which.</p>
+</section>
+<section id="why-p-versus-np-is-so-hard" class="level2">
+<h2 class="anchored" data-anchor-id="why-p-versus-np-is-so-hard">Why P versus NP is so hard</h2>
+<p>Most researchers believe that P ≠ NP: in William Gasarch’s 2019 poll of theorists, 88% did. The evidence is mostly the failure of fifty years of effort to find a fast algorithm for any of thousands of NP-complete problems, which would give fast algorithms for all of them. But a proof has resisted every attack, and there are theorems explaining why many approaches cannot work:</p>
+<ul>
+<li><strong>Relativisation</strong> (Baker, Gill and Solovay, 1975). There are “oracle” worlds, in which machines can ask an all-knowing subroutine questions for free, where P = NP, and others where P ≠ NP. Any proof technique that works the same in every oracle world, as diagonalisation does, therefore cannot settle the question.</li>
+<li><strong>Natural proofs</strong> (Razborov and Rudich, 1994). Most lower-bound arguments for circuits work by finding a simple, widely shared property of easy functions that hard functions lack. They showed that any such “natural” argument strong enough to separate P from NP would also break the pseudorandom generators on which cryptography relies, which are believed secure.</li>
+<li><strong>Algebrisation</strong> (Aaronson and Wigderson, 2008) extends the first barrier to the algebraic techniques that proved some celebrated results of the 1990s.</li>
+</ul>
+<p>A proof that P ≠ NP will need ideas that avoid all three.</p>
+<section id="what-either-answer-would-mean" class="level3">
+<h3 class="anchored" data-anchor-id="what-either-answer-would-mean">What either answer would mean</h3>
+<p>If <strong>P = NP</strong> with a practical algorithm, then any problem whose solutions can be recognised could be solved: optimal schedules and designs, protein structures, and mathematical proofs of any statement that has a reasonably short proof, as Gödel saw. Most public-key cryptography would fall, since a private key is a certificate that can be checked quickly.</p>
+<p>If <strong>P ≠ NP</strong>, as expected, it would confirm that some problems are intrinsically hard and that no cleverness will make them easy in general. It would not by itself secure cryptography, which needs problems that are hard <strong>on average</strong>, for randomly generated keys, not merely in the worst case. Cryptography needs <strong>one-way functions</strong>, easy to compute and hard to invert; their existence would imply P ≠ NP, but the converse is not known. The one-time pad of the Intelligence series needs no such assumption, which is why Shannon could prove it secure outright.</p>
+</section>
+</section>
+<section id="living-with-np-hardness" class="level2">
+<h2 class="anchored" data-anchor-id="living-with-np-hardness">Living with NP-hardness</h2>
+<p>NP-completeness is a statement about the worst case and about exact answers. In practice there are many ways round it:</p>
+<ul>
+<li><strong>Good solvers.</strong> Modern <strong>SAT solvers</strong>, using conflict-driven clause learning (from GRASP in 1996 and Chaff in 2001), routinely solve industrial formulas with millions of variables from hardware verification, planning and scheduling. Structured problems are nothing like random formulas at the threshold. SAT solvers have even settled open mathematics: the Boolean Pythagorean triples problem in 2016, with a 200-terabyte proof, and Keller’s conjecture in dimension 7 in 2020.</li>
+<li><strong>Answer set programming.</strong> Logic programming systems such as <code>clingo</code> let you state an NP problem declaratively, as rules and constraints, and hand the search to a solver of the same family. Deciding whether a normal logic program has a stable model is itself NP-complete, so ASP is a natural language for exactly this class.</li>
+<li><strong>Approximation.</strong> For the travelling salesman problem with distances obeying the triangle inequality, Christofides’ algorithm (1976) always finds a route within 50% of the optimum. For other problems, even approximating is NP-hard: the PCP theorem (1992) shows that for some, getting close is as hard as getting it exactly right.</li>
+<li><strong>Heuristics and local search</strong>, such as WalkSAT and simulated annealing, which give no guarantee but often work.</li>
+<li><strong>Parameterised complexity</strong>: an algorithm exponential only in some small parameter, such as the size of the solution sought, can be fast for real instances.</li>
+<li><strong>Special structure</strong>: many hard problems become easy on trees, planar graphs, or other restricted inputs, as 3-SAT does when restricted to 2-SAT.</li>
+</ul>
+</section>
+<section id="summary" class="level2">
+<h2 class="anchored" data-anchor-id="summary">Summary</h2>
+<ul>
+<li>Complexity theory classifies problems by how their difficulty grows. Polynomial time is the working definition of efficient; exponential time quickly becomes impossible.</li>
+<li>P is the class of problems we can solve efficiently. NP is the class whose solutions we can check efficiently. P ⊆ NP, and whether they are equal is open.</li>
+<li>Cook and Levin showed that SAT is as hard as anything in NP. Karp and thousands since have shown other problems equivalent to it: the NP-complete problems, which stand or fall together.</li>
+<li>Random 3-SAT has a sharp satisfiability threshold near 4.27 clauses per variable, and the hardest instances sit there: easy, hard, easy.</li>
+<li>Most believe P ≠ NP, but relativisation, natural proofs and algebrisation rule out the most obvious methods of proof.</li>
+<li>In practice, SAT solvers, approximation, heuristics and structure make many NP-hard problems tractable.</li>
+</ul>
+<p><em>Code: <a href="https://github.com/paulmilne/paulmilne.github.io/tree/main/src/complexity_theory"><code>src/complexity_theory</code></a>: <code>sat.py</code> (random 3-SAT and the DPLL solver), <code>figs.py</code>. The interactive is <code>sat.js</code> in this post’s folder.</em></p>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<ul>
+<li>S. A. Cook, “The complexity of theorem-proving procedures”, <em>Proceedings of the 3rd ACM Symposium on Theory of Computing</em>, 151 (1971).</li>
+<li>R. M. Karp, “Reducibility among combinatorial problems”, in <em>Complexity of Computer Computations</em> (Plenum, 1972).</li>
+<li>L. A. Levin, “Universal sequential search problems”, <em>Problems of Information Transmission</em> 9, 265 (1973).</li>
+<li>M. R. Garey and D. S. Johnson, <em>Computers and Intractability: A Guide to the Theory of NP-Completeness</em> (Freeman, 1979).</li>
+<li>M. Sipser, <em>Introduction to the Theory of Computation</em>, 3rd edn (Cengage, 2012).</li>
+<li>S. Arora and B. Barak, <em>Computational Complexity: A Modern Approach</em> (Cambridge, 2009).</li>
+<li>S. Aaronson, “P =? NP”, in <em>Open Problems in Mathematics</em> (Springer, 2016).</li>
+<li>D. Mitchell, B. Selman and H. Levesque, “Hard and easy distributions of SAT problems”, <em>Proceedings of AAAI-92</em>, 459 (1992).</li>
+<li>M. Mézard, G. Parisi and R. Zecchina, “Analytic and algorithmic solution of random satisfiability problems”, <em>Science</em> 297, 812 (2002).</li>
+<li>J. Ding, A. Sly and N. Sun, “Proof of the satisfiability conjecture for large k”, <em>Annals of Mathematics</em> 196, 1 (2022); arXiv 2014.</li>
+<li>W. I. Gasarch, “Guest column: the third P =? NP poll”, <em>SIGACT News</em> 50(1), 38 (2019).</li>
+<li>L. Fortnow, <em>The Golden Ticket: P, NP, and the Search for the Impossible</em> (Princeton, 2013).</li>
+</ul>
+
+
+</section>
+
+</main> <!-- /main -->
+<script type="ojs-module-contents">
+eyJjb250ZW50cyI6W3sibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtMSIsImlubGluZSI6ZmFsc2UsInNvdXJjZSI6InNhdFZpZXcgPSB7XG4gIGNvbnN0IGhvc3QgPSBodGwuaHRtbGA8ZGl2PjwvZGl2PmA7XG4gIGNvbnN0IG1vZCA9IGF3YWl0IGltcG9ydChuZXcgVVJMKFwic2F0LmpzXCIsIGRvY3VtZW50LmJhc2VVUkkpLmhyZWYpO1xuICBtb2QubW91bnRTQVQoaG9zdCk7XG4gIHJldHVybiBob3N0O1xufVxuIn1dfQ==
+</script>
+<script type="module">
+if (window.location.protocol === "file:") { alert("The OJS runtime does not work with file:// URLs. Please use a web server to view this document."); }
+window._ojs.paths.runtimeToDoc = "../../complexity/computational-complexity";
+window._ojs.paths.runtimeToRoot = "../..";
+window._ojs.paths.docToRoot = "../..";
+window._ojs.selfContained = false;
+window._ojs.runtime.interpretFromScriptTags();
+</script>
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+        const codeEl = trigger.previousElementSibling.cloneNode(true);
+        for (const childEl of codeEl.children) {
+          if (isCodeAnnotation(childEl)) {
+            childEl.remove();
+          }
+        }
+        return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/paulmilne\.github\.io");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

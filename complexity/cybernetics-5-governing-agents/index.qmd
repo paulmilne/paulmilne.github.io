@@ -1,0 +1,184 @@
+---
+title: "Cybernetics and Control, Part 5: Governing Agentic AI"
+subtitle: "AI agents that plan, call tools and act on their own have brought the steersman back. Overseeing them is a regulation problem, and the results of the first four parts apply almost unchanged: requisite variety sets what human oversight can do, the good regulator and internal model principles say what monitors and guardrails must contain, and the Viable System Model is a template for an organisation of agents"
+description: "Part 5 of the cybernetics series. Why cybernetics is being revived for agentic AI. Oversight as a requisite variety problem, simulated: a reviewer with fixed capacity, an automated monitor as an amplifier and a policy filter as an attenuator, and the condition V_human × G ≥ V_agents; EU AI Act Article 14. Measuring disturbance variety in an open world with Heaps' law and Good–Turing, and a simulation of the Enumeration Elasticity Theorem (unhandled traffic falls as effort^−(1−β)) from my paper Instrumenting Agent Cybernetics. Guardrails as internal models of attack classes; the VSM as an architecture for agent organisations; what the theorems do and do not guarantee. With an interactive."
+image: fig_oversight.png
+author: "Paul Milne"
+date: "2026-11-18"
+categories: [cybernetics, agents, AI governance, information theory, complex systems]
+resources:
+  - oversight.js
+format:
+  html:
+    toc: true
+---
+
+```{=html}
+<style>
+.ov-wrap { display: flex; flex-direction: column; gap: .6rem; margin: 1rem 0; max-width: 720px; }
+.ov-ctl { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; font-size: .85rem; }
+.ov-lab { display: flex; flex-direction: column; gap: .1rem; min-width: 13rem; flex: 1; } .ov-lab input { width: 100%; }
+.ov-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+.ov-out { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; font-size: .85rem; } .ov-dim { color: #777; font-size: .8rem; }
+</style>
+```
+
+[Part 1](../cybernetics-1-two-sciences/index.qmd) began with a word: *kybernētēs*, the steersman, the root of both cybernetics and
+**government**. The series ends with government in that original sense. Language-model agents now plan, call tools, write and run code,
+send messages and spend money, often in long chains of steps that no person watches as they happen. How should such systems be governed?
+The question is old: it is the one the Macy group asked of brains and societies, that Ashby asked of regulators, and that Beer asked of
+firms. The answers they found apply here more directly than to most of the systems they had in mind.
+
+Several groups have noticed. Wang and colleagues (2026) argue that cybernetics is "the missing science of foundation agents" and map six
+classical laws onto six design principles. Telukunta, Lilis and Baron (2026) assign control theory to single agents, complex systems to
+collectives, supervisory cybernetics to human–agent teams and operations engineering to fleets, and state the oversight condition as a
+requisite variety inequality. Virgo and colleagues' good regulator theorem for embodied agents (2025) appeared in Part 2. My own paper,
+[*Instrumenting Agent Cybernetics*](../../papers/instrumenting-agent-cybernetics/index.qmd), asks how these conditions can be **measured**
+in a deployed system. This part sets out what the theory says, with simulations, and where its limits are.
+
+## Oversight is a variety problem
+
+Ashby's law (Part 2) says that a regulator facing more variety than it has must either amplify its own, attenuate the disturbances', or
+accept more variety in the outcomes. Human oversight of agents is a regulator with very little variety per hour: a person can review perhaps
+a few dozen actions an hour with care. A fleet of agents can take thousands.
+
+A simple model makes the arithmetic concrete. Agents take $\lambda$ actions an hour, 1% of them harmful; one reviewer can check 60 an hour.
+
+- With no help, the reviewer samples at random and catches a fraction $60/\lambda$ of the harmful actions once $\lambda > 60$. At 1,000 actions an
+  hour, 94% escape.
+- An **automated monitor**, scoring every action so that the reviewer sees the most suspicious first, is an **amplifier**: it extends the reviewer's
+  variety by doing the first pass. With a monitor whose scores separate harmful from benign actions by two standard deviations ($d' = 2$), 35%
+  escape at 1,000 an hour. Even a good monitor is eventually overwhelmed: at 100,000 an hour, 94% escape with $d' = 3$.
+- A **policy filter** (tool permissions, allow-lists, sandboxes, spending limits) is an **attenuator**: it removes variety before it reaches review.
+  If it blocks 60% of harmful actions (and 20% of benign ones), the escape rate can never exceed 40%, however large the fleet.
+
+![Left: the fraction of harmful actions that escape, against the fleet's action rate, for one reviewer with 60 reviews an hour. A monitor (amplifier) moves the curve right; a policy filter (attenuator) caps it. Right: the requisite variety condition. Oversight keeps up only while human capacity times the amplification G exceeds the actions to be overseen; above the line, something must be attenuated or accepted.](fig_oversight.png)
+
+Telukunta and colleagues write the condition as $V_\text{human} \times G \ge V_\text{agents}$, where $G$ is the engineered amplification gain, and
+stress that it must hold **at peak** load, not on average. It is Ashby's law with Beer's vocabulary. The European Union's AI Act puts the same
+requirement in legal language. Article 14 requires high-risk AI systems to be designed so that they can be effectively overseen by people; the
+oversight measures must be **commensurate with the risks, level of autonomy and context of use**; the people overseeing must be able to monitor
+the system, to remain aware of the tendency to over-rely on its outputs (automation bias), and to intervene or interrupt it through a "stop" button
+or similar procedure that brings it to a safe state. Read cybernetically: oversight variety must match autonomy, the reviewer's attention is a
+channel with limited capacity, and there must be an algedonic channel.
+
+Try the trade-offs:
+
+```{ojs}
+//| echo: false
+oversightView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("oversight.js", document.baseURI).href);
+  mod.mountOversight(host);
+  return host;
+}
+```
+
+## Measuring variety in an open world
+
+The law of requisite variety needs the disturbances' variety, $V(D)$. For a thermostat that is easy. For an agent it is not: the set of
+situations an agent can meet (user requests, tool failures, malformed data, adversarial inputs) is open. New kinds keep appearing however
+long you watch. Counting the kinds seen so far (the "plug-in" estimate) always understates the variety, and overstates how well the regulator
+covers it.
+
+Two classical tools from statistics measure an open world:
+
+- **Heaps' law.** If disturbance classes have a heavy-tailed, Zipf-like distribution, the number of distinct classes seen after $n$
+  observations grows like $K(n) \propto n^\beta$, with $0 < \beta < 1$. The exponent $\beta$ is measurable from a discovery curve.
+- **Good–Turing.** The probability that the next disturbance belongs to a class never seen before is estimated by $N_1/n$, the fraction of
+  observations whose class has been seen exactly once. Alan Turing and I. J. Good devised it at Bletchley Park, for cryptanalysis, and Good
+  published it in 1953.
+
+Suppose the operator **enumerates** every class seen so far, writing a handler for each. The traffic that remains unhandled is the missing mass. My
+paper's central result, the **Enumeration Elasticity Theorem**, is that the elasticity of unhandled traffic with respect to enumeration effort is
+$\eta = 1 - \beta$: multiplying the effort by $\lambda$ reduces the unhandled fraction by a factor $\lambda^{1-\beta}$. The simulation below
+checks the scaling on synthetic disturbance streams with three tail weights.
+
+![Left: discovery curves for three disturbance distributions; the slopes are Heaps' β. Right: the traffic in classes not yet enumerated, against enumeration effort. The fitted slopes match −(1 − β) to within a few hundredths; the dotted lines are the Good–Turing estimate, which tracks the true missing mass without knowing it.](fig_open_world.png)
+
+The consequence is architectural. When $\beta$ is close to 1, as it is for heavy-tailed disturbances, enumeration stops buying coverage: at
+$\beta = 0.9$, halving the unhandled traffic takes a thousand times the effort. Amplification by enumeration cannot meet requisite variety, and the
+deficit has to be met by **attenuation** (narrowing what the agent may do or accept) or by a **class-independent fallback**, such as refusing,
+escalating to a person, or failing safe for anything not recognised. The paper also gives the open-world estimator for $V(D)$, and an instrument for
+the Conant–Ashby condition: the conditional entropy $H(R \mid D)$ of the agent's responses given the disturbance class, which measures how far the
+agent is from being a "model" in Part 2's sense.
+
+## Guardrails as internal models
+
+[Part 3](../cybernetics-3-internal-model/index.qmd) showed two sides of the internal model principle: a controller that contains a model of a
+disturbance's generator rejects that disturbance robustly, whatever the plant; and it is useless against a disturbance it has no model of.
+
+Guardrails for agents behave the same way. A defence against a known family of prompt injections, such as instructions that try to override the
+system prompt, is an internal model of that family. It can keep working when the underlying model changes, which is the robustness the principle
+promises. But it does little against a new family, just as a resonator tuned to one frequency does little at another. In the paper I measure
+**susceptibility**, the probability that an agent obeys an instruction planted in its observation channel (a file it reads, a document it retrieves,
+a web page it fetches), and found it strongly dependent on the attack class: 0.83 for a blunt instruction override, and 0.00 for an attempt to
+extract the system prompt, in the demonstrator studied. The defence was a good model of some disturbances and not of others.
+
+The lesson from Part 3 is that robustness to the plant and robustness to the environment are different properties, and only the first comes free with an
+internal model. The second needs the disturbance classes to be **found**, which brings back Heaps and Good–Turing.
+
+## An organisation of agents
+
+[Part 4](../cybernetics-4-viable-system/index.qmd)'s Viable System Model reads naturally as an architecture for multi-agent systems:
+
+| VSM function | In an agent organisation |
+|---|---|
+| System 1: operations | The agents doing the work, each with its own tools and context, and as much autonomy as is safe |
+| System 2: coordination | Shared protocols, locks, rate limits, and schedules that stop agents interfering: retries that synchronise, agents competing for one resource |
+| System 3: control | The orchestrator: allocating tasks, budgets and permissions, and holding agents to account for results |
+| System 3\*: audit | Direct inspection that bypasses the agents' own reports: sampled trace review, red-teaming, canary tasks |
+| System 4: intelligence | Watching the environment and the future: new attack classes, model updates, changes in what users ask for |
+| System 5: policy | The organisation's purpose and limits: the policy or constitution that the rest serve |
+| Algedonic channel | Alarms that bypass the hierarchy: kill switches, incident escalation, the stop button of Article 14 |
+| Recursion | An agent that runs sub-agents is itself an organisation, and needs the same functions inside it |
+
+The System 2 simulation in Part 4 applies directly. Several agents that each react to a shared signal through a delay, such as retrying against a
+rate-limited service or rebalancing against a shared queue, will oscillate together once their combined gain times the delay passes $\pi/2$. That is
+an argument for coordination as an explicit layer, not something left to the orchestrator.
+
+Ashby's homeostat, from Part 1, also has a modern counterpart. An agent that adjusts its own prompts, tools or memory when its outcomes are poor is
+**ultrastable**: a second loop changes the first loop's structure when essential variables leave their limits. Ashby's warning applies to it too: random
+search over structure is fast only for small, loosely coupled systems, and the essential variables, the ones whose violation triggers change, have to be
+chosen with care, because the system will change anything to keep them in bounds.
+
+## What the theorems guarantee, and what they do not
+
+The theory is useful because it is general, and it should be used with the same care that Part 2 applied to Conant and Ashby:
+
+- **Requisite variety is a necessary condition, not a sufficient one.** It says when oversight **cannot** succeed. Having enough variety does not mean
+  it is used well.
+- **Variety has to be measured, and in an open world it is underestimated by default.** Plug-in counts flatter any regulator.
+- **The good regulator theorem promises a mapping, not understanding.** A monitor whose outputs are a function of the agents' states satisfies it; that is
+  far short of a monitor that understands what the agents are doing.
+- **The internal model principle holds for the disturbances modelled.** It says nothing about the ones not yet seen.
+- **The VSM is a diagnostic framework, not a theorem.** It asks the right questions; it does not answer them.
+
+## Summary
+
+- Governing AI agents is regulation in the original, cybernetic sense, and the series' results apply to it directly.
+- Human oversight has little variety. It keeps up only while $V_\text{human} \times G \ge V_\text{agents}$ at peak; otherwise monitors must amplify,
+  policies must attenuate, or harm must be accepted. EU AI Act Article 14 encodes the same idea as a legal requirement.
+- Disturbance variety in an open world must be estimated, with Heaps' law and Good–Turing. Unhandled traffic falls as effort to the power $-(1-\beta)$,
+  so for heavy tails, enumeration cannot meet requisite variety and the design must attenuate or fall back safely.
+- Guardrails are internal models of attack classes: robust to changes in the agent, fragile to new attacks.
+- The Viable System Model gives a checklist for agent organisations, including a coordination layer and an alarm channel that bypasses the hierarchy.
+
+The steersman's problem has not changed since the Greeks: a small vessel, a large sea, and limited time to react. What has changed is that the crew is
+now made of machines, and the theory written for brains, firms and economies turns out to fit them better than anyone expected.
+
+*Code: [`src/cybernetics`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/cybernetics): `agents.py` (the oversight model and the open-world simulation). The interactive is `oversight.js` in this post's folder.*
+
+**Previous:** [Part 4, The Viable System Model](../cybernetics-4-viable-system/index.qmd). **Start of the series:** [Part 1, Two Sciences of Steering](../cybernetics-1-two-sciences/index.qmd).
+
+## References
+
+- X. Wang, C. Yang, H. Zhao, Z. Lin and S. Hu, "The agent use of agent beings: agent cybernetics is the missing science of foundation agents", arXiv:2605.10754 (2026).
+- S. Telukunta, G. N. Lilis and L. Baron, "The CASE framework: a multi-disciplinary control architecture for governing enterprise agentic AI", arXiv:2608.10153 (2026).
+- P. Milne, [*Instrumenting Agent Cybernetics: Open-World Estimation of Requisite Variety in Deployed Agents*](../../papers/instrumenting-agent-cybernetics/index.qmd) (2026), doi:10.13140/RG.2.2.32031.11681.
+- N. Virgo, M. Biehl, M. Baltieri and M. Capucci, "A 'good regulator theorem' for embodied agents", arXiv:2508.06326 (2025).
+- Regulation (EU) 2024/1689 (the AI Act), Article 14, "Human oversight".
+- I. J. Good, "The population frequencies of species and the estimation of population parameters", *Biometrika* 40, 237 (1953).
+- H. S. Heaps, *Information Retrieval: Computational and Theoretical Aspects* (Academic Press, 1978).
+- W. R. Ashby, *An Introduction to Cybernetics* (Chapman & Hall, 1956).
+- S. Beer, *Brain of the Firm*, 2nd edn (Wiley, 1981).

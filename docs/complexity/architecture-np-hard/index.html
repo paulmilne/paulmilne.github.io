@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.7.29">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Paul Milne">
+<meta name="dcterms.date" content="2026-11-19">
+<meta name="description" content="An argument, made as rigorous as the subject allows, that defining and delivering the architecture of an IT system is NP-hard, and that operating it under uncertainty is harder. NP-hardness belongs to formal problems, not activities, so the post states decision problems that architecture and programme delivery must solve and shows by restriction that 3-SAT, knapsack, scheduling, partitioning and set cover are special cases. The EDOS reduction from 3-SAT to component selection is drawn and run with clingo; Graham’s scheduling anomalies show adding a team or shortening every task making a programme later; robust design, planning under partial observability and verification sit in Σ₂ᵖ, PSPACE and beyond. Then the objections: worst case against typical case (with an experiment showing modular structure keeping the solver fast), approximability, wicked problems and satisficing. With an interactive programme scheduler.">
+
+<title>Is Architecture NP-Hard? – math-blog</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-0815c480559380816a4d1ea211a47e91.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-c1fac2584b48ed01fb6e278e36375074.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script type="module" src="../../site_libs/quarto-ojs/quarto-ojs-runtime.js"></script>
+<link href="../../site_libs/quarto-ojs/quarto-ojs.css" rel="stylesheet">
+<script data-goatcounter="https://pmilne.goatcounter.com/count" async="" src="//gc.zgo.at/count.js"></script>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN") {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content="Is Architecture NP-Hard? – math-blog">
+<meta property="og:description" content="An argument, made as rigorous as the subject allows, that defining and delivering the architecture of an IT system is NP-hard, and that operating it under uncertainty is harder. NP-hardness belongs to formal problems, not activities, so the post states decision problems that architecture and programme delivery must solve and shows by restriction that 3-SAT, knapsack, scheduling, partitioning and set cover are special cases. The EDOS reduction from 3-SAT to component selection is drawn and run with clingo; Graham’s scheduling anomalies show adding a team or shortening every task making a programme later; robust design, planning under partial observability and verification sit in Σ₂ᵖ, PSPACE and beyond. Then the objections: worst case against typical case (with an experiment showing modular structure keeping the solver fast), approximability, wicked problems and satisficing. With an interactive programme scheduler.">
+<meta property="og:image" content="https://paulmilne.github.io/complexity/architecture-np-hard/fig_graham.png">
+<meta property="og:site_name" content="math-blog">
+<meta property="og:image:height" content="1110">
+<meta property="og:image:width" content="1260">
+<meta name="twitter:title" content="Is Architecture NP-Hard? – math-blog">
+<meta name="twitter:description" content="An argument, made as rigorous as the subject allows, that defining and delivering the architecture of an IT system is NP-hard, and that operating it under uncertainty is harder. NP-hardness belongs to formal problems, not activities, so the post states decision problems that architecture and programme delivery must solve and shows by restriction that 3-SAT, knapsack, scheduling, partitioning and set cover are special cases. The EDOS reduction from 3-SAT to component selection is drawn and run with clingo; Graham’s scheduling anomalies show adding a team or shortening every task making a programme later; robust design, planning under partial observability and verification sit in Σ₂ᵖ, PSPACE and beyond. Then the objections: worst case against typical case (with an experiment showing modular structure keeping the solver fast), approximability, wicked problems and satisficing. With an interactive programme scheduler.">
+<meta name="twitter:image" content="https://paulmilne.github.io/complexity/architecture-np-hard/fig_graham.png">
+<meta name="twitter:image-height" content="1110">
+<meta name="twitter:image-width" content="1260">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+
+<body class="nav-fixed quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top quarto-banner">
+    <nav class="navbar navbar-expand-xl " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">math-blog</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../index.html"> 
+<span class="menu-text">Posts</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../explainers/index.html"> 
+<span class="menu-text">Explainers</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../papers/index.html"> 
+<span class="menu-text">Papers</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-maths" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Maths</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-maths">    
+        <li>
+    <a class="dropdown-item" href="../../probability/index.html">
+ <span class="dropdown-text">Probability</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../geb/index.html">
+ <span class="dropdown-text">GEB</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../intelligence/index.html">
+ <span class="dropdown-text">Intelligence</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../complexity/index.html">
+ <span class="dropdown-text">Complexity</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-physics--space" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Physics &amp; Space</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-physics--space">    
+        <li>
+    <a class="dropdown-item" href="../../cosmology/index.html">
+ <span class="dropdown-text">Cosmology</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../astronomy/index.html">
+ <span class="dropdown-text">Astronomy</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../space/index.html">
+ <span class="dropdown-text">Space</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../mechanics/index.html">
+ <span class="dropdown-text">Mechanics</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-engineering" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Engineering</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-engineering">    
+        <li>
+    <a class="dropdown-item" href="../../electronics/index.html">
+ <span class="dropdown-text">Electronics</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../ai/index.html">
+ <span class="dropdown-text">AI</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../../economics/index.html"> 
+<span class="menu-text">Economics</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../sci-fi/index.html"> 
+<span class="menu-text">Sci-Fi</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../about.html"> 
+<span class="menu-text">About</span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://www.linkedin.com/in/paulmilne/"> <i class="bi bi-linkedin" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/paulmilne"> <i class="bi bi-github" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<header id="title-block-header" class="quarto-title-block default page-columns page-full">
+  <div class="quarto-title-banner page-columns page-full">
+    <div class="quarto-title column-body">
+      <h1 class="title">Is Architecture NP-Hard?</h1>
+            <p class="subtitle lead">Complexity theory applied to designing IT systems and delivering the programmes that build them. Choosing a technology stack is satisfiability, scoping is knapsack, planning is resource-constrained scheduling and decomposition is graph partitioning, so the job as a whole is NP-hard. Running it under uncertainty climbs higher still. Where the argument holds, where it is weak, and what it says about how architects should work</p>
+                  <div>
+        <div class="description">
+          An argument, made as rigorous as the subject allows, that defining and delivering the architecture of an IT system is NP-hard, and that operating it under uncertainty is harder. NP-hardness belongs to formal problems, not activities, so the post states decision problems that architecture and programme delivery must solve and shows by restriction that 3-SAT, knapsack, scheduling, partitioning and set cover are special cases. The EDOS reduction from 3-SAT to component selection is drawn and run with clingo; Graham’s scheduling anomalies show adding a team or shortening every task making a programme later; robust design, planning under partial observability and verification sit in Σ₂ᵖ, PSPACE and beyond. Then the objections: worst case against typical case (with an experiment showing modular structure keeping the solver fast), approximability, wicked problems and satisficing. With an interactive programme scheduler.
+        </div>
+      </div>
+                          <div class="quarto-categories">
+                <div class="quarto-category">complexity</div>
+                <div class="quarto-category">computer science</div>
+                <div class="quarto-category">architecture</div>
+                <div class="quarto-category">programme delivery</div>
+                <div class="quarto-category">logic</div>
+              </div>
+                  </div>
+  </div>
+    
+  
+  <div class="quarto-title-meta">
+
+      <div>
+      <div class="quarto-title-meta-heading">Author</div>
+      <div class="quarto-title-meta-contents">
+               <p>Paul Milne </p>
+            </div>
+    </div>
+      
+      <div>
+      <div class="quarto-title-meta-heading">Published</div>
+      <div class="quarto-title-meta-contents">
+        <p class="date">November 19, 2026</p>
+      </div>
+    </div>
+    
+      
+    </div>
+    
+  
+  </header><div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#choosing-a-stack-is-satisfiability" id="toc-choosing-a-stack-is-satisfiability" class="nav-link active" data-scroll-target="#choosing-a-stack-is-satisfiability">Choosing a stack is satisfiability</a></li>
+  <li><a href="#the-rest-of-the-job" id="toc-the-rest-of-the-job" class="nav-link" data-scroll-target="#the-rest-of-the-job">The rest of the job</a></li>
+  <li><a href="#the-greedy-plan-and-grahams-anomalies" id="toc-the-greedy-plan-and-grahams-anomalies" class="nav-link" data-scroll-target="#the-greedy-plan-and-grahams-anomalies">The greedy plan and Graham’s anomalies</a></li>
+  <li><a href="#operating-pushes-it-higher-than-np" id="toc-operating-pushes-it-higher-than-np" class="nav-link" data-scroll-target="#operating-pushes-it-higher-than-np">Operating pushes it higher than NP</a></li>
+  <li><a href="#where-the-argument-is-weak" id="toc-where-the-argument-is-weak" class="nav-link" data-scroll-target="#where-the-argument-is-weak">Where the argument is weak</a></li>
+  <li><a href="#what-follows-for-practice" id="toc-what-follows-for-practice" class="nav-link" data-scroll-target="#what-follows-for-practice">What follows for practice</a></li>
+  <li><a href="#summary" id="toc-summary" class="nav-link" data-scroll-target="#summary">Summary</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content quarto-banner-title-block" id="quarto-document-content">
+
+
+
+
+
+<style>
+.gr-wrap { display: flex; flex-direction: column; gap: .55rem; margin: 1rem 0; max-width: 760px; }
+.gr-ctl, .gr-deps { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; align-items: center; font-size: .85rem; }
+.gr-lab { display: flex; flex-direction: column; gap: .1rem; min-width: 10rem; } .gr-lab input { width: 100%; }
+.gr-chk { display: inline-flex; gap: .25rem; align-items: center; white-space: nowrap; }
+.gr-dl { font-weight: 600; }
+.gr-btn { font-size: .8rem; padding: .2rem .55rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.gr-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+.gr-info { font-size: .85rem; }
+</style>
+<p>Anyone who has run a large IT programme suspects that the work is hard in some deep sense, and not only because people are difficult. The <a href="../../complexity/computational-complexity/index.html">previous post</a> gave that suspicion a precise vocabulary: P, NP, reductions and NP-completeness. This post asks whether the vocabulary applies. <strong>Is defining and delivering the architecture of an IT system NP-hard?</strong></p>
+<p>It can be argued rigorously, with one adjustment at the start. NP-hardness is a property of a formally specified decision problem, not of an activity. “Architecture” is not a problem in that sense, so the argument has to go like this: state precise problems that architecture and programme delivery cannot avoid solving, and show that known NP-hard problems are special cases of them. Garey and Johnson call this <strong>proof by restriction</strong>. If every instance of 3-SAT can be written as an instance of an architecture problem, the architecture problem is at least as hard as 3-SAT.</p>
+<section id="choosing-a-stack-is-satisfiability" class="level2">
+<h2 class="anchored" data-anchor-id="choosing-a-stack-is-satisfiability">Choosing a stack is satisfiability</h2>
+<p>The cleanest case is component selection. A system needs a set of components (frameworks, libraries, platforms, services), each available in several versions, with rules of the form “version 3 of A <strong>requires</strong> B at version 2 or later” and “A at version 3 <strong>conflicts with</strong> C at version 1”. Is there a choice of one version of each component that satisfies every rule?</p>
+<p>This is the <strong>package installability</strong> problem that every Linux distribution solves when it installs software. Roberto Di Cosmo and colleagues in the EDOS project proved it NP-complete in 2006, by a reduction from 3-SAT short enough to state in full:</p>
+<ul>
+<li>each Boolean variable <span class="math inline">\(x_i\)</span> becomes a component with two versions, <em>true</em> and <em>false</em>, which conflict because a component is installed in only one version;</li>
+<li>each clause <span class="math inline">\(C_j\)</span> becomes a component with three versions, one per literal, and version <span class="math inline">\(k\)</span> requires the version of the variable that makes the <span class="math inline">\(k\)</span>-th literal true;</li>
+<li>the system requires every clause component.</li>
+</ul>
+<p>A consistent stack exists exactly when the formula is satisfiable: the variable versions chosen are a satisfying assignment, and each clause component’s version names a literal that it makes true.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="fig_reduction.png" class="img-fluid figure-img"></p>
+<figcaption>The reduction for (x₁ ∨ x₂ ∨ ¬x₃) ∧ (¬x₁ ∨ x₂ ∨ x₃) ∧ (x₁ ∨ ¬x₂ ∨ x₃). A satisfying assignment and a consistent stack are the same thing.</figcaption>
+</figure>
+</div>
+<p>So any architecture method that has to respect version and compatibility rules contains 3-SAT, and is NP-hard in general. The constraints are easy to state in answer set programming. This <code>clingo</code> program is the whole of stack selection:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode prolog code-with-copy"><code class="sourceCode prolog"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co">% exactly one version of every component</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="dv">1</span> <span class="kw">{</span> use(<span class="dt">C</span><span class="kw">,</span><span class="dt">V</span>) <span class="fu">:</span> version(<span class="dt">C</span><span class="kw">,</span><span class="dt">V</span>) <span class="kw">}</span> <span class="dv">1</span> <span class="kw">:-</span> component(<span class="dt">C</span>)<span class="kw">.</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co">% a chosen version's requirements must be chosen too</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="kw">:-</span> use(<span class="dt">C</span><span class="kw">,</span><span class="dt">V</span>)<span class="kw">,</span> requires(<span class="dt">C</span><span class="kw">,</span><span class="dt">V</span><span class="kw">,</span><span class="dt">D</span><span class="kw">,</span><span class="dt">W</span>)<span class="kw">,</span> not use(<span class="dt">D</span><span class="kw">,</span><span class="dt">W</span>)<span class="kw">.</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co">% and its conflicts must not be</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="kw">:-</span> use(<span class="dt">C</span><span class="kw">,</span><span class="dt">V</span>)<span class="kw">,</span> conflicts(<span class="dt">C</span><span class="kw">,</span><span class="dt">V</span><span class="kw">,</span><span class="dt">D</span><span class="kw">,</span><span class="dt">W</span>)<span class="kw">,</span> use(<span class="dt">D</span><span class="kw">,</span><span class="dt">W</span>)<span class="kw">.</span></span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<p>To see the hardness rather than just prove it, I generated random 3-SAT formulas at the hardest ratio of 4.26 clauses per variable, translated each into components, versions and requirements by the reduction above, and gave them to <code>clingo</code>. With <span class="math inline">\(n\)</span> feature components (and about <span class="math inline">\(4n\)</span> clause components), 20 instances at each size:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>feature components <span class="math inline">\(n\)</span></th>
+<th>50</th>
+<th>100</th>
+<th>150</th>
+<th>175</th>
+<th>200</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>fraction with a consistent stack</td>
+<td>0.70</td>
+<td>0.45</td>
+<td>0.50</td>
+<td>0.55</td>
+<td>0.50</td>
+</tr>
+<tr class="even">
+<td>median solver conflicts</td>
+<td>37</td>
+<td>502</td>
+<td>3,982</td>
+<td>17,671</td>
+<td>36,406</td>
+</tr>
+<tr class="odd">
+<td>median time (s)</td>
+<td>0.002</td>
+<td>0.01</td>
+<td>0.11</td>
+<td>0.59</td>
+<td>1.2</td>
+</tr>
+</tbody>
+</table>
+<p>Every 25 extra components multiplied the work by about three. At that rate, 400 components would take hours and 1,000 longer than anyone would wait. These are tiny stacks by enterprise standards. Real ones are much larger and solved routinely, which is a point for the objections section below.</p>
+</section>
+<section id="the-rest-of-the-job" class="level2">
+<h2 class="anchored" data-anchor-id="the-rest-of-the-job">The rest of the job</h2>
+<p>Stack selection is one problem among several. Each of the following is a standard NP-hard problem in plain clothes:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Architecture or delivery activity</th>
+<th>Formal problem</th>
+<th>Hardness</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Choosing a stack under requires and conflicts</td>
+<td>package installability</td>
+<td>NP-complete (Di Cosmo et al., 2006)</td>
+</tr>
+<tr class="even">
+<td>Choosing scope within a budget to maximise value</td>
+<td>0/1 knapsack</td>
+<td>NP-complete (Karp, 1972)</td>
+</tr>
+<tr class="odd">
+<td>… when benefits depend on pairs (“B is only worth having with A”)</td>
+<td>quadratic knapsack</td>
+<td>strongly NP-hard</td>
+</tr>
+<tr class="even">
+<td>Sequencing work packages with dependencies and shared people, environments and test windows</td>
+<td>resource-constrained project scheduling (RCPSP)</td>
+<td>strongly NP-hard (Błażewicz, Lenstra and Rinnooy Kan, 1983)</td>
+</tr>
+<tr class="odd">
+<td>Splitting a domain into services or teams of balanced size with little coupling between them</td>
+<td>balanced graph partitioning</td>
+<td>NP-hard, and no finite approximation ratio for exact balance unless P = NP (Andreev and Räcke, 2006)</td>
+</tr>
+<tr class="even">
+<td>Placing workloads on hosts</td>
+<td>bin packing</td>
+<td>strongly NP-hard</td>
+</tr>
+<tr class="odd">
+<td>Allocating people to teams with capacities</td>
+<td>generalised assignment</td>
+<td>NP-hard</td>
+</tr>
+<tr class="even">
+<td>Choosing the fewest test scenarios that cover every interface and requirement</td>
+<td>set cover</td>
+<td>NP-complete; no approximation better than about ln n unless P = NP (Dinur and Steurer, 2014)</td>
+</tr>
+</tbody>
+</table>
+<p>Two details matter. First, the hardness in scheduling comes from <strong>sharing</strong>. Ordering work by its dependencies is a topological sort, and the critical path method finds the shortest possible duration with unlimited people, both in polynomial time. Add a limit on the people available and the problem becomes NP-hard. Jeffrey Ullman showed in 1975 that even the simplest version (unit-length tasks, precedence constraints, <span class="math inline">\(m\)</span> identical teams with <span class="math inline">\(m\)</span> part of the input) is NP-complete; with exactly three teams, its complexity is still unknown.</p>
+<p>Second, <strong>Conway’s law</strong> (1968) says that a system’s structure copies the communication structure of the organisation that builds it. That means the partitioning problem is solved twice, once for the software and once for the teams, and the two answers have to agree.</p>
+<p>Since “define the architecture and plan its delivery” contains all of these as special cases, it is NP-hard. The combination is harder than any one part, because the parts are coupled. The decomposition limits what can be scheduled in parallel, the stack determines the dependency graph, and the scope determines both.</p>
+</section>
+<section id="the-greedy-plan-and-grahams-anomalies" class="level2">
+<h2 class="anchored" data-anchor-id="the-greedy-plan-and-grahams-anomalies">The greedy plan and Graham’s anomalies</h2>
+<p>Because exact scheduling is hard, programmes are planned greedily: when a team becomes free, it picks up the most important piece of work that is ready. This is <strong>list scheduling</strong>, and Ronald Graham analysed it in 1966. He proved that it is never worse than <span class="math inline">\(2 - 1/m\)</span> times the best possible plan with <span class="math inline">\(m\)</span> teams, which is reassuring. He also found that it is not <strong>monotone</strong>, which is not.</p>
+<p>Graham’s example has nine work packages, T1 to T9, with T9 waiting for T1 and T5 to T8 waiting for T4. On three teams the greedy plan finishes in week 12, which is optimal. Then make three changes that any programme manager would expect to help:</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="fig_graham.png" class="img-fluid figure-img"></p>
+<figcaption>Graham’s anomalies, computed. The same nine work packages and the same priority order, planned greedily. Adding a fourth team, shortening every package by a week, or removing two dependencies each makes the programme finish later: weeks 15, 13 and 16 instead of 12.</figcaption>
+</figure>
+</div>
+<p>With four teams, all four start at once, T4 finishes early and releases T5 to T8, and the long package T9 is left to start late. With every package shorter, the same thing happens through timing. With fewer dependencies, more work is ready early and T9 waits behind it. In every case a better plan exists (12, 10 and 12 weeks respectively); the greedy rule just does not find it. Frederick Brooks’s law, that adding people to a late software project makes it later, is usually explained by communication and ramp-up costs. Graham’s anomaly needs neither. It comes from the combinatorics alone.</p>
+<p>Try it. Change the number of teams, remove dependencies, shorten the packages, and then ask for the best priority order, found by trying them all. The dashed green line is a simple lower bound: no plan can finish before the critical path is done, or before the total work divided among the teams is done.</p>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb2" data-startfrom="136" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 135;"><span id="cb2-136"><a href="#cb2-136" aria-hidden="true" tabindex="-1"></a>grahamView <span class="op">=</span> {</span>
+<span id="cb2-137"><a href="#cb2-137" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> host <span class="op">=</span> htl<span class="op">.</span><span class="fu">html</span><span class="vs">`&lt;div&gt;&lt;/div&gt;`</span><span class="op">;</span></span>
+<span id="cb2-138"><a href="#cb2-138" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> mod <span class="op">=</span> <span class="cf">await</span> <span class="im">import</span>(<span class="kw">new</span> <span class="fu">URL</span>(<span class="st">"graham.js"</span><span class="op">,</span> <span class="bu">document</span><span class="op">.</span><span class="at">baseURI</span>)<span class="op">.</span><span class="at">href</span>)<span class="op">;</span></span>
+<span id="cb2-139"><a href="#cb2-139" aria-hidden="true" tabindex="-1"></a>  mod<span class="op">.</span><span class="fu">mountGraham</span>(host)<span class="op">;</span></span>
+<span id="cb2-140"><a href="#cb2-140" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> host<span class="op">;</span></span>
+<span id="cb2-141"><a href="#cb2-141" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div id="ojs-cell-1" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<p>Nine packages have 362,880 priority orders, which a browser can try in about a second. Twenty packages have <span class="math inline">\(2.4 \times 10^{18}\)</span>.</p>
+</section>
+<section id="operating-pushes-it-higher-than-np" class="level2">
+<h2 class="anchored" data-anchor-id="operating-pushes-it-higher-than-np">Operating pushes it higher than NP</h2>
+<p>NP describes one-shot design with the inputs known in advance. Running a programme is not like that. Requirements, estimates and supplier performance are partly hidden and keep changing, and decisions are taken in sequence as information arrives. The natural formal versions of these problems sit in harder classes:</p>
+<ul>
+<li><strong>Robust design is <span class="math inline">\(\Sigma_2^p\)</span>.</strong> “Is there an architecture such that, for every failure scenario or stakeholder veto in a given set, the service level still holds?” has the shape <em>there exists … for all …</em>. The canonical problem of that shape, <span class="math inline">\(\exists\forall\)</span>-SAT, is complete for <span class="math inline">\(\Sigma_2^p\)</span>, the second level of the polynomial hierarchy (Stockmeyer, 1976). It is the same class as deciding whether a disjunctive answer set program has an answer set (Eiter and Gottlob, 1995), so a <code>clingo</code> model of robust design meets the boundary directly.</li>
+<li><strong>Planning under uncertainty is PSPACE-complete or worse.</strong> Choosing a policy over a finite horizon in a partially observable Markov decision process (POMDP) is PSPACE-complete (Papadimitriou and Tsitsiklis, 1987). Over an unbounded horizon the related questions become <strong>undecidable</strong> (Madani, Hanks and Condon, 1999). A programme under indefinite change control is closer to the second case than the first.</li>
+<li><strong>Verifying what was built is undecidable in general.</strong> By Rice’s theorem (1953), no algorithm can decide any non-trivial behavioural property of arbitrary programs, so checking that a delivered system has the properties the architecture promised cannot be automated in general. In practice it is done for restricted models, by testing, or by proof for particular systems.</li>
+</ul>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="fig_ladder.png" class="img-fluid figure-img"></p>
+<figcaption>The activities of architecture and delivery, placed by the complexity of their natural formal versions.</figcaption>
+</figure>
+</div>
+<p>The defensible claim is therefore that designing and planning delivery is at least NP-hard, and that operating it under uncertainty is plausibly PSPACE-hard.</p>
+</section>
+<section id="where-the-argument-is-weak" class="level2">
+<h2 class="anchored" data-anchor-id="where-the-argument-is-weak">Where the argument is weak</h2>
+<p><strong>Worst case against typical case.</strong> NP-hardness is about the worst case, as instances grow without limit. Real instances are finite, often small, and highly structured. Debian’s installer resolves dependency problems over tens of thousands of packages every day, and industrial SAT solvers handle millions of variables. Many of the problems above become tractable when a structural parameter, such as the <strong>treewidth</strong> of the constraint graph, is bounded, and good modular architecture keeps that parameter low.</p>
+<p>The experiment above can show this too. I repeated it with <strong>modular</strong> dependencies: the same 3-SAT structure, but each requirement only links components within a window of twelve neighbours, like a system built from loosely coupled modules. The solver’s work grew roughly linearly, and 1,600 feature components (over 7,000 components in all) took less than a tenth of a second.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="fig_scaling.png" class="img-fluid figure-img"></p>
+<figcaption>Median clingo conflicts against stack size. Random dependencies grow exponentially. Modular ones stay small. The modular instances use 3.4 requirements per variable, near the point where half are consistent at moderate sizes; at 1,600 most contain a local contradiction somewhere, which the solver finds quickly, hence the final dip.</figcaption>
+</figure>
+</div>
+<p><strong>Approximability varies.</strong> Knapsack has a fully polynomial approximation scheme (Ibarra and Kim, 1975), so choosing scope within a budget is easy to do almost perfectly. Graph partitioning and set cover are not. That difference matters more in practice than the shared label “NP-hard”.</p>
+<p><strong>The problem may not be well posed.</strong> Rittel and Webber’s 1973 description of <strong>wicked problems</strong> applies: a complexity class assumes a fixed specification and objective, and architecture often has neither. Stakeholders disagree on the objective, and it moves as the work proceeds. A critic can fairly say that architecture is not so much hard as undefined, and that this is the real difficulty.</p>
+<p><strong>Practitioners satisfice.</strong> Following Herbert Simon, nobody looks for the optimum; they look for a plan that is good enough. That does not escape the result, because <strong>finding any feasible plan</strong> is already NP-complete when the constraints have the shape of SAT or of resource-limited scheduling.</p>
+</section>
+<section id="what-follows-for-practice" class="level2">
+<h2 class="anchored" data-anchor-id="what-follows-for-practice">What follows for practice</h2>
+<p>Framed carefully, the result supports several things good architects already do:</p>
+<ul>
+<li><strong>Heuristics and governance are not a failure of rigour.</strong> If P ≠ NP, they are the only approach that scales. Design principles, reference architectures and review boards are ways of searching an intractable space well enough.</li>
+<li><strong>Decomposition is a complexity reducer, not just a tidiness preference.</strong> Bounded contexts, layering and the recursion of Stafford Beer’s <a href="../../complexity/cybernetics-4-viable-system/index.html">Viable System Model</a> keep the constraint graph narrow, and the experiment shows what that buys.</li>
+<li><strong>Plans should be policies, not fixed solutions.</strong> In POMDP terms, a plan is a rule for what to do next given what has been observed so far. Re-planning as information arrives is the correct response to the problem’s structure, not a sign that the plan failed.</li>
+<li><strong>Greedy plans need watching.</strong> Graham’s anomalies show that local improvements can lengthen the whole. Check the plan again after adding a team.</li>
+<li><strong>Complexity and variety are different limits.</strong> Ashby’s <a href="../../complexity/cybernetics-2-requisite-variety/index.html">law of requisite variety</a> is a counting constraint on how much control capacity a regulator needs. NP-hardness is a constraint on computation. A governance model can have enough variety and still face a search it cannot finish.</li>
+</ul>
+</section>
+<section id="summary" class="level2">
+<h2 class="anchored" data-anchor-id="summary">Summary</h2>
+<ul>
+<li>NP-hardness belongs to formal problems, so the argument names problems that architecture and delivery must solve and shows hard problems as special cases.</li>
+<li>Stack selection with requires and conflicts contains 3-SAT (the EDOS reduction). Scope, scheduling with shared resources, decomposition, placement, staffing and test selection contain knapsack, RCPSP, graph partitioning, bin packing, assignment and set cover. Together, designing and planning delivery is NP-hard.</li>
+<li>Greedy planning is never worse than twice optimal but is not monotone: more teams, shorter tasks or fewer dependencies can each make a programme later.</li>
+<li>Robust design is <span class="math inline">\(\Sigma_2^p\)</span>, planning under partial observability is PSPACE-complete over finite horizons and undecidable over unbounded ones, and general verification is undecidable.</li>
+<li>The objections are real: structure makes typical instances easy, approximability varies, the problem is often wicked, and practitioners satisfice. The last of these does not remove the hardness.</li>
+<li>The practical lesson is to decompose, to plan as a policy, and to treat heuristics and governance as the necessary tools they are.</li>
+</ul>
+<p><em>Code: <a href="https://github.com/paulmilne/paulmilne.github.io/tree/main/src/arch_complexity"><code>src/arch_complexity</code></a>: <code>sat_stack.py</code> (the EDOS reduction and the clingo experiment), <code>graham.py</code> (the anomalies, with the optimal plans found by exhaustive search), <code>figs.py</code>. The interactive is <code>graham.js</code> in this post’s folder.</em></p>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<ul>
+<li>M. R. Garey and D. S. Johnson, <em>Computers and Intractability: A Guide to the Theory of NP-Completeness</em> (Freeman, 1979).</li>
+<li>F. Mancinelli, J. Boender, R. Di Cosmo, J. Vouillon, B. Durak, X. Leroy and R. Treinen, “Managing the complexity of large free and open source package-based software distributions”, <em>Proceedings of the 21st IEEE/ACM International Conference on Automated Software Engineering</em>, 199 (2006).</li>
+<li>R. M. Karp, “Reducibility among combinatorial problems”, in <em>Complexity of Computer Computations</em> (Plenum, 1972).</li>
+<li>J. Błażewicz, J. K. Lenstra and A. H. G. Rinnooy Kan, “Scheduling subject to resource constraints: classification and complexity”, <em>Discrete Applied Mathematics</em> 5, 11 (1983).</li>
+<li>J. D. Ullman, “NP-complete scheduling problems”, <em>Journal of Computer and System Sciences</em> 10, 384 (1975).</li>
+<li>R. L. Graham, “Bounds for certain multiprocessing anomalies”, <em>Bell System Technical Journal</em> 45, 1563 (1966); “Bounds on multiprocessing timing anomalies”, <em>SIAM Journal on Applied Mathematics</em> 17, 416 (1969).</li>
+<li>K. Andreev and H. Räcke, “Balanced graph partitioning”, <em>Theory of Computing Systems</em> 39, 929 (2006).</li>
+<li>I. Dinur and D. Steurer, “Analytical approach to parallel repetition”, <em>Proceedings of STOC</em>, 624 (2014).</li>
+<li>O. H. Ibarra and C. E. Kim, “Fast approximation algorithms for the knapsack and sum of subset problems”, <em>Journal of the ACM</em> 22, 463 (1975).</li>
+<li>L. J. Stockmeyer, “The polynomial-time hierarchy”, <em>Theoretical Computer Science</em> 3, 1 (1976).</li>
+<li>T. Eiter and G. Gottlob, “On the computational cost of disjunctive logic programming: propositional case”, <em>Annals of Mathematics and Artificial Intelligence</em> 15, 289 (1995).</li>
+<li>C. H. Papadimitriou and J. N. Tsitsiklis, “The complexity of Markov decision processes”, <em>Mathematics of Operations Research</em> 12, 441 (1987).</li>
+<li>O. Madani, S. Hanks and A. Condon, “On the undecidability of probabilistic planning and infinite-horizon partially observable Markov decision problems”, <em>Proceedings of AAAI-99</em>, 541 (1999).</li>
+<li>H. G. Rice, “Classes of recursively enumerable sets and their decision problems”, <em>Transactions of the AMS</em> 74, 358 (1953).</li>
+<li>M. E. Conway, “How do committees invent?”, <em>Datamation</em> 14(4), 28 (1968).</li>
+<li>F. P. Brooks, <em>The Mythical Man-Month</em> (Addison-Wesley, 1975).</li>
+<li>H. W. J. Rittel and M. M. Webber, “Dilemmas in a general theory of planning”, <em>Policy Sciences</em> 4, 155 (1973).</li>
+<li>H. A. Simon, “Rational choice and the structure of the environment”, <em>Psychological Review</em> 63, 129 (1956).</li>
+</ul>
+
+
+</section>
+
+</main> <!-- /main -->
+<script type="ojs-module-contents">
+eyJjb250ZW50cyI6W3sibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtMSIsImlubGluZSI6ZmFsc2UsInNvdXJjZSI6ImdyYWhhbVZpZXcgPSB7XG4gIGNvbnN0IGhvc3QgPSBodGwuaHRtbGA8ZGl2PjwvZGl2PmA7XG4gIGNvbnN0IG1vZCA9IGF3YWl0IGltcG9ydChuZXcgVVJMKFwiZ3JhaGFtLmpzXCIsIGRvY3VtZW50LmJhc2VVUkkpLmhyZWYpO1xuICBtb2QubW91bnRHcmFoYW0oaG9zdCk7XG4gIHJldHVybiBob3N0O1xufVxuIn1dfQ==
+</script>
+<script type="module">
+if (window.location.protocol === "file:") { alert("The OJS runtime does not work with file:// URLs. Please use a web server to view this document."); }
+window._ojs.paths.runtimeToDoc = "../../complexity/architecture-np-hard";
+window._ojs.paths.runtimeToRoot = "../..";
+window._ojs.paths.docToRoot = "../..";
+window._ojs.selfContained = false;
+window._ojs.runtime.interpretFromScriptTags();
+</script>
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+        const codeEl = trigger.previousElementSibling.cloneNode(true);
+        for (const childEl of codeEl.children) {
+          if (isCodeAnnotation(childEl)) {
+            childEl.remove();
+          }
+        }
+        return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/paulmilne\.github\.io");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

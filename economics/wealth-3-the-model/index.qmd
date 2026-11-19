@@ -1,7 +1,7 @@
 ---
 title: "Wealth Concentration, Part 3: The Feedback Loops"
 subtitle: "Random growth alone concentrates wealth without limit; turnover holds it in check. A model fitted to fifteen years of billionaire lists shows a stable system until 2020, a wider spread of fortunes in 2020–22, and since 2023 a regime with no steady state"
-description: "A model of wealth concentration at the top, built from the Forbes lists: multiplicative growth as the basic reinforcing loop, turnover as the balancing loop, why that combination produces a Pareto tail, a fixed-size simulation of the top 1,000 fortunes validated on 2011–2026, three regimes, projections under each, and what the model says about whether the process limits itself. With a causal loop diagram and an interactive simulation."
+description: "A model of wealth concentration at the top, built from the Forbes lists: multiplicative growth as the basic reinforcing loop, turnover as the balancing loop, why that combination produces a Pareto tail, a fixed-size simulation of the top 1,000 fortunes validated on 2011–2026, three regimes, projections under each, and what the model says about whether the process limits itself. With a causal loop diagram, a stock-and-flow model in R (deSolve), and an interactive simulation."
 author: "Paul Milne"
 date: "2026-11-13"
 categories: [economics, inequality, wealth, complexity, simulation, pareto, feedback]
@@ -42,46 +42,104 @@ lists, check it against periods it was not tuned to, and then ask what it implie
 A **reinforcing loop** amplifies whatever is already happening. A **balancing loop** pushes back towards some level.
 Whether a system grows without limit, settles, or collapses depends on which kind dominates.
 
-```{mermaid}
-flowchart TB
-  W["Size of a fortune"] -->|"more"| G["Growth in money terms<br/>(same % on a bigger base)"]
-  G -->|"more"| W
-  W -->|"more"| D["Dominance of the firm<br/>(scale, network effects)"]
-  D -->|"more"| P["Profits and<br/>expected profits"]
-  P -->|"more"| V["Share price"]
-  V -->|"more"| W
-  V -->|"more"| C["Cheap capital for<br/>acquisitions, talent, investment"]
-  C -->|"more"| D
-  W -->|"more"| I["Political influence"]
-  I -.->|"more (untested)"| K["Favourable tax and<br/>competition policy"]
-  K -.->|"more"| W
-  P -->|"more"| E["Entry of competitors<br/>and new fortunes"]
-  E -->|"less"| D
-  W -->|"more"| X["Death, division among heirs,<br/>giving, diversification"]
-  X -->|"less"| W
-  V -->|"more"| M["Valuation above<br/>what profits support"]
-  M -->|"less"| V
-  W -->|"more"| B["Public and political<br/>reaction"]
-  B -.->|"less"| K
+```{r}
+#| label: cld
+#| echo: false
+#| fig-cap: "Causal loop diagram of wealth concentration at the top. Blue loops (R) are reinforcing, orange loops (B) balancing. The sign at each arrowhead says whether more of the cause means more (+) or less (−) of the effect. Dashed boxes and arrows are plausible links that this series has not tested."
+DiagrammeR::grViz("../../src/economics/wealth_cld.gv", width = "100%", height = 640)
 ```
 
-*Solid arrows are links supported by the data in Parts 1 and 2. Dotted arrows are plausible links this series has not
-tested. "More" means that more of the first leads to more of the second; "less" means it leads to less.*
-
+A loop's type follows from its signs: an even number of minus signs makes it reinforcing, an odd number balancing.
 Reading round the diagram:
 
-- **Compounding** (fortune → growth → fortune): a fortune grows by a percentage, so a larger one adds more in money
-  terms. This is the basic reinforcing loop, and the model below is built on it.
-- **Dominance** (fortune → dominance → profits → share price → fortune): the superstar-firm loop from Part 2.
-- **Cheap capital** (share price → capital → dominance → profits → share price): a highly valued company can buy
+- **R1 Compounding** (fortune → growth in money terms → fortune): a fortune grows by a percentage, so a larger one adds
+  more in money terms. This is the basic reinforcing loop, and the model later in this part is built on it.
+- **R2 Dominance** (fortune → firm dominance → profits → share price → fortune): the superstar-firm loop from Part 2.
+- **R3 Cheap capital** (share price → cheap capital → dominance → profits → share price): a highly valued company can buy
   rivals, hire scarce people and fund large investments with its own shares.
-- **Entry** (profits → entry → dominance): high profits attract competitors and create new fortunes, which dilute the
-  old ones. Balancing.
-- **Division** (fortune → death and division → fortune): fortunes are split among heirs, given away, taxed and
-  diversified. Balancing.
-- **Valuation** (share price → overvaluation → share price): prices that run ahead of profits eventually correct.
-  Balancing, but with long and irregular delays.
-- **Politics**: wealth may buy influence over the rules, and concentration may provoke a reaction. Untested here.
+- **B1 Entry** (profits → entry → dominance): high profits attract competitors and create new fortunes, which dilute the
+  old ones.
+- **B2 Division** (fortune → death, heirs, giving, diversification → fortune): fortunes are split among heirs, given
+  away, taxed and diversified.
+- **B3 Correction** (share price → overvaluation → share price): prices that run ahead of profits eventually correct,
+  with long and irregular delays.
+- **R4 Influence and B4 Backlash** (dashed): wealth may buy influence over tax and competition policy, and concentration
+  may provoke a political reaction against it. Neither is tested here.
+
+### From loops to stocks and flows
+
+A causal loop diagram shows structure, not strength: it cannot say which loops win, or when. System dynamics, the
+method Jay Forrester developed at MIT in the 1950s, answers that by turning the diagram into **stocks** (things that
+accumulate) and **flows** (rates that change them), and simulating. Here is the smallest version of the diagram that
+keeps its main loops, with four stocks:
+
+- $D$, the **dominance** of the leading firms, as a share of their market;
+- $V$, their **valuation** multiple, with $V = 1$ meaning a share price that profits justify;
+- $N$, the **pressure from entrants**;
+- $S$, the founders' **stake** in their firms.
+
+The fortunes are worth $W \propto S \cdot V \cdot D$ relative to the economy. The flows are
+
+$$
+\begin{aligned}
+\dot D &= \underbrace{a\,V D(1 - D)}_{\text{R2, R3}} \;-\; \underbrace{b\,N D}_{\text{B1}}, &
+\dot V &= \underbrace{\varphi\,\dot D / D}_{\text{R2, R3}} \;-\; \underbrace{\kappa\,(V - 1)}_{\text{B3}},\\
+\dot N &= \underbrace{c\,\max(D - D_0,\,0) - e\,N}_{\text{B1}}, &
+\dot S &= \underbrace{-\,\delta\, S}_{\text{B2}} .
+\end{aligned}
+$$
+
+A high valuation buys dominance, which saturates as the firms approach the whole market; faster profit growth lifts the
+share price, which drifts back towards what profits justify; excess profits attract entrants, who erode dominance with a
+delay; and stakes are steadily divided. Compounding (R1) is implicit: $W$ grows in proportion to the economy and to all
+three factors. The model is solved with the R package `deSolve`. It is **illustrative, not fitted**: the parameters are
+plausible values chosen to show the shapes of behaviour that the loop structure allows, not estimates. The fitted model
+of the top 1,000 comes later in this part.
+
+```{r}
+#| label: sd-model
+#| file: ../../src/economics/wealth_sd.R
+#| code-fold: true
+#| code-summary: "R code: the stock-and-flow model (deSolve)"
+#| message: false
+#| warning: false
+```
+
+```{r}
+#| label: sd-scenarios
+#| echo: false
+#| fig-width: 10
+#| fig-height: 4.2
+#| fig-cap: "The stock-and-flow model under three sets of loops. Purple: reinforcing loops only. Orange: all loops, but entry is weak (strong moats or network effects). Blue: all loops at full strength. Wealth is relative to the economy, on a log scale."
+fig_sd
+```
+
+Three behaviours appear, and they are the classic ones:
+
+- **Reinforcing loops alone** produce exponential growth that ends in **saturation**, not infinity: dominance cannot exceed
+  the whole market. Wealth relative to the economy rises about twentyfold in a decade and then stops. The ceiling is set by
+  the size of the market, which is why a rising share cannot be exponential for ever (see below).
+- **Weak balancing** produces **overshoot**: dominance races ahead before entry catches up, falls back, and settles at a high
+  level. With strong moats the settled level stays high, and only the slow division of stakes (B2) erodes the fortunes.
+- **Full-strength balancing** produces **overshoot and damped oscillation**: entry arrives with a delay, overcorrects, and the
+  system rings before settling. The delays in B1 and B3 are what make the swings.
+
+Which loop is in charge at any moment can be read off directly by comparing the terms in each flow, an idea called **loop
+dominance**:
+
+```{r}
+#| label: sd-dominance
+#| echo: false
+#| fig-width: 10
+#| fig-height: 4.4
+#| fig-cap: "Loop dominance in the full-strength run. Left: the contributions of the reinforcing term (valuation buys dominance) and the balancing term (entry erodes it) to the change in dominance each year. Right: the same for the share price, sentiment against correction. Shaded: periods when the balancing loops are winning and dominance is falling."
+fig_dom
+```
+
+The reinforcing loops win first, while entrants are few and sentiment is rising. Entry then builds up and takes over, and
+the two trade places with a lag until they balance. This is the systems version of the question this series asks:
+concentration rises while the reinforcing loops dominate, and stops rising only when a balancing loop becomes strong enough.
+The rest of this part measures how strong each one has been.
 
 ## The simplest loop concentrates wealth by itself
 
@@ -122,7 +180,7 @@ The Forbes lists from 2011 to 2026 give the inputs directly. To avoid the measur
 everything here is defined by rank: the system is **the 1,000 richest people**, and wealth is measured relative to the
 1,000th. A boom that lifts everyone equally then drops out, and only relative movement counts.
 
-![Left: the spread of one-year growth rates among the top 1,000, by year. Centre: the number of new members of the top 1,000 each year. Right: how much faster the ten richest grew than the rest of the top 1,000, with standard errors.](fig_inputs.png)
+![The three periods are coloured the same way in every figure in this part: blue for 2011–19, brown for 2020–22, orange for 2023–25. Left: the spread of one-year growth rates among the top 1,000, by year. Centre: the number of new members of the top 1,000 each year. Right: how much faster the ten richest grew than the rest of the top 1,000, with standard errors.](fig_inputs.png)
 
 | | 2011–19 | 2020–22 | 2023–25 |
 |:--|--:|--:|--:|
@@ -153,7 +211,7 @@ The model contains no assumptions about why growth rates are what they are. Its 
 affects the draw. Running it from each starting year and comparing the result with what happened is therefore a test
 of one question: **was this period consistent with equal odds?**
 
-![The share of the top 1,000's wealth held by the ten richest at the end of four periods. Boxes show the range of 800 simulations (box: middle half; whiskers: 5th to 95th percentile) under equal odds and by rank group. The orange line is what happened; the dashed line is the starting value.](fig_validation.png)
+![The share of the top 1,000's wealth held by the ten richest at the end of four periods. Boxes show the range of 800 simulations (box: middle half; whiskers: 5th to 95th percentile) under equal odds and by rank group. The black line is what happened; the dashed line is the starting value.](fig_validation.png)
 
 | Period | Start | Actual end | Equal odds: median | Where the actual falls |
 |:--|--:|--:|--:|:--|

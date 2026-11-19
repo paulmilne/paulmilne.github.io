@@ -1,0 +1,243 @@
+---
+title: "Is Architecture NP-Hard?"
+subtitle: "Complexity theory applied to designing IT systems and delivering the programmes that build them. Choosing a technology stack is satisfiability, scoping is knapsack, planning is resource-constrained scheduling and decomposition is graph partitioning, so the job as a whole is NP-hard. Running it under uncertainty climbs higher still. Where the argument holds, where it is weak, and what it says about how architects should work"
+description: "An argument, made as rigorous as the subject allows, that defining and delivering the architecture of an IT system is NP-hard, and that operating it under uncertainty is harder. NP-hardness belongs to formal problems, not activities, so the post states decision problems that architecture and programme delivery must solve and shows by restriction that 3-SAT, knapsack, scheduling, partitioning and set cover are special cases. The EDOS reduction from 3-SAT to component selection is drawn and run with clingo; Graham's scheduling anomalies show adding a team or shortening every task making a programme later; robust design, planning under partial observability and verification sit in Σ₂ᵖ, PSPACE and beyond. Then the objections: worst case against typical case (with an experiment showing modular structure keeping the solver fast), approximability, wicked problems and satisficing. With an interactive programme scheduler."
+image: fig_graham.png
+author: "Paul Milne"
+date: "2026-11-19"
+categories: [complexity, computer science, architecture, programme delivery, logic]
+resources:
+  - graham.js
+format:
+  html:
+    toc: true
+---
+
+```{=html}
+<style>
+.gr-wrap { display: flex; flex-direction: column; gap: .55rem; margin: 1rem 0; max-width: 760px; }
+.gr-ctl, .gr-deps { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; align-items: center; font-size: .85rem; }
+.gr-lab { display: flex; flex-direction: column; gap: .1rem; min-width: 10rem; } .gr-lab input { width: 100%; }
+.gr-chk { display: inline-flex; gap: .25rem; align-items: center; white-space: nowrap; }
+.gr-dl { font-weight: 600; }
+.gr-btn { font-size: .8rem; padding: .2rem .55rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.gr-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+.gr-info { font-size: .85rem; }
+</style>
+```
+
+Anyone who has run a large IT programme suspects that the work is hard in some deep sense, and not only because people
+are difficult. The [previous post](../computational-complexity/index.qmd) gave that suspicion a precise vocabulary: P, NP,
+reductions and NP-completeness. This post asks whether the vocabulary applies. **Is defining and delivering the architecture
+of an IT system NP-hard?**
+
+It can be argued rigorously, with one adjustment at the start. NP-hardness is a property of a formally specified decision
+problem, not of an activity. "Architecture" is not a problem in that sense, so the argument has to go like this: state
+precise problems that architecture and programme delivery cannot avoid solving, and show that known NP-hard problems are
+special cases of them. Garey and Johnson call this **proof by restriction**. If every instance of 3-SAT can be written as an
+instance of an architecture problem, the architecture problem is at least as hard as 3-SAT.
+
+## Choosing a stack is satisfiability
+
+The cleanest case is component selection. A system needs a set of components (frameworks, libraries, platforms, services),
+each available in several versions, with rules of the form "version 3 of A **requires** B at version 2 or later" and "A at
+version 3 **conflicts with** C at version 1". Is there a choice of one version of each component that satisfies every rule?
+
+This is the **package installability** problem that every Linux distribution solves when it installs software. Roberto Di Cosmo
+and colleagues in the EDOS project proved it NP-complete in 2006, by a reduction from 3-SAT short enough to state in full:
+
+- each Boolean variable $x_i$ becomes a component with two versions, *true* and *false*, which conflict because a component is
+  installed in only one version;
+- each clause $C_j$ becomes a component with three versions, one per literal, and version $k$ requires the version of the
+  variable that makes the $k$-th literal true;
+- the system requires every clause component.
+
+A consistent stack exists exactly when the formula is satisfiable: the variable versions chosen are a satisfying assignment, and
+each clause component's version names a literal that it makes true.
+
+![The reduction for (x₁ ∨ x₂ ∨ ¬x₃) ∧ (¬x₁ ∨ x₂ ∨ x₃) ∧ (x₁ ∨ ¬x₂ ∨ x₃). A satisfying assignment and a consistent stack are the same thing.](fig_reduction.png)
+
+So any architecture method that has to respect version and compatibility rules contains 3-SAT, and is NP-hard in general. The
+constraints are easy to state in answer set programming. This `clingo` program is the whole of stack selection:
+
+```prolog
+% exactly one version of every component
+1 { use(C,V) : version(C,V) } 1 :- component(C).
+% a chosen version's requirements must be chosen too
+:- use(C,V), requires(C,V,D,W), not use(D,W).
+% and its conflicts must not be
+:- use(C,V), conflicts(C,V,D,W), use(D,W).
+```
+
+To see the hardness rather than just prove it, I generated random 3-SAT formulas at the hardest ratio of 4.26 clauses per variable,
+translated each into components, versions and requirements by the reduction above, and gave them to `clingo`. With $n$ feature
+components (and about $4n$ clause components), 20 instances at each size:
+
+| feature components $n$ | 50 | 100 | 150 | 175 | 200 |
+|---|---|---|---|---|---|
+| fraction with a consistent stack | 0.70 | 0.45 | 0.50 | 0.55 | 0.50 |
+| median solver conflicts | 37 | 502 | 3,982 | 17,671 | 36,406 |
+| median time (s) | 0.002 | 0.01 | 0.11 | 0.59 | 1.2 |
+
+Every 25 extra components multiplied the work by about three. At that rate, 400 components would take hours and 1,000 longer than
+anyone would wait. These are tiny stacks by enterprise standards. Real ones are much larger and solved routinely, which is a point
+for the objections section below.
+
+## The rest of the job
+
+Stack selection is one problem among several. Each of the following is a standard NP-hard problem in plain clothes:
+
+| Architecture or delivery activity | Formal problem | Hardness |
+|---|---|---|
+| Choosing a stack under requires and conflicts | package installability | NP-complete (Di Cosmo et al., 2006) |
+| Choosing scope within a budget to maximise value | 0/1 knapsack | NP-complete (Karp, 1972) |
+| ... when benefits depend on pairs ("B is only worth having with A") | quadratic knapsack | strongly NP-hard |
+| Sequencing work packages with dependencies and shared people, environments and test windows | resource-constrained project scheduling (RCPSP) | strongly NP-hard (Błażewicz, Lenstra and Rinnooy Kan, 1983) |
+| Splitting a domain into services or teams of balanced size with little coupling between them | balanced graph partitioning | NP-hard, and no finite approximation ratio for exact balance unless P = NP (Andreev and Räcke, 2006) |
+| Placing workloads on hosts | bin packing | strongly NP-hard |
+| Allocating people to teams with capacities | generalised assignment | NP-hard |
+| Choosing the fewest test scenarios that cover every interface and requirement | set cover | NP-complete; no approximation better than about ln n unless P = NP (Dinur and Steurer, 2014) |
+
+Two details matter. First, the hardness in scheduling comes from **sharing**. Ordering work by its dependencies is a topological sort,
+and the critical path method finds the shortest possible duration with unlimited people, both in polynomial time. Add a limit on
+the people available and the problem becomes NP-hard. Jeffrey Ullman showed in 1975 that even the simplest version (unit-length
+tasks, precedence constraints, $m$ identical teams with $m$ part of the input) is NP-complete; with exactly three teams, its complexity
+is still unknown.
+
+Second, **Conway's law** (1968) says that a system's structure copies the communication structure of the organisation that builds it.
+That means the partitioning problem is solved twice, once for the software and once for the teams, and the two answers have to agree.
+
+Since "define the architecture and plan its delivery" contains all of these as special cases, it is NP-hard. The combination is
+harder than any one part, because the parts are coupled. The decomposition limits what can be scheduled in parallel, the stack
+determines the dependency graph, and the scope determines both.
+
+## The greedy plan and Graham's anomalies
+
+Because exact scheduling is hard, programmes are planned greedily: when a team becomes free, it picks up the most important piece
+of work that is ready. This is **list scheduling**, and Ronald Graham analysed it in 1966. He proved that it is never worse than
+$2 - 1/m$ times the best possible plan with $m$ teams, which is reassuring. He also found that it is not **monotone**, which is not.
+
+Graham's example has nine work packages, T1 to T9, with T9 waiting for T1 and T5 to T8 waiting for T4. On three teams the greedy plan
+finishes in week 12, which is optimal. Then make three changes that any programme manager would expect to help:
+
+![Graham's anomalies, computed. The same nine work packages and the same priority order, planned greedily. Adding a fourth team, shortening every package by a week, or removing two dependencies each makes the programme finish later: weeks 15, 13 and 16 instead of 12.](fig_graham.png)
+
+With four teams, all four start at once, T4 finishes early and releases T5 to T8, and the long package T9 is left to start late. With
+every package shorter, the same thing happens through timing. With fewer dependencies, more work is ready early and T9 waits behind it.
+In every case a better plan exists (12, 10 and 12 weeks respectively); the greedy rule just does not find it. Frederick Brooks's law,
+that adding people to a late software project makes it later, is usually explained by communication and ramp-up costs. Graham's anomaly
+needs neither. It comes from the combinatorics alone.
+
+Try it. Change the number of teams, remove dependencies, shorten the packages, and then ask for the best priority order, found by
+trying them all. The dashed green line is a simple lower bound: no plan can finish before the critical path is done, or before the
+total work divided among the teams is done.
+
+```{ojs}
+//| echo: false
+grahamView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("graham.js", document.baseURI).href);
+  mod.mountGraham(host);
+  return host;
+}
+```
+
+Nine packages have 362,880 priority orders, which a browser can try in about a second. Twenty packages have $2.4 \times 10^{18}$.
+
+## Operating pushes it higher than NP
+
+NP describes one-shot design with the inputs known in advance. Running a programme is not like that. Requirements, estimates and supplier
+performance are partly hidden and keep changing, and decisions are taken in sequence as information arrives. The natural formal versions
+of these problems sit in harder classes:
+
+- **Robust design is $\Sigma_2^p$.** "Is there an architecture such that, for every failure scenario or stakeholder veto in a given set, the
+  service level still holds?" has the shape *there exists ... for all ...*. The canonical problem of that shape, $\exists\forall$-SAT, is complete
+  for $\Sigma_2^p$, the second level of the polynomial hierarchy (Stockmeyer, 1976). It is the same class as deciding whether a disjunctive answer
+  set program has an answer set (Eiter and Gottlob, 1995), so a `clingo` model of robust design meets the boundary directly.
+- **Planning under uncertainty is PSPACE-complete or worse.** Choosing a policy over a finite horizon in a partially observable Markov decision process
+  (POMDP) is PSPACE-complete (Papadimitriou and Tsitsiklis, 1987). Over an unbounded horizon the related questions become **undecidable** (Madani, Hanks
+  and Condon, 1999). A programme under indefinite change control is closer to the second case than the first.
+- **Verifying what was built is undecidable in general.** By Rice's theorem (1953), no algorithm can decide any non-trivial behavioural property of arbitrary
+  programs, so checking that a delivered system has the properties the architecture promised cannot be automated in general. In practice it is done for
+  restricted models, by testing, or by proof for particular systems.
+
+![The activities of architecture and delivery, placed by the complexity of their natural formal versions.](fig_ladder.png)
+
+The defensible claim is therefore that designing and planning delivery is at least NP-hard, and that operating it under uncertainty is plausibly
+PSPACE-hard.
+
+## Where the argument is weak
+
+**Worst case against typical case.** NP-hardness is about the worst case, as instances grow without limit. Real instances are finite, often small, and
+highly structured. Debian's installer resolves dependency problems over tens of thousands of packages every day, and industrial SAT solvers handle
+millions of variables. Many of the problems above become tractable when a structural parameter, such as the **treewidth** of the constraint graph, is
+bounded, and good modular architecture keeps that parameter low.
+
+The experiment above can show this too. I repeated it with **modular** dependencies: the same 3-SAT structure, but each requirement only links components
+within a window of twelve neighbours, like a system built from loosely coupled modules. The solver's work grew roughly linearly, and 1,600 feature components
+(over 7,000 components in all) took less than a tenth of a second.
+
+![Median clingo conflicts against stack size. Random dependencies grow exponentially. Modular ones stay small. The modular instances use 3.4 requirements per variable, near the point where half are consistent at moderate sizes; at 1,600 most contain a local contradiction somewhere, which the solver finds quickly, hence the final dip.](fig_scaling.png)
+
+**Approximability varies.** Knapsack has a fully polynomial approximation scheme (Ibarra and Kim, 1975), so choosing scope within a budget is easy to do almost
+perfectly. Graph partitioning and set cover are not. That difference matters more in practice than the shared label "NP-hard".
+
+**The problem may not be well posed.** Rittel and Webber's 1973 description of **wicked problems** applies: a complexity class assumes a fixed specification and
+objective, and architecture often has neither. Stakeholders disagree on the objective, and it moves as the work proceeds. A critic can fairly say that architecture
+is not so much hard as undefined, and that this is the real difficulty.
+
+**Practitioners satisfice.** Following Herbert Simon, nobody looks for the optimum; they look for a plan that is good enough. That does not escape the result, because
+**finding any feasible plan** is already NP-complete when the constraints have the shape of SAT or of resource-limited scheduling.
+
+## What follows for practice
+
+Framed carefully, the result supports several things good architects already do:
+
+- **Heuristics and governance are not a failure of rigour.** If P ≠ NP, they are the only approach that scales. Design principles, reference architectures and
+  review boards are ways of searching an intractable space well enough.
+- **Decomposition is a complexity reducer, not just a tidiness preference.** Bounded contexts, layering and the recursion of Stafford Beer's
+  [Viable System Model](../cybernetics-4-viable-system/index.qmd) keep the constraint graph narrow, and the experiment shows what that buys.
+- **Plans should be policies, not fixed solutions.** In POMDP terms, a plan is a rule for what to do next given what has been observed so far. Re-planning as
+  information arrives is the correct response to the problem's structure, not a sign that the plan failed.
+- **Greedy plans need watching.** Graham's anomalies show that local improvements can lengthen the whole. Check the plan again after adding a team.
+- **Complexity and variety are different limits.** Ashby's [law of requisite variety](../cybernetics-2-requisite-variety/index.qmd) is a counting constraint on
+  how much control capacity a regulator needs. NP-hardness is a constraint on computation. A governance model can have enough variety and still face a search
+  it cannot finish.
+
+## Summary
+
+- NP-hardness belongs to formal problems, so the argument names problems that architecture and delivery must solve and shows hard problems as special cases.
+- Stack selection with requires and conflicts contains 3-SAT (the EDOS reduction). Scope, scheduling with shared resources, decomposition, placement, staffing and
+  test selection contain knapsack, RCPSP, graph partitioning, bin packing, assignment and set cover. Together, designing and planning delivery is NP-hard.
+- Greedy planning is never worse than twice optimal but is not monotone: more teams, shorter tasks or fewer dependencies can each make a programme later.
+- Robust design is $\Sigma_2^p$, planning under partial observability is PSPACE-complete over finite horizons and undecidable over unbounded ones, and general
+  verification is undecidable.
+- The objections are real: structure makes typical instances easy, approximability varies, the problem is often wicked, and practitioners satisfice. The last of
+  these does not remove the hardness.
+- The practical lesson is to decompose, to plan as a policy, and to treat heuristics and governance as the necessary tools they are.
+
+*Code: [`src/arch_complexity`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/arch_complexity): `sat_stack.py` (the EDOS reduction and the clingo
+experiment), `graham.py` (the anomalies, with the optimal plans found by exhaustive search), `figs.py`. The interactive is `graham.js` in this post's folder.*
+
+## References
+
+- M. R. Garey and D. S. Johnson, *Computers and Intractability: A Guide to the Theory of NP-Completeness* (Freeman, 1979).
+- F. Mancinelli, J. Boender, R. Di Cosmo, J. Vouillon, B. Durak, X. Leroy and R. Treinen, "Managing the complexity of large free and open source package-based software
+  distributions", *Proceedings of the 21st IEEE/ACM International Conference on Automated Software Engineering*, 199 (2006).
+- R. M. Karp, "Reducibility among combinatorial problems", in *Complexity of Computer Computations* (Plenum, 1972).
+- J. Błażewicz, J. K. Lenstra and A. H. G. Rinnooy Kan, "Scheduling subject to resource constraints: classification and complexity", *Discrete Applied Mathematics* 5, 11 (1983).
+- J. D. Ullman, "NP-complete scheduling problems", *Journal of Computer and System Sciences* 10, 384 (1975).
+- R. L. Graham, "Bounds for certain multiprocessing anomalies", *Bell System Technical Journal* 45, 1563 (1966); "Bounds on multiprocessing timing anomalies",
+  *SIAM Journal on Applied Mathematics* 17, 416 (1969).
+- K. Andreev and H. Räcke, "Balanced graph partitioning", *Theory of Computing Systems* 39, 929 (2006).
+- I. Dinur and D. Steurer, "Analytical approach to parallel repetition", *Proceedings of STOC*, 624 (2014).
+- O. H. Ibarra and C. E. Kim, "Fast approximation algorithms for the knapsack and sum of subset problems", *Journal of the ACM* 22, 463 (1975).
+- L. J. Stockmeyer, "The polynomial-time hierarchy", *Theoretical Computer Science* 3, 1 (1976).
+- T. Eiter and G. Gottlob, "On the computational cost of disjunctive logic programming: propositional case", *Annals of Mathematics and Artificial Intelligence* 15, 289 (1995).
+- C. H. Papadimitriou and J. N. Tsitsiklis, "The complexity of Markov decision processes", *Mathematics of Operations Research* 12, 441 (1987).
+- O. Madani, S. Hanks and A. Condon, "On the undecidability of probabilistic planning and infinite-horizon partially observable Markov decision problems", *Proceedings of AAAI-99*, 541 (1999).
+- H. G. Rice, "Classes of recursively enumerable sets and their decision problems", *Transactions of the AMS* 74, 358 (1953).
+- M. E. Conway, "How do committees invent?", *Datamation* 14(4), 28 (1968).
+- F. P. Brooks, *The Mythical Man-Month* (Addison-Wesley, 1975).
+- H. W. J. Rittel and M. M. Webber, "Dilemmas in a general theory of planning", *Policy Sciences* 4, 155 (1973).
+- H. A. Simon, "Rational choice and the structure of the environment", *Psychological Review* 63, 129 (1956).

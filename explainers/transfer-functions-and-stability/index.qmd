@@ -1,0 +1,181 @@
+---
+title: "Transfer Functions and Stability"
+subtitle: "How control engineers describe a feedback loop: the Laplace transform, poles and their meaning, the closed-loop and sensitivity functions, why an integrator removes steady-state error, and Nyquist's test for when feedback with delay goes unstable"
+description: "An explainer on classical control theory, written to support the cybernetics series. The Laplace transform turns linear differential equations into algebra; a transfer function's poles give the modes of response, and stability means every pole in the left half-plane. Feedback: the closed-loop and sensitivity functions, the final value theorem and why an integrator removes steady-state error (the simplest internal model); pure delay; the Nyquist criterion, gain and phase margins. With an interactive loop whose gain, integral action and delay you can change."
+image: fig_feedback.png
+author: "Paul Milne"
+date: "2026-11-18"
+categories: [explainer, control theory, cybernetics, complex analysis]
+resources:
+  - tf.js
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+```{=html}
+<style>
+.tf-wrap { display: flex; flex-direction: column; gap: .6rem; margin: 1rem 0; }
+.tf-ctl { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; font-size: .85rem; }
+.tf-lab { display: flex; flex-direction: column; gap: .1rem; min-width: 12rem; flex: 1; } .tf-lab input { width: 100%; }
+.tf-plots { display: flex; flex-wrap: wrap; gap: .6rem; }
+.tf-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+.tf-out { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; font-size: .85rem; }
+</style>
+```
+
+Control engineering grew up describing feedback loops with **transfer functions**: algebraic expressions in a complex variable
+$s$ that turn differential equations into fractions. The [cybernetics series](../../complexity/cybernetics-1-two-sciences/index.qmd)
+uses them in Part 1, for the history of governors and amplifiers, and in Part 3, for the Internal Model Principle. This explainer sets out
+what they need: the Laplace transform, poles, feedback, steady-state error, delay and the Nyquist criterion.
+
+The [Kalman filter](../kalman-filter/index.qmd) and [inverted-pendulum walker](../inverted-pendulum-walker/index.qmd) explainers work in
+the other description, **state space**, which Kalman introduced around 1960. The two are equivalent for linear systems: a state-space model
+$\dot x = Ax + Bu$, $y = Cx$ has transfer function $C(sI - A)^{-1}B$, whose poles are the eigenvalues of $A$.
+
+## The Laplace transform
+
+The Laplace transform of a signal $f(t)$, defined for $t \ge 0$, is
+
+$$
+F(s) = \int_0^\infty f(t)\, e^{-st}\, dt ,
+$$
+
+for complex $s$. Its value for control is one property: **differentiation becomes multiplication by $s$**. Integrating by parts,
+
+$$
+\mathcal{L}\{\dot f\} = sF(s) - f(0).
+$$
+
+So a linear differential equation with zero initial conditions, such as $\tau \dot y + y = u$, becomes $(\tau s + 1)Y(s) = U(s)$, and
+
+$$
+G(s) = \frac{Y(s)}{U(s)} = \frac{1}{\tau s + 1}
+$$
+
+is the system's **transfer function**: output over input. Connecting systems in series multiplies their transfer functions. A few transforms
+are worth knowing:
+
+| Signal $f(t)$ | Transform $F(s)$ |
+|---|---|
+| Unit step | $1/s$ |
+| Ramp $t$ | $1/s^2$ |
+| $e^{at}$ | $1/(s - a)$ |
+| $\sin \omega t$ | $\omega/(s^2 + \omega^2)$ |
+| Delay by $\tau$: $f(t - \tau)$ | $e^{-s\tau}F(s)$ |
+
+Notice that each signal's transform has a denominator that "generates" it: a step has a pole at $0$, a ramp a double pole at $0$, a sinusoid
+poles at $\pm j\omega$. This is the seed of the Internal Model Principle.
+
+## Poles
+
+A transfer function that is a ratio of polynomials, $G(s) = N(s)/D(s)$, has **poles** where $D(s) = 0$. Expanding in partial fractions,
+the response to any input is a sum of terms $e^{p t}$, one for each pole $p$:
+
+- a real pole $p = -a$ gives a decay $e^{-at}$ if $a > 0$, or growth if $a < 0$;
+- a complex pair $p = \sigma \pm j\omega$ gives an oscillation $e^{\sigma t}\cos\omega t$, decaying if $\sigma < 0$.
+
+A system is **stable** (every bounded input gives a bounded output) exactly when **every pole has a negative real part**: all poles lie in the
+left half of the complex plane.
+
+![Pole positions (left) and the responses they produce (right). Moving right means slower decay, then growth; moving away from the real axis means faster oscillation. Poles on the imaginary axis (5) oscillate for ever.](fig_poles.png)
+
+## Feedback
+
+In a feedback loop the controller $C(s)$ sees the error $e = r - y$ between the reference $r$ and the output $y$, and drives the plant $G(s)$.
+With the **loop transfer function** $L(s) = C(s)G(s)$,
+
+$$
+\frac{Y}{R} = T(s) = \frac{L}{1 + L}, \qquad \frac{E}{R} = S(s) = \frac{1}{1 + L}.
+$$
+
+$T$ is the **closed-loop** transfer function and $S$ the **sensitivity**: how much of the reference (or of a disturbance at the output) gets
+through as error. Where $|L|$ is large, $S$ is small and the loop follows the reference closely. This is Harold Black's 1927 insight about
+the feedback amplifier: high loop gain makes the closed loop insensitive to the plant, at the price of the risk of instability. Note that
+$S + T = 1$: a loop cannot reject everything and follow everything at the same frequency.
+
+The closed-loop poles are the roots of $1 + L(s) = 0$, so feedback moves the poles. That is what makes it powerful, and dangerous.
+
+## Steady-state error and the integrator
+
+The **final value theorem** gives the long-run value of a signal from its transform, when the limit exists:
+
+$$
+\lim_{t\to\infty} f(t) = \lim_{s \to 0} sF(s).
+$$
+
+For a unit step reference, $R = 1/s$, the final error is
+
+$$
+e_\infty = \lim_{s\to 0} s \cdot \frac{1}{1 + L(s)} \cdot \frac{1}{s} = \frac{1}{1 + L(0)}.
+$$
+
+With proportional control $C = K$ and a plant with $G(0) = 1$, the error settles at $1/(1+K)$: smaller with more gain, but never zero. Add an
+**integrator**, $C = K + K_i/s$, and $L(0)$ is infinite, so the error goes to zero.
+
+![The same plant with proportional control (error 1/3 remains) and with integral action added (error goes to zero).](fig_integral.png)
+
+The integrator works because $1/s$ is the transform of a step: the controller contains a generator of the very signal it has to reject. To
+follow a ramp without error needs $1/s^2$ in the loop; to reject a sinusoid at frequency $\omega$ needs poles at $\pm j\omega$. That is the
+**Internal Model Principle**, the subject of [Part 3](../../complexity/cybernetics-3-internal-model/index.qmd) of the series.
+
+## Delay
+
+A pure delay of $\tau$ has transfer function $e^{-s\tau}$. On the imaginary axis, $s = j\omega$, it has magnitude 1 and phase $-\omega\tau$:
+it changes no amplitudes but shifts phase more and more at high frequency. Delays are everywhere in real loops, in sensors, actuators,
+communications and (in organisations) in reporting, and they are the commonest reason for feedback to go unstable.
+
+## The Nyquist criterion
+
+Harry Nyquist, at Bell Labs in 1932, gave a test for closed-loop stability that uses only the loop's frequency response $L(j\omega)$, which
+can be measured. Plot $L(j\omega)$ in the complex plane as $\omega$ runs from $0$ to $\infty$ (and its mirror image for negative $\omega$).
+For a loop that is stable when open (no poles of $L$ in the right half-plane):
+
+> **Nyquist criterion.** The closed loop is stable if and only if the plot of $L(j\omega)$ does not encircle the point $-1$.
+
+The point $-1$ is where $1 + L = 0$. The reason is the **argument principle** of complex analysis: the number of times $1 + L(s)$ winds round
+zero, as $s$ goes round the right half-plane, counts its zeros there minus its poles there; the zeros of $1 + L$ are the closed-loop poles.
+
+Two numbers measure how far the loop is from instability:
+
+- the **gain margin**: the factor by which the gain could rise before the plot reaches $-1$;
+- the **phase margin**: how much extra phase lag (for example, extra delay) the loop could take at the frequency where $|L| = 1$.
+
+![The plant 1/((s+1)(0.5s+1)) under proportional control with a delay of 0.3. Left: step responses. Right: Nyquist plots. At K = 6 the plot encircles −1 and the loop oscillates with growing amplitude. The critical gain is 5.75.](fig_feedback.png)
+
+Without the delay this plant could take any gain: its phase lag never reaches 180°. A delay of 0.3 limits the gain to 5.75; a delay of 1 limits
+it to 2.27. That trade-off, between how hard a regulator pushes and how stale its information is, recurs throughout the cybernetics series,
+from Maxwell's governors to Beer's coordination of factories.
+
+## Try it
+
+```{ojs}
+//| echo: false
+tfView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("tf.js", document.baseURI).href);
+  mod.mountTF(host);
+  return host;
+}
+```
+
+Raise the gain until the Nyquist curve reaches the orange point, and watch the step response start to ring. Then add delay and see how much
+less gain the loop can take. Add integral gain: the steady-state error disappears, and the margins shrink.
+
+## Summary
+
+- The Laplace transform turns a linear differential equation into algebra; a system becomes its transfer function $G(s)$.
+- Poles are the modes of response. Stability means every pole in the left half-plane.
+- Feedback gives $T = L/(1+L)$ and $S = 1/(1+L)$; high loop gain makes a loop accurate and insensitive, until it goes unstable.
+- The final value theorem gives steady-state error; an integrator in the loop removes it for steps, because it contains a model of the step.
+- Delay adds phase lag without changing gain. The Nyquist criterion, no encirclement of $-1$, says when the loop survives it.
+
+*Code: [`src/cybernetics`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/cybernetics): `figs_tf.py`. The interactive is `tf.js` in this explainer's folder.*
+
+## References
+
+- K. J. Åström and R. M. Murray, *Feedback Systems: An Introduction for Scientists and Engineers*, 2nd edn (Princeton, 2021), chapters 8–10. Free online.
+- H. Nyquist, "Regeneration theory", *Bell System Technical Journal* 11, 126 (1932).
+- H. S. Black, "Stabilized feedback amplifiers", *Bell System Technical Journal* 13, 1 (1934).
+- G. F. Franklin, J. D. Powell and A. Emami-Naeini, *Feedback Control of Dynamic Systems*, 8th edn (Pearson, 2019).

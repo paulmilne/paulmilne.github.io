@@ -1,0 +1,251 @@
+---
+title: "Cybernetics and Control, Part 2: Requisite Variety and the Good Regulator"
+subtitle: "Only variety can destroy variety. Ashby's law of requisite variety, proved by counting and by entropy, with the limit set by a noisy sensor; and the Conant–Ashby theorem that 'every good regulator of a system must be a model of that system': what it proves, what it does not, and how it has been restated since"
+description: "Part 2 of the cybernetics series. Variety; Ashby's regulation game; the law of requisite variety in counting form (a regulator with R responses facing D disturbances must leave at least D/R distinct outcomes) and in entropy form, H(Z) ≥ H(D) − H(R), with proofs, and the extension H(Z) ≥ H(D) − min(H(R), I(D;X)) when the regulator sees through a noisy sensor; Shannon's Theorem 10. The Conant–Ashby Good Regulator theorem (1970): setup, statement and proof, a computation showing that no stochastic policy beats the best deterministic one, and an assessment of what 'model' means there, with later reformulations. With an interactive regulation game."
+image: fig_requisite.png
+author: "Paul Milne"
+date: "2026-11-18"
+categories: [cybernetics, information theory, control theory, complex systems]
+resources:
+  - variety.js
+format:
+  html:
+    toc: true
+---
+
+```{=html}
+<style>
+.rv-wrap { display: grid; grid-template-columns: auto minmax(240px, 1fr); gap: 1rem; align-items: start; margin: 1rem 0; }
+.rv-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+.rv-right { display: flex; flex-direction: column; gap: .6rem; font-size: .85rem; min-width: 0; }
+.rv-ctl { display: flex; flex-direction: column; gap: .4rem; } .rv-lab { display: flex; flex-direction: column; gap: .1rem; } .rv-lab input { width: 100%; }
+.rv-out { display: flex; flex-direction: column; gap: .35rem; } .rv-big { font-size: 1rem; } .rv-dim { color: #777; font-size: .8rem; }
+@media (max-width: 720px) { .rv-wrap { grid-template-columns: 1fr; } }
+</style>
+```
+
+[Part 1](../cybernetics-1-two-sciences/index.qmd) ended with Ashby's homeostat, a machine that keeps re-wiring itself until it can
+hold its needles still. In *An Introduction to Cybernetics* (1956), Ashby asked a more general question: what does any regulator need,
+in order to keep the outcomes of a system within bounds when disturbances push them out? His answer, the **Law of Requisite Variety**, is
+the best-known result of cybernetics. Fourteen years later he and his student Roger Conant added a second, the **Good Regulator
+theorem**. This part proves both, and asks what they really say.
+
+The information theory used here is set out in the [Entropy and Information](../../explainers/entropy-and-information/index.qmd)
+explainer.
+
+## Variety and the regulation game
+
+Ashby's **variety** is the number of distinguishable states of something, or its logarithm (in bits). A traffic light has a variety of 3;
+a byte, 256, or 8 bits.
+
+He framed regulation as a game. A **disturbance** $D$ takes one of several values; a **regulator** $R$, seeing it, chooses a response;
+a table gives the **outcome** $Z$ for each pair. The regulator's aim is to keep the outcomes within a small set of acceptable values,
+ideally a single one. For example:
+
+| | $r_1$ | $r_2$ | $r_3$ |
+|---|---|---|---|
+| $d_1$ | b | **a** | c |
+| $d_2$ | **a** | c | b |
+| $d_3$ | c | b | **a** |
+
+Here the regulator can always produce **a**: answer $d_1$ with $r_2$, $d_2$ with $r_1$, $d_3$ with $r_3$. Three disturbances, three
+responses, one outcome. Now take away $r_3$: with only two responses, $d_3$ must produce b or c, so at least two outcomes remain.
+
+## The law of requisite variety
+
+Ashby's assumption is that the regulator is not trivially helped by the table: **within each column, all the outcomes are different**.
+A single response cannot by itself merge two disturbances into the same outcome; only choosing **different** responses can.
+
+> **Law of requisite variety (counting form).** If no response maps two different disturbances to the same outcome, then for any
+> regulator the number of distinct outcomes is at least
+> $$
+> |Z| \;\ge\; \frac{|D|}{|R|}.
+> $$
+
+*Proof.* Fix an outcome $z$. In each column there is at most one disturbance giving $z$, so at most $|R|$ disturbances, one per column,
+can end in $z$. The $|D|$ disturbances therefore need at least $|D|/|R|$ outcomes. $\blacksquare$
+
+In logarithms, $V_Z \ge V_D - V_R$: the outcome's variety is at least the disturbance's variety minus the regulator's. Ashby's slogan was
+that **only variety in the regulator can destroy variety in the outcome**. A regulator with fewer responses than the disturbances it faces
+must leave some of that variety in the result.
+
+### The entropy form
+
+The same argument works with probabilities. With $Z = \psi(D, R)$, and the same assumption that for each fixed response $r$ the map
+$d \mapsto \psi(d, r)$ is one-to-one:
+
+> **Law of requisite variety (entropy form).**
+> $$
+> H(Z) \;\ge\; H(D) - H(R).
+> $$
+
+*Proof.* Knowing $R$, the outcome determines the disturbance and vice versa, so $H(Z \mid R) = H(D \mid R)$. Conditioning cannot increase
+entropy, so
+
+$$
+H(Z) \ge H(Z \mid R) = H(D \mid R) = H(D) - I(D; R) \ge H(D) - H(R). \qquad\blacksquare
+$$
+
+The middle of that chain gives a sharper bound: the regulator removes at most $I(D; R)$ bits of the disturbance's uncertainty, the
+information that its responses carry about the disturbances. If the regulator sees the disturbance only through a sensor reading $X$, then
+$R$ depends on $D$ only through $X$, and the data processing inequality gives $I(D; R) \le I(D; X)$. So
+
+$$
+H(Z) \;\ge\; H(D) - \min\bigl(H(R),\; I(D; X)\bigr).
+$$
+
+A regulator is limited twice: by how many different things it can **do**, and by how much it **knows**. Hugo Touchette and Seth Lloyd proved
+a general dynamical version of this in 2000, for the entropy reduction achievable by any controller: closed-loop control can beat open-loop
+control by at most the mutual information between the controller and the system.
+
+Ashby connected the law to Shannon's Theorem 10, on correcting a noisy channel: to remove the equivocation $H(X \mid Y)$ the correction channel
+needs at least that much capacity. A regulator is a correction channel for disturbances.
+
+I computed the bound and what a simple regulator achieves, for 16 equally likely disturbances, a regulator with 16, 4 or 2 responses, and a
+sensor that shows the true disturbance with probability $1 - \varepsilon$ and a random one otherwise:
+
+![Outcome entropy against sensor noise. With 16 responses (blue) the regulator meets the bound exactly: the only limit is what it knows. With 4 or 2 responses the outcome cannot fall below 2 or 3 bits however good the sensor, and a noisy sensor makes things worse again. The dashed lines are the bound.](fig_requisite.png)
+
+### What the law implies
+
+There are only three ways to keep outcomes within bounds when disturbances have high variety:
+
+1. **Amplify** the regulator's variety: give it more responses, and the information to choose between them.
+2. **Attenuate** the disturbances' variety before they reach it: filter, standardise, refuse some inputs.
+3. **Accept** more variety in the outcomes: widen what counts as acceptable.
+
+Stafford Beer built a theory of management on exactly these three moves ([Part 4](../cybernetics-4-viable-system/index.qmd)), and they are
+the options available to anyone governing AI agents ([Part 5](../cybernetics-5-governing-agents/index.qmd)).
+
+### How fast variety grows
+
+Variety does not grow gently. Suppose a disturbance is described by $n$ binary features: $n$ indicators, each on or off. Then there are
+$2^n$ distinct disturbances. A regulator is a rule that assigns a response to every one of them, so with $|R|$ possible responses there are
+$|R|^{2^n}$ possible regulators; with two responses, $2^{2^n}$, one for each Boolean function of $n$ variables.
+
+| Binary features $n$ | Disturbances $2^n$ | Two-response regulators $2^{2^n}$ |
+|---|---|---|
+| 2 | 4 | 16 |
+| 3 | 8 | 256 |
+| 4 | 16 | 65,536 |
+| 5 | 32 | about $4.3\times10^{9}$ |
+| 6 | 64 | about $1.8\times10^{19}$ |
+
+The law of requisite variety is stated in terms of the $2^n$ disturbances, but **choosing** a regulator means picking one rule out of $2^{2^n}$:
+specifying it takes $2^n$ bits, exponential in the number of features. The Good Regulator computation below is a small case, with five system
+states and three responses giving $3^5 = 243$ policies; six binary features would already give $1.8\times10^{19}$. It is the same explosion that
+defeats the homeostat's blind search in [Part 1](../cybernetics-1-two-sciences/index.qmd) once there are more than a few units.
+
+No designer, and no central manager, can search a space like that. The practical responses are the ones above: attenuate, so that fewer disturbances
+need to be told apart, and delegate, so that each part holds a regulator for its own small piece of the world. Beer made the same point about size
+and complexity throughout his work, and it is the logic of the Viable System Model.
+
+## Try it
+
+```{ojs}
+//| echo: false
+varietyView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("variety.js", document.baseURI).href);
+  mod.mountVariety(host);
+  return host;
+}
+```
+
+With as many responses as disturbances and a perfect sensor, every disturbance is cancelled (outcome 0). Reduce the responses: the
+outcome spreads over at least $N/K$ values. Add noise: even a regulator with full variety starts to miss.
+
+## The Good Regulator theorem
+
+In 1970 Roger Conant and Ashby published a paper with a striking title: "Every good regulator of a system must be a model of that system".
+It became one of the most quoted results in cybernetics, and one of the most misread.
+
+### Setup
+
+- A **system** (Conant and Ashby's "reguland") is in state $S$, with a known distribution $p(s)$.
+- A **regulator** sees $S$ and chooses $R$, possibly at random: a policy $p(r \mid s)$.
+- The **outcome** is $Z = \psi(S, R)$ for a fixed function $\psi$.
+- A regulator is **optimal** if it makes $H(Z)$ as small as possible, and among optimal regulators, the **simplest** is one with no
+  unnecessary variety in its own behaviour.
+
+### Statement
+
+> **Theorem (Conant and Ashby, 1970).** The simplest optimal regulator is a **mapping** from the system's states to the regulator's
+> states: there is a function $h$ with $R = h(S)$, so that $H(R \mid S) = 0$.
+
+That mapping is what they call a **model**: the regulator's behaviour is a homomorphic image of the system's states.
+
+### Proof
+
+The argument has two steps.
+
+1. **An optimal regulator need not randomise.** For fixed $p(s)$, the outcome distribution $p(z) = \sum_{s,r} p(s)\, p(r \mid s)\,[\psi(s,r) = z]$
+   is linear in the policy, and entropy is a concave function of $p(z)$. So $H(Z)$ is concave in the policy, and a concave function on the
+   set of policies (a product of simplices) attains its minimum at a corner: a policy that, for each $s$, puts all its probability on one $r$.
+   So some deterministic policy $r = h(s)$ is optimal.
+2. **Randomising adds variety without benefit.** If an optimal regulator does randomise at some $s$, then every response it uses there must
+   give an outcome that keeps $H(Z)$ minimal; replacing the random choice by one fixed response leaves $H(Z)$ unchanged and reduces the
+   variety of $R$. So the simplest optimal regulator is deterministic: $R = h(S)$. $\blacksquare$
+
+The computation below checks the first step on a small example. With five system states, three responses and four outcomes, it evaluates all
+$3^5 = 243$ deterministic policies, and 20,000 random stochastic ones.
+
+![Left: a random outcome table, with the simplest optimal regulator shaded. It uses only two of its three responses and leaves two outcomes. Right: the outcome entropy of every deterministic policy and of 20,000 random stochastic policies. The best is deterministic, at 0.722 bits, and no stochastic policy comes close.](fig_good_regulator.png)
+
+### What it does and does not say
+
+The theorem is correct, and the title overstates it. Three points are worth separating.
+
+**"Model" means "function".** The regulator is a model of the system in the sense that its action is a function of the system's state:
+$R = h(S)$. A thermostat that switches on below 19°C is, in this sense, a model of the room. The theorem says nothing about the regulator
+**simulating** the system, predicting it, representing its dynamics, or having internal states that mirror the system's structure. Any
+deterministic lookup table is a model.
+
+**The regulator sees the system perfectly.** $R$ is chosen from $S$ itself, not from a noisy or partial observation, and there is no time:
+one disturbance, one response, one outcome. Real regulators observe imperfectly, act repeatedly and must remember. With a noisy sensor, the
+requisite variety bound above already shows that what the regulator **knows** matters as much as what it can do.
+
+**Optimal means minimum outcome entropy.** Many regulation tasks care about something else: keeping a variable within bounds, minimising a
+cost, or surviving the worst case.
+
+Later work has tried to recover the stronger claim that the title makes. Daniel Scholten's long primer (2010) works through the original
+proof in detail. John Wentworth's "gooder regulator" posts (2021) argued that a regulator which must handle many possible tasks, with memory,
+must keep information equivalent to a posterior distribution over the system's state. Nathaniel Virgo, Martin Biehl, Manuel Baltieri and Matteo
+Capucci (2025) gave a "good regulator theorem" for embodied agents in which having a model means being interpretable as holding beliefs that
+are updated by sensory input, and showed that an agent regulating well in their sense must have one. The strongest version of the idea,
+though, comes from control theory, with dynamics, robustness and a precise notion of a model: Francis and Wonham's **Internal Model Principle**,
+the subject of [Part 3](../cybernetics-3-internal-model/index.qmd).
+
+### Measuring it
+
+The condition $H(R \mid S) = 0$ can be measured. In a deployed system, log the disturbance classes the regulator faces and the responses it
+gives; the conditional entropy of responses given disturbances says how far the regulator is from being a "model" in Conant and Ashby's sense.
+In my paper [*Instrumenting Agent Cybernetics*](../../papers/instrumenting-agent-cybernetics/index.qmd) I use $H(R \mid D)$ in exactly this way,
+as a determinism instrument for AI agents, alongside an open-world estimate of the disturbance variety $V(D)$ that the law of requisite variety
+needs. Part 5 returns to it.
+
+## Summary
+
+- Variety is the number of distinguishable states. Ashby's law: a regulator with $|R|$ responses facing $|D|$ disturbances leaves at least
+  $|D|/|R|$ outcomes; in entropy, $H(Z) \ge H(D) - H(R)$.
+- The proof also gives $H(Z) \ge H(D) - I(D;R)$: a regulator is limited by what it can do and by what it knows, $I(D;R) \le I(D;X)$.
+- The three responses to excess variety: amplify the regulator, attenuate the disturbances, or accept more variety in outcomes.
+- Conant and Ashby: the simplest regulator that minimises outcome entropy is a function of the system's state. Optimal regulators need not
+  randomise because entropy is concave.
+- "Model" there means a mapping, not a simulation. The theorem assumes perfect observation and a single step; its stronger reading needs the
+  dynamic, robust setting of the Internal Model Principle.
+
+*Code: [`src/cybernetics`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/cybernetics): `regulator.py` (the policy enumeration and the regulation game). The interactive is `variety.js` in this post's folder.*
+
+**Previous:** [Part 1, Two Sciences of Steering](../cybernetics-1-two-sciences/index.qmd). **Next:** [Part 3, The Internal Model Principle](../cybernetics-3-internal-model/index.qmd).
+
+## References
+
+- W. R. Ashby, *An Introduction to Cybernetics* (Chapman & Hall, 1956), chapter 11. Free online via the Principia Cybernetica archive.
+- R. C. Conant and W. R. Ashby, "Every good regulator of a system must be a model of that system", *International Journal of Systems Science* 1, 89 (1970).
+- H. Touchette and S. Lloyd, "Information-theoretic limits of control", *Physical Review Letters* 84, 1156 (2000).
+- D. L. Scholten, "A primer for Conant and Ashby's good-regulator theorem" (2010).
+- J. Wentworth, "Fixing the good regulator theorem", LessWrong (2021).
+- N. Virgo, M. Biehl, M. Baltieri and M. Capucci, "A 'good regulator theorem' for embodied agents", arXiv:2508.06326 (2025).
+- C. E. Shannon, "A mathematical theory of communication", *Bell System Technical Journal* 27, 379 and 623 (1948), Theorem 10.
+- P. Milne, [*Instrumenting Agent Cybernetics: Open-World Estimation of Requisite Variety in Deployed Agents*](../../papers/instrumenting-agent-cybernetics/index.qmd) (2026).

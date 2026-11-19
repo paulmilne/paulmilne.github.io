@@ -1,0 +1,273 @@
+---
+title: "Computational Complexity: P, NP and the Hardest Problems"
+subtitle: "Some problems get only a little harder as they grow; others become impossible within the age of the universe. Complexity theory sorts them into classes. What P and NP are, why checking an answer seems easier than finding one, how Cook and Karp found thousands of problems that are all equally hard, the phase transition in random 3-SAT, and why P versus NP is still open"
+description: "A post on computational complexity theory. Polynomial against exponential time; decision problems and the class P; NP as the problems whose solutions can be checked quickly; reductions, the Cook–Levin theorem and NP-completeness, with a worked reduction from 3-SAT to independent set; random 3-SAT, simulated with a DPLL solver, showing the satisfiability threshold near 4.27 clauses per variable and the easy-hard-easy pattern; the wider zoo (co-NP, PSPACE, EXPTIME, BPP, BQP); the P versus NP problem, what a proof either way would mean, and the barriers that have stopped every attempt; and how NP-hard problems are solved in practice, from SAT solvers to answer set programming. With an interactive 3-SAT playground."
+image: fig_phase.png
+author: "Paul Milne"
+date: "2026-11-19"
+categories: [complexity, computer science, logic, algorithms, phase transitions]
+resources:
+  - sat.js
+format:
+  html:
+    toc: true
+---
+
+```{=html}
+<style>
+.st-wrap { display: flex; flex-direction: column; gap: .6rem; margin: 1rem 0; max-width: 760px; }
+.st-ctl { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; align-items: end; font-size: .85rem; }
+.st-lab { display: flex; flex-direction: column; gap: .1rem; min-width: 12rem; flex: 1; } .st-lab input { width: 100%; }
+.st-btns { display: flex; flex-wrap: wrap; gap: .35rem; }
+.st-btn { font-size: .8rem; padding: .2rem .55rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.st-vars { display: flex; flex-wrap: wrap; gap: .25rem; }
+.st-var { width: 2.6rem; font-size: .7rem; line-height: 1.1; padding: .15rem 0; border: 1px solid #bbb; border-radius: 5px; background: #fafafa; cursor: pointer; }
+.st-var.on { background: #e8f0fa; border-color: #1f5fa8; }
+.st-stat { display: flex; flex-direction: column; gap: .15rem; font-size: .85rem; }
+.st-clauses { display: flex; flex-wrap: wrap; gap: .25rem .45rem; font-family: monospace; font-size: .75rem; max-height: 14rem; overflow-y: auto; }
+.st-cl { padding: .05rem .25rem; border-radius: 3px; } .st-cl.ok { background: #e6f4ec; } .st-cl.no { background: #fde3d6; } .st-cl .t { font-weight: bold; color: #2a9d6f; }
+.st-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+</style>
+```
+
+Some problems stay easy as they grow. Sorting a list twice as long takes a little more than twice as long. Others turn
+impossible: checking every route through 100 cities would take longer than the age of the universe on any computer that
+could ever be built. **Computational complexity theory** asks which problems are which, and why. Its central question,
+whether **P equals NP**, is one of the seven Millennium Prize Problems, with a million dollars from the Clay Mathematics
+Institute for its solution, and it has been open since 1971.
+
+The question has turned up across this blog without its name. The [Enigma](../../intelligence/breaking-enigma/index.qmd)
+post was about avoiding a search through $2^{76}$ keys; [perfect secrecy](../../intelligence/perfect-secrecy/index.qmd) is the
+one form of security that does not depend on a problem being hard; and Part 2 of the
+[cybernetics series](../cybernetics-2-requisite-variety/index.qmd) showed that the number of possible regulators for $n$ binary
+inputs is $2^{2^n}$. This post sets out the theory underneath.
+
+## Fast and slow
+
+Complexity theory measures how the time an algorithm needs grows with the size $n$ of its input, in the worst case, ignoring
+constant factors. Finding the largest number in a list takes time proportional to $n$, written $O(n)$; sorting takes
+$O(n \log n)$; multiplying two $n \times n$ matrices the schoolbook way takes $O(n^3)$. These are **polynomial**: the time is
+bounded by some fixed power of $n$. Trying every subset of $n$ items takes $2^n$ steps, and every ordering $n!$. These are
+**exponential**, and they are a different kind of thing.
+
+![Running time at a billion steps a second. Polynomial algorithms stay practical; exponential ones become impossible at modest sizes. Every extra item doubles a 2ⁿ algorithm's time, so a computer a thousand times faster handles only ten more items.](fig_growth.png)
+
+In 1965 Jack Edmonds and Alan Cobham independently proposed **polynomial time** as the mathematical meaning of "efficient". It is
+a crude definition (an $n^{100}$ algorithm is useless in practice), but it has two virtues. It does not depend on the details of the
+machine, since any reasonable model of computation can simulate any other with only polynomial slowdown; and in practice, when a
+natural problem has a polynomial algorithm at all, the exponent is usually small.
+
+## P: the problems we can solve
+
+To compare problems, complexity theory mostly studies **decision problems**: questions with a yes-or-no answer. "What is the shortest
+route?" becomes "Is there a route shorter than $k$?". Little is lost, since an algorithm for the decision version can usually be turned
+into one that finds the answer.
+
+**P** is the class of decision problems that can be solved in polynomial time. It includes:
+
+- sorting and searching;
+- shortest paths in a network (Dijkstra, 1959) and maximum flow;
+- linear programming, shown to be in P by Leonid Khachiyan in 1979;
+- deciding whether a number is prime, shown to be in P by Agrawal, Kayal and Saxena in 2002, after centuries of effort;
+- **2-SAT**: deciding whether a formula in which every clause has two literals, such as $(x_1 \lor \lnot x_2) \land (x_2 \lor x_3)$, can be
+  made true. It is solved in linear time by turning each clause into two implications and looking for a contradiction in the resulting
+  graph.
+
+## NP: the problems we can check
+
+Now take a Sudoku. Solving a large one may take a long search. **Checking** a completed grid is easy: look at each row, column and box.
+Many problems share this shape. Finding a route through every city with total length below $k$ may be hard; checking a proposed route is
+easy. Finding the factors of a large number may be hard; multiplying two proposed factors together is easy.
+
+**NP** is the class of decision problems whose "yes" answers can be **verified in polynomial time**, given a suitable certificate (the
+filled grid, the route, the factors). Formally, a problem is in NP if there is a polynomial-time checker $V$ such that the answer for input
+$x$ is yes exactly when some certificate $c$, of length polynomial in $x$, makes $V(x, c)$ accept.
+
+The name stands for **nondeterministic polynomial time**: equivalently, NP is the class of problems that a machine could solve in polynomial
+time if it could guess the certificate correctly at each step. Every problem in P is in NP (the checker can ignore the certificate and solve
+the problem itself), so $\mathrm{P} \subseteq \mathrm{NP}$.
+
+The question is whether the inclusion is strict:
+
+> **P versus NP.** If a solution can be checked quickly, can it also be found quickly?
+
+In a 1956 letter to John von Neumann, Kurt Gödel asked essentially this question, about proofs: could a machine decide whether a theorem has a
+proof of length $n$ in time growing only linearly or quadratically with $n$? If so, he wrote, the mental work of mathematicians could be
+completely replaced by machines. The letter was not widely known until the late 1980s.
+
+## The hardest problems in NP
+
+### Reductions
+
+To say that one problem is at least as hard as another, complexity theory uses **reductions**. Problem $A$ **reduces** to problem $B$ if there
+is a polynomial-time translation that turns any instance of $A$ into an instance of $B$ with the same answer. Then an efficient algorithm for $B$
+gives one for $A$: translate, and solve.
+
+### SAT and the Cook–Levin theorem
+
+The **satisfiability problem**, SAT, asks whether a Boolean formula can be made true by some assignment of true and false to its variables.
+It is in NP: the certificate is the assignment, and checking it means evaluating the formula.
+
+In 1971 Stephen Cook proved that **every** problem in NP reduces to SAT, and Leonid Levin found the same result independently in the Soviet Union.
+The idea is to write the operation of the checker $V$, step by step, as a Boolean formula: one variable for each bit of memory at each time step,
+and clauses saying that each step follows from the previous one by the machine's rules and that the machine ends by accepting. The certificate's
+bits are left as free variables. The formula is satisfiable exactly when some certificate makes the checker accept, and since the checker runs
+in polynomial time, the formula has polynomial size.
+
+So SAT is **NP-complete**: it is in NP, and every problem in NP reduces to it. A polynomial algorithm for SAT would give a polynomial algorithm
+for everything in NP.
+
+### Karp's twenty-one, and thousands more
+
+The next year Richard Karp showed that 21 well-known problems are also NP-complete, by reducing SAT to them, directly or through a chain.
+Among them were graph colouring, the travelling salesman problem (in its decision form), Hamiltonian cycles, clique, vertex cover, and subset sum.
+Thousands of problems have since been added, from scheduling and protein folding to Sudoku, Tetris and Minesweeper (each suitably generalised to
+boards of any size).
+
+A useful stepping stone is **3-SAT**, SAT restricted to formulas in which every clause has exactly three literals. Any clause can be broken into
+three-literal clauses with new variables: $(a \lor b \lor c \lor d)$ becomes $(a \lor b \lor y) \land (\lnot y \lor c \lor d)$, which can be satisfied
+exactly when the original can. So 3-SAT is NP-complete too. 2-SAT is in P, so the jump from two literals to three is the jump from easy to (apparently)
+hard.
+
+Here is one reduction in full: **3-SAT to independent set**. An independent set in a graph is a set of nodes no two of which are joined by an edge.
+Given a formula with $m$ clauses, build a graph with a triangle for each clause, one node per literal, and join every pair of nodes that contradict
+each other ($x_i$ and $\lnot x_i$). An independent set of size $m$ must take exactly one node from each triangle and never two contradictory literals;
+setting those literals true satisfies every clause. Conversely, a satisfying assignment gives such a set. So the formula is satisfiable exactly when the
+graph has an independent set of size $m$.
+
+![The reduction for (x₁ ∨ x₂ ∨ ¬x₃) ∧ (¬x₁ ∨ x₂ ∨ x₃) ∧ (x₁ ∨ ¬x₂ ∨ x₃). The blue nodes are an independent set of size 3, one per clause, and setting x₂ and x₃ true satisfies the formula.](fig_reduction.png)
+
+Because reductions compose, all NP-complete problems stand or fall together. A fast algorithm for any one of them would give fast algorithms for all of
+them, and a proof that any one needs exponential time would show the same for every one.
+
+## The phase transition in random 3-SAT
+
+NP-completeness is about the **worst case**. Most instances that arise in practice, or at random, can be much easier. Random 3-SAT shows where the hard
+ones are.
+
+Generate a formula with $n$ variables and $m$ clauses, each made of three distinct variables chosen at random and negated with probability one half. The
+key parameter is the ratio $\alpha = m/n$ of clauses to variables. With few clauses there are few constraints, and almost every formula is satisfiable.
+With many, there are too many constraints, and almost none is. In between, the probability of satisfiability drops from near 1 to near 0, more sharply as
+$n$ grows, at about $\alpha_c \approx 4.27$. Statistical physicists, treating the problem like a disordered magnet, predicted the threshold at
+$\alpha_c \approx 4.267$ (Mézard, Parisi and Zecchina, 2002); for random $k$-SAT with large enough $k$ the threshold has since been proved to exist exactly
+where that theory places it (Ding, Sly and Sun, announced in 2015 and published in 2022), while for $k = 3$ it is still a conjecture.
+
+I generated 200 random formulas at each of 21 values of $\alpha$, for $n = 25$, 50, 75 and 100 variables, and solved them with the **DPLL** algorithm
+(Davis, Putnam, Logemann and Loveland, 1962). DPLL picks a variable, tries it true and then false, and after each choice applies **unit propagation**: any
+clause with only one literal left forces that literal. It backtracks when a clause becomes false. The number of search nodes measures the work.
+
+![Left: the fraction of random 3-SAT formulas that are satisfiable, against the number of clauses per variable. The transition sharpens as n grows and centres near 4.27. Right: the median number of DPLL search nodes. Formulas far below the threshold are easy to satisfy and those far above are easy to refute; the hardest sit at the transition, and their cost grows by a factor of about 3.7 for every 25 extra variables.](fig_phase.png)
+
+This is the **easy-hard-easy** pattern that David Mitchell, Bart Selman and Hector Levesque reported in 1992. Under-constrained formulas have so many solutions
+that the solver stumbles on one quickly; over-constrained ones fail so fast that contradictions appear after a few choices. At the threshold, formulas are
+balanced on the edge, with few solutions, if any, hidden in a vast space, and the search must explore much of it. Median effort at the threshold went from about
+20 nodes at $n = 25$ to about 980 at $n = 100$: exponential growth, which is exactly what NP-completeness leads one to expect in the worst case.
+
+The same pattern appears in graph colouring, number partitioning and many other NP-complete problems, and it connects complexity theory with the physics of
+phase transitions that runs through this section of the blog.
+
+## Try it
+
+Flip the variables to try to satisfy the formula. Each clause turns green when one of its literals is true. Checking is instant; that is NP. Then let DPLL
+search. Near $\alpha = 4.3$ some formulas are satisfiable and some are not, and the solver has to prove the second kind by exhausting the possibilities.
+"Sweep" repeats the experiment above in your browser for $n = 30$.
+
+```{ojs}
+//| echo: false
+satView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("sat.js", document.baseURI).href);
+  mod.mountSAT(host);
+  return host;
+}
+```
+
+## The wider zoo
+
+P and NP are two of several hundred classes that complexity theorists have defined. A few matter most:
+
+- **co-NP**: problems whose "no" answers have short certificates. "Is this formula a tautology?" is in co-NP: a falsifying assignment proves it is not. If
+  NP ≠ co-NP then P ≠ NP. **Factoring** (in its decision form) lies in both NP and co-NP, which is one reason few believe it NP-complete.
+- **NP-hard**: at least as hard as everything in NP, but not necessarily in NP. Optimisation versions ("find the shortest route") are NP-hard.
+- **PSPACE**: problems solvable with polynomial **memory**, however long it takes. Deciding quantified Boolean formulas ("for all $x$ there exists $y$ such
+  that ...") is PSPACE-complete, and so are many two-player games, in which players alternate "for all" and "there exists".
+- **EXPTIME**: problems solvable in exponential time. Chess and Go, generalised to $n \times n$ boards, are EXPTIME-complete.
+- **BPP**: problems solvable in polynomial time by a randomised algorithm that is right with probability at least 2/3. Many believe BPP = P.
+- **BQP**: problems solvable by a quantum computer in polynomial time. Peter Shor's 1994 algorithm puts factoring in BQP; nobody believes quantum
+  computers can solve NP-complete problems efficiently.
+- Beyond all of these are **undecidable** problems, such as Turing's halting problem, that no algorithm solves at all.
+
+![Left: how the main classes are believed to fit together if P ≠ NP. Right: the collapse if P = NP. What is known for certain is the chain of inclusions, and that P is strictly smaller than EXPTIME.](fig_classes.png)
+
+The **time hierarchy theorem** (Hartmanis and Stearns, 1965) shows, by a diagonal argument like Turing's, that more time lets you solve strictly more
+problems; in particular P ≠ EXPTIME. Since $\mathrm{P} \subseteq \mathrm{NP} \subseteq \mathrm{PSPACE} \subseteq \mathrm{EXPTIME}$, at least one of those
+inclusions must be strict. Nobody knows which.
+
+## Why P versus NP is so hard
+
+Most researchers believe that P ≠ NP: in William Gasarch's 2019 poll of theorists, 88% did. The evidence is mostly the failure of fifty years of effort to find
+a fast algorithm for any of thousands of NP-complete problems, which would give fast algorithms for all of them. But a proof has resisted every attack, and
+there are theorems explaining why many approaches cannot work:
+
+- **Relativisation** (Baker, Gill and Solovay, 1975). There are "oracle" worlds, in which machines can ask an all-knowing subroutine questions for free, where
+  P = NP, and others where P ≠ NP. Any proof technique that works the same in every oracle world, as diagonalisation does, therefore cannot settle the question.
+- **Natural proofs** (Razborov and Rudich, 1994). Most lower-bound arguments for circuits work by finding a simple, widely shared property of easy functions that
+  hard functions lack. They showed that any such "natural" argument strong enough to separate P from NP would also break the pseudorandom generators on which
+  cryptography relies, which are believed secure.
+- **Algebrisation** (Aaronson and Wigderson, 2008) extends the first barrier to the algebraic techniques that proved some celebrated results of the 1990s.
+
+A proof that P ≠ NP will need ideas that avoid all three.
+
+### What either answer would mean
+
+If **P = NP** with a practical algorithm, then any problem whose solutions can be recognised could be solved: optimal schedules and designs, protein structures,
+and mathematical proofs of any statement that has a reasonably short proof, as Gödel saw. Most public-key cryptography would fall, since a private key is a
+certificate that can be checked quickly.
+
+If **P ≠ NP**, as expected, it would confirm that some problems are intrinsically hard and that no cleverness will make them easy in general. It would not by
+itself secure cryptography, which needs problems that are hard **on average**, for randomly generated keys, not merely in the worst case. Cryptography needs
+**one-way functions**, easy to compute and hard to invert; their existence would imply P ≠ NP, but the converse is not known. The one-time pad of the Intelligence
+series needs no such assumption, which is why Shannon could prove it secure outright.
+
+## Living with NP-hardness
+
+NP-completeness is a statement about the worst case and about exact answers. In practice there are many ways round it:
+
+- **Good solvers.** Modern **SAT solvers**, using conflict-driven clause learning (from GRASP in 1996 and Chaff in 2001), routinely solve industrial formulas with
+  millions of variables from hardware verification, planning and scheduling. Structured problems are nothing like random formulas at the threshold. SAT solvers
+  have even settled open mathematics: the Boolean Pythagorean triples problem in 2016, with a 200-terabyte proof, and Keller's conjecture in dimension 7 in 2020.
+- **Answer set programming.** Logic programming systems such as `clingo` let you state an NP problem declaratively, as rules and constraints, and hand the search to a
+  solver of the same family. Deciding whether a normal logic program has a stable model is itself NP-complete, so ASP is a natural language for exactly this class.
+- **Approximation.** For the travelling salesman problem with distances obeying the triangle inequality, Christofides' algorithm (1976) always finds a route within 50%
+  of the optimum. For other problems, even approximating is NP-hard: the PCP theorem (1992) shows that for some, getting close is as hard as getting it exactly right.
+- **Heuristics and local search**, such as WalkSAT and simulated annealing, which give no guarantee but often work.
+- **Parameterised complexity**: an algorithm exponential only in some small parameter, such as the size of the solution sought, can be fast for real instances.
+- **Special structure**: many hard problems become easy on trees, planar graphs, or other restricted inputs, as 3-SAT does when restricted to 2-SAT.
+
+## Summary
+
+- Complexity theory classifies problems by how their difficulty grows. Polynomial time is the working definition of efficient; exponential time quickly becomes
+  impossible.
+- P is the class of problems we can solve efficiently. NP is the class whose solutions we can check efficiently. P ⊆ NP, and whether they are equal is open.
+- Cook and Levin showed that SAT is as hard as anything in NP. Karp and thousands since have shown other problems equivalent to it: the NP-complete problems, which stand
+  or fall together.
+- Random 3-SAT has a sharp satisfiability threshold near 4.27 clauses per variable, and the hardest instances sit there: easy, hard, easy.
+- Most believe P ≠ NP, but relativisation, natural proofs and algebrisation rule out the most obvious methods of proof.
+- In practice, SAT solvers, approximation, heuristics and structure make many NP-hard problems tractable.
+
+*Code: [`src/complexity_theory`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/complexity_theory): `sat.py` (random 3-SAT and the DPLL solver), `figs.py`. The interactive is `sat.js` in this post's folder.*
+
+## References
+
+- S. A. Cook, "The complexity of theorem-proving procedures", *Proceedings of the 3rd ACM Symposium on Theory of Computing*, 151 (1971).
+- R. M. Karp, "Reducibility among combinatorial problems", in *Complexity of Computer Computations* (Plenum, 1972).
+- L. A. Levin, "Universal sequential search problems", *Problems of Information Transmission* 9, 265 (1973).
+- M. R. Garey and D. S. Johnson, *Computers and Intractability: A Guide to the Theory of NP-Completeness* (Freeman, 1979).
+- M. Sipser, *Introduction to the Theory of Computation*, 3rd edn (Cengage, 2012).
+- S. Arora and B. Barak, *Computational Complexity: A Modern Approach* (Cambridge, 2009).
+- S. Aaronson, "P =? NP", in *Open Problems in Mathematics* (Springer, 2016).
+- D. Mitchell, B. Selman and H. Levesque, "Hard and easy distributions of SAT problems", *Proceedings of AAAI-92*, 459 (1992).
+- M. Mézard, G. Parisi and R. Zecchina, "Analytic and algorithmic solution of random satisfiability problems", *Science* 297, 812 (2002).
+- J. Ding, A. Sly and N. Sun, "Proof of the satisfiability conjecture for large k", *Annals of Mathematics* 196, 1 (2022); arXiv 2014.
+- W. I. Gasarch, "Guest column: the third P =? NP poll", *SIGACT News* 50(1), 38 (2019).
+- L. Fortnow, *The Golden Ticket: P, NP, and the Search for the Impossible* (Princeton, 2013).
