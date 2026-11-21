@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.7.29">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Paul Milne">
+<meta name="dcterms.date" content="2026-11-21">
+<meta name="description" content="A standalone explainer on SAT and 3-SAT, supporting the Complexity posts. Conjunctive normal form and the Tseitin transformation; 2-SAT in linear time through the implication graph and strongly connected components, with its own threshold at one clause per variable; DPLL with unit propagation; conflict-driven clause learning worked through on an implication graph, with the first unique implication point, the learned clause and the non-chronological backjump, plus watched literals, VSIDS and restarts; WalkSAT and the role of noise; the physics of the random 3-SAT threshold, clustering and survey propagation; and applications from hardware verification and package managers to answer set programming and computer-assisted proofs. Experiments compare DPLL, a CDCL solver (Glucose) and WalkSAT at the threshold. With an interactive WalkSAT.">
+
+<title>SAT Solvers: How the Hardest Easy Problem Gets Solved – math-blog</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-0815c480559380816a4d1ea211a47e91.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-c1fac2584b48ed01fb6e278e36375074.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script type="module" src="../../site_libs/quarto-ojs/quarto-ojs-runtime.js"></script>
+<link href="../../site_libs/quarto-ojs/quarto-ojs.css" rel="stylesheet">
+<script data-goatcounter="https://pmilne.goatcounter.com/count" async="" src="//gc.zgo.at/count.js"></script>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN") {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content="SAT Solvers: How the Hardest Easy Problem Gets Solved – math-blog">
+<meta property="og:description" content="A standalone explainer on SAT and 3-SAT, supporting the Complexity posts. Conjunctive normal form and the Tseitin transformation; 2-SAT in linear time through the implication graph and strongly connected components, with its own threshold at one clause per variable; DPLL with unit propagation; conflict-driven clause learning worked through on an implication graph, with the first unique implication point, the learned clause and the non-chronological backjump, plus watched literals, VSIDS and restarts; WalkSAT and the role of noise; the physics of the random 3-SAT threshold, clustering and survey propagation; and applications from hardware verification and package managers to answer set programming and computer-assisted proofs. Experiments compare DPLL, a CDCL solver (Glucose) and WalkSAT at the threshold. With an interactive WalkSAT.">
+<meta property="og:image" content="https://paulmilne.github.io/explainers/sat-solvers/fig_cdcl.png">
+<meta property="og:site_name" content="math-blog">
+<meta property="og:image:height" content="900">
+<meta property="og:image:width" content="1650">
+<meta name="twitter:title" content="SAT Solvers: How the Hardest Easy Problem Gets Solved – math-blog">
+<meta name="twitter:description" content="A standalone explainer on SAT and 3-SAT, supporting the Complexity posts. Conjunctive normal form and the Tseitin transformation; 2-SAT in linear time through the implication graph and strongly connected components, with its own threshold at one clause per variable; DPLL with unit propagation; conflict-driven clause learning worked through on an implication graph, with the first unique implication point, the learned clause and the non-chronological backjump, plus watched literals, VSIDS and restarts; WalkSAT and the role of noise; the physics of the random 3-SAT threshold, clustering and survey propagation; and applications from hardware verification and package managers to answer set programming and computer-assisted proofs. Experiments compare DPLL, a CDCL solver (Glucose) and WalkSAT at the threshold. With an interactive WalkSAT.">
+<meta name="twitter:image" content="https://paulmilne.github.io/explainers/sat-solvers/fig_cdcl.png">
+<meta name="twitter:image-height" content="900">
+<meta name="twitter:image-width" content="1650">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+
+<body class="nav-fixed quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top quarto-banner">
+    <nav class="navbar navbar-expand-xl " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">math-blog</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../index.html"> 
+<span class="menu-text">Posts</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../explainers/index.html"> 
+<span class="menu-text">Explainers</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../papers/index.html"> 
+<span class="menu-text">Papers</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-maths" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Maths</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-maths">    
+        <li>
+    <a class="dropdown-item" href="../../probability/index.html">
+ <span class="dropdown-text">Probability</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../geb/index.html">
+ <span class="dropdown-text">GEB</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../intelligence/index.html">
+ <span class="dropdown-text">Intelligence</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../complexity/index.html">
+ <span class="dropdown-text">Complexity</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-physics--space" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Physics &amp; Space</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-physics--space">    
+        <li>
+    <a class="dropdown-item" href="../../cosmology/index.html">
+ <span class="dropdown-text">Cosmology</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../astronomy/index.html">
+ <span class="dropdown-text">Astronomy</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../space/index.html">
+ <span class="dropdown-text">Space</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../mechanics/index.html">
+ <span class="dropdown-text">Mechanics</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-engineering" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Engineering</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-engineering">    
+        <li>
+    <a class="dropdown-item" href="../../electronics/index.html">
+ <span class="dropdown-text">Electronics</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../ai/index.html">
+ <span class="dropdown-text">AI</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../../economics/index.html"> 
+<span class="menu-text">Economics</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../sci-fi/index.html"> 
+<span class="menu-text">Sci-Fi</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../about.html"> 
+<span class="menu-text">About</span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://www.linkedin.com/in/paulmilne/"> <i class="bi bi-linkedin" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/paulmilne"> <i class="bi bi-github" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<header id="title-block-header" class="quarto-title-block default page-columns page-full">
+  <div class="quarto-title-banner page-columns page-full">
+    <div class="quarto-title column-body">
+      <h1 class="title">SAT Solvers: How the Hardest Easy Problem Gets Solved</h1>
+            <p class="subtitle lead">Boolean satisfiability is NP-complete, yet industrial solvers handle millions of variables every day. Why 2-SAT is easy and 3-SAT is not, how DPLL became conflict-driven clause learning, why local search works until it suddenly doesn’t, what statistical physics says about where solutions hide, and where SAT is used</p>
+                  <div>
+        <div class="description">
+          A standalone explainer on SAT and 3-SAT, supporting the Complexity posts. Conjunctive normal form and the Tseitin transformation; 2-SAT in linear time through the implication graph and strongly connected components, with its own threshold at one clause per variable; DPLL with unit propagation; conflict-driven clause learning worked through on an implication graph, with the first unique implication point, the learned clause and the non-chronological backjump, plus watched literals, VSIDS and restarts; WalkSAT and the role of noise; the physics of the random 3-SAT threshold, clustering and survey propagation; and applications from hardware verification and package managers to answer set programming and computer-assisted proofs. Experiments compare DPLL, a CDCL solver (Glucose) and WalkSAT at the threshold. With an interactive WalkSAT.
+        </div>
+      </div>
+                          <div class="quarto-categories">
+                <div class="quarto-category">explainer</div>
+                <div class="quarto-category">complexity</div>
+                <div class="quarto-category">logic</div>
+                <div class="quarto-category">algorithms</div>
+              </div>
+                  </div>
+  </div>
+    
+  
+  <div class="quarto-title-meta">
+
+      <div>
+      <div class="quarto-title-meta-heading">Author</div>
+      <div class="quarto-title-meta-contents">
+               <p>Paul Milne </p>
+            </div>
+    </div>
+      
+      <div>
+      <div class="quarto-title-meta-heading">Published</div>
+      <div class="quarto-title-meta-contents">
+        <p class="date">November 21, 2026</p>
+      </div>
+    </div>
+    
+      
+    </div>
+    
+  
+  </header><div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#the-problem" id="toc-the-problem" class="nav-link active" data-scroll-target="#the-problem">The problem</a></li>
+  <li><a href="#why-2-sat-is-easy" id="toc-why-2-sat-is-easy" class="nav-link" data-scroll-target="#why-2-sat-is-easy">Why 2-SAT is easy</a></li>
+  <li><a href="#dpll-search-with-propagation" id="toc-dpll-search-with-propagation" class="nav-link" data-scroll-target="#dpll-search-with-propagation">DPLL: search with propagation</a></li>
+  <li><a href="#conflict-driven-clause-learning" id="toc-conflict-driven-clause-learning" class="nav-link" data-scroll-target="#conflict-driven-clause-learning">Conflict-driven clause learning</a></li>
+  <li><a href="#local-search-walksat" id="toc-local-search-walksat" class="nav-link" data-scroll-target="#local-search-walksat">Local search: WalkSAT</a></li>
+  <li><a href="#the-three-solvers-at-the-threshold" id="toc-the-three-solvers-at-the-threshold" class="nav-link" data-scroll-target="#the-three-solvers-at-the-threshold">The three solvers at the threshold</a></li>
+  <li><a href="#where-the-solutions-hide-physics-of-the-threshold" id="toc-where-the-solutions-hide-physics-of-the-threshold" class="nav-link" data-scroll-target="#where-the-solutions-hide-physics-of-the-threshold">Where the solutions hide: physics of the threshold</a></li>
+  <li><a href="#try-it" id="toc-try-it" class="nav-link" data-scroll-target="#try-it">Try it</a></li>
+  <li><a href="#where-sat-is-used" id="toc-where-sat-is-used" class="nav-link" data-scroll-target="#where-sat-is-used">Where SAT is used</a></li>
+  <li><a href="#summary" id="toc-summary" class="nav-link" data-scroll-target="#summary">Summary</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content quarto-banner-title-block" id="quarto-document-content">
+
+
+
+
+
+<style>
+.ws-wrap { display: flex; flex-direction: column; gap: .5rem; margin: 1rem 0; max-width: 740px; }
+.ws-ctl { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: end; font-size: .83rem; }
+.ws-lab { display: flex; flex-direction: column; gap: .1rem; min-width: 11rem; flex: 1; } .ws-lab input { width: 100%; }
+.ws-btn { font-size: .8rem; padding: .2rem .55rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.ws-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+.ws-info { font-size: .85rem; }
+</style>
+<p>The <a href="../../complexity/computational-complexity/index.html">computational complexity post</a> introduced SAT as the first NP-complete problem and 3-SAT as its standard form. It also showed DPLL, the classic search algorithm, struggling as random 3-SAT formulas grow. Yet SAT solvers are among the great practical successes of computer science: chip designers, package managers, planners and mathematicians use them every day on formulas with millions of variables. This explainer covers how that is possible, and where the hardness still bites.</p>
+<section id="the-problem" class="level2">
+<h2 class="anchored" data-anchor-id="the-problem">The problem</h2>
+<p>A Boolean formula in <strong>conjunctive normal form</strong> (CNF) is an AND of <strong>clauses</strong>, each an OR of <strong>literals</strong>, where a literal is a variable <span class="math inline">\(x_i\)</span> or its negation <span class="math inline">\(\lnot x_i\)</span>. For example</p>
+<p><span class="math display">\[
+(x_1 \lor \lnot x_2) \land (x_2 \lor x_3 \lor \lnot x_4) \land (\lnot x_1 \lor x_4).
+\]</span></p>
+<p><strong>SAT</strong> asks whether some assignment of true and false to the variables makes every clause true. In <strong><span class="math inline">\(k\)</span>-SAT</strong> every clause has exactly <span class="math inline">\(k\)</span> literals.</p>
+<p>CNF loses nothing. Any Boolean circuit can be converted to CNF with only linear growth by the <strong>Tseitin transformation</strong> (1968): introduce a new variable for the output of each gate and add a few clauses saying that it equals the gate’s function of its inputs. An AND gate <span class="math inline">\(z = a \land b\)</span>, for instance, becomes <span class="math inline">\((\lnot z \lor a) \land (\lnot z \lor b) \land (z \lor \lnot a \lor \lnot b)\)</span>. Long clauses can be split into clauses of three literals with fresh variables, so 3-SAT is as hard as SAT in general.</p>
+</section>
+<section id="why-2-sat-is-easy" class="level2">
+<h2 class="anchored" data-anchor-id="why-2-sat-is-easy">Why 2-SAT is easy</h2>
+<p>With two literals per clause, everything changes. A clause <span class="math inline">\((a \lor b)\)</span> says: if <span class="math inline">\(a\)</span> is false then <span class="math inline">\(b\)</span> must be true, and if <span class="math inline">\(b\)</span> is false then <span class="math inline">\(a\)</span> must be true. So each clause is a pair of <strong>implications</strong>, <span class="math inline">\(\lnot a \Rightarrow b\)</span> and <span class="math inline">\(\lnot b \Rightarrow a\)</span>. Draw a directed graph with a node for every literal and an edge for every implication: the <strong>implication graph</strong>.</p>
+<p>The formula is unsatisfiable exactly when some variable <span class="math inline">\(x\)</span> and its negation <span class="math inline">\(\lnot x\)</span> lie in the same <strong>strongly connected component</strong>, so that <span class="math inline">\(x\)</span> implies <span class="math inline">\(\lnot x\)</span> and <span class="math inline">\(\lnot x\)</span> implies <span class="math inline">\(x\)</span>. Strongly connected components can be found in linear time (Tarjan’s algorithm), and a satisfying assignment read off from their order. Aspvall, Plass and Tarjan published this in 1979. In my implementation, a random 2-SAT formula with 300,000 variables and 300,000 clauses took 1.4 seconds in Python, and the time grew linearly with size.</p>
+<p>Random 2-SAT has its own threshold, at exactly one clause per variable, which was proved in 1992 by Chvátal and Reed and by Goerdt independently.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="fig_2sat.png" class="img-fluid figure-img"></p>
+<figcaption>Random 2-SAT: the fraction of satisfiable formulas against clauses per variable, decided exactly through the implication graph. The transition sharpens as n grows, round α = 1. Each point took milliseconds; for random 3-SAT, the same plot required a search.</figcaption>
+</figure>
+</div>
+<p>The step from two literals to three is the step from easy to NP-complete. Implications no longer chain: a clause <span class="math inline">\((a \lor b \lor c)\)</span> with <span class="math inline">\(a\)</span> false leaves a choice between <span class="math inline">\(b\)</span> and <span class="math inline">\(c\)</span>, and choices multiply.</p>
+</section>
+<section id="dpll-search-with-propagation" class="level2">
+<h2 class="anchored" data-anchor-id="dpll-search-with-propagation">DPLL: search with propagation</h2>
+<p>The <strong>Davis–Putnam–Logemann–Loveland</strong> algorithm (1962) is a depth-first search over partial assignments with two rules that prune it:</p>
+<ul>
+<li><strong>Unit propagation.</strong> If every literal in a clause is false except one, unassigned, that literal must be made true. Propagate repeatedly until nothing changes.</li>
+<li><strong>Backtracking.</strong> If some clause has every literal false (a <strong>conflict</strong>), undo the most recent choice and try the other value.</li>
+</ul>
+<p>Choose a variable, assign it, propagate, recurse. The <a href="../../complexity/computational-complexity/index.html#the-phase-transition-in-random-3-sat">complexity post</a> used exactly this solver to show the easy-hard-easy pattern. Its weakness is that it learns nothing from failure: after a conflict it undoes only the last decision, even if the real cause was a choice made much earlier, and it can rediscover the same contradiction in many different branches.</p>
+</section>
+<section id="conflict-driven-clause-learning" class="level2">
+<h2 class="anchored" data-anchor-id="conflict-driven-clause-learning">Conflict-driven clause learning</h2>
+<p>The breakthrough of the late 1990s, in the solvers GRASP (Marques-Silva and Sakallah, 1996) and Chaff (Moskewicz and colleagues, 2001), was to <strong>analyse each conflict</strong>, learn a new clause that captures its cause, and jump back to the point where that cause arose. This is <strong>conflict-driven clause learning</strong> (CDCL), and every competitive solver since works this way.</p>
+<p>The tool is the <strong>implication graph</strong> of the current search. Each assigned literal is a node, labelled with its <strong>decision level</strong>: the number of decisions made when it was assigned. Decisions have no incoming edges; a literal forced by unit propagation has edges from the literals that made its clause unit.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="fig_cdcl.png" class="img-fluid figure-img"></p>
+<figcaption>A conflict, analysed. The solver has made decisions at levels 1 to 6. Deciding x₁ = 1 at level 6 propagates through clauses c₁ to c₅ until c₆ is violated. Every path from the level-6 decision to the conflict passes through x₄: it is the first unique implication point (UIP). Cutting the graph just after it, the literals feeding the conflict from the left of the cut are x₄ = 1, x₁₀ = 0 and x₁₁ = 0, which together cannot all hold. So the solver learns their negation, the clause (¬x₄ ∨ x₁₀ ∨ x₁₁).</figcaption>
+</figure>
+</div>
+<p>What the learned clause buys:</p>
+<ul>
+<li><strong>It is never repeated.</strong> Any future branch in which <span class="math inline">\(x_{10}\)</span> and <span class="math inline">\(x_{11}\)</span> are false and <span class="math inline">\(x_4\)</span> is true is cut off immediately by unit propagation. The clause is implied by the original formula (it can be derived from <span class="math inline">\(c_4\)</span>, <span class="math inline">\(c_5\)</span> and <span class="math inline">\(c_6\)</span> by resolution), so adding it changes no answers.</li>
+<li><strong>Non-chronological backjumping.</strong> The learned clause’s other literals were assigned at levels 2 and 3. The solver jumps straight back to level 3, discarding levels 4 and 5, which had nothing to do with the conflict, and at level 3 the new clause is unit and forces <span class="math inline">\(x_4 = 0\)</span>. DPLL would have backtracked only to level 6 and repeated the same work under each of the irrelevant decisions above it.</li>
+</ul>
+<p>Three further ideas made CDCL fast in practice:</p>
+<ul>
+<li><strong>Watched literals.</strong> Unit propagation dominates the running time. Chaff’s trick is to watch just two unassigned literals in each clause: a clause can only become unit or conflicting when one of its watched literals is falsified, so most clauses are never looked at, and nothing needs undoing on backtracking.</li>
+<li><strong>VSIDS branching.</strong> Choose the next decision variable among those that appeared most often in recent conflicts, with older activity decaying away. The solver focuses on the part of the problem currently causing trouble.</li>
+<li><strong>Restarts and phase saving.</strong> Periodically abandon the current search and start again from the top, keeping all learned clauses and remembering the last value of each variable. This escapes bad early decisions without losing what has been learned.</li>
+</ul>
+<p>Learned clauses accumulate, so solvers also delete the less useful ones; Glucose (2009) introduced the <strong>literal block distance</strong>, the number of different decision levels in a clause, as a good predictor of usefulness.</p>
+</section>
+<section id="local-search-walksat" class="level2">
+<h2 class="anchored" data-anchor-id="local-search-walksat">Local search: WalkSAT</h2>
+<p>A completely different approach ignores systematic search. Start from a random assignment and repeatedly <strong>flip</strong> one variable to reduce the number of unsatisfied clauses. Bart Selman, Henry Kautz and Bram Cohen’s <strong>WalkSAT</strong> (1994) refines this:</p>
+<ol type="1">
+<li>pick an unsatisfied clause at random;</li>
+<li>if flipping one of its variables would break no currently satisfied clause, flip it;</li>
+<li>otherwise, with probability <span class="math inline">\(p\)</span> flip a random variable from the clause (noise), and with probability <span class="math inline">\(1 - p\)</span> flip the one that breaks the fewest satisfied clauses (greed).</li>
+</ol>
+<p>Pure greed gets trapped in local minima; pure noise is a random walk. In between there is a sweet spot, typically between about 0.4 and 0.6 for random 3-SAT.</p>
+<p>WalkSAT is <strong>incomplete</strong>: it can find a solution but can never prove that none exists. For satisfiable formulas it is often very fast, and it can solve random 3-SAT instances with hundreds of thousands of variables at ratios up to about 4.2, far beyond complete solvers. Close to the threshold it stalls.</p>
+</section>
+<section id="the-three-solvers-at-the-threshold" class="level2">
+<h2 class="anchored" data-anchor-id="the-three-solvers-at-the-threshold">The three solvers at the threshold</h2>
+<p>I generated random 3-SAT formulas at α = 4.26 and gave them to my Python DPLL and to the CDCL solver Glucose (through PySAT), 10 to 20 formulas per size. WalkSAT can only succeed on satisfiable formulas, so for it I kept generating until I had 100 satisfiable ones per size, and ran the same WalkSAT as the interactive below, with <span class="math inline">\(p = 0.5\)</span> and a limit of five million flips (it hit the limit once in 700 runs).</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="fig_scaling.png" class="img-fluid figure-img"></p>
+<figcaption>Effort against problem size at the satisfiability threshold. Each solver is counted in its own unit, so compare the slopes, not the heights: DPLL in search nodes (partial assignments tried), CDCL in conflicts (contradictions analysed, with many propagations in between) and WalkSAT in flips (single-variable changes). Lines show medians and shaded bands the middle half of the runs. The lines end at different sizes only because of running time: DPLL is plain Python and was stopped at 150 variables, and WalkSAT at 200; Glucose is compiled C++ and reached 300, where it took a median of 18 seconds per formula.</figcaption>
+</figure>
+</div>
+<p>All three lines are close to straight on the logarithmic scale, which means exponential growth, and their slopes are similar: fitting each gives a factor of about 9 per 50 extra variables for DPLL, 6 for CDCL and 4 for WalkSAT. Clause learning reduces the work at every size, but on these formulas it does not change the kind of growth. That is a useful corrective. Random formulas at the threshold are the hardest region of the hardest problem, and they have no structure for a solver to exploit. CDCL’s dramatic successes come from <strong>structure</strong>, which industrial formulas have in abundance: modules, symmetries, short chains of reasoning that learned clauses can capture. This is the same lesson as the modular-versus-random experiment in <a href="../../complexity/architecture-np-hard/index.html#where-the-argument-is-weak">Is Architecture NP-Hard?</a>.</p>
+</section>
+<section id="where-the-solutions-hide-physics-of-the-threshold" class="level2">
+<h2 class="anchored" data-anchor-id="where-the-solutions-hide-physics-of-the-threshold">Where the solutions hide: physics of the threshold</h2>
+<p>Statistical physicists treat a random formula as a disordered magnet, with variables as spins and unsatisfied clauses as energy, and the methods developed for spin glasses predict a rich structure below the threshold (Mézard, Parisi and Zecchina, 2002; Krzakała and colleagues, 2007):</p>
+<ul>
+<li>below about <strong>α ≈ 3.86</strong>, the satisfying assignments form one giant connected cluster: you can walk from any solution to any other by flipping one variable at a time without leaving the set of solutions;</li>
+<li>above it, the solutions <strong>shatter</strong> into exponentially many separate clusters, far apart. Local search wanders among the near-solutions between clusters and struggles to settle into one;</li>
+<li>at <strong>α ≈ 4.267</strong>, the last clusters vanish and the formula becomes unsatisfiable.</li>
+</ul>
+<p>This analysis inspired a new algorithm, <strong>survey propagation</strong>, which passes messages about the probability that each variable is frozen within a cluster, fixes the most biased variables, and simplifies. It solves random 3-SAT instances with millions of variables at ratios above 4.2, closer to the threshold than any other method.</p>
+</section>
+<section id="try-it" class="level2">
+<h2 class="anchored" data-anchor-id="try-it">Try it</h2>
+<p>Run WalkSAT on a random formula. The plot shows the number of unsatisfied clauses against flips, on logarithmic scales. Far below the threshold it falls to zero within a few thousand flips. Near α = 4.2 it falls quickly to a few clauses and then wanders, sometimes for millions of flips. Set the noise to zero to see greed get stuck, or to one to see a random walk. “Sweep noise” finds the median flips needed for a set of formulas at each noise level.</p>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb1" data-startfrom="154" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 153;"><span id="cb1-154"><a href="#cb1-154" aria-hidden="true" tabindex="-1"></a>wsView <span class="op">=</span> {</span>
+<span id="cb1-155"><a href="#cb1-155" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> host <span class="op">=</span> htl<span class="op">.</span><span class="fu">html</span><span class="vs">`&lt;div&gt;&lt;/div&gt;`</span><span class="op">;</span></span>
+<span id="cb1-156"><a href="#cb1-156" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> mod <span class="op">=</span> <span class="cf">await</span> <span class="im">import</span>(<span class="kw">new</span> <span class="fu">URL</span>(<span class="st">"walksat.js"</span><span class="op">,</span> <span class="bu">document</span><span class="op">.</span><span class="at">baseURI</span>)<span class="op">.</span><span class="at">href</span>)<span class="op">;</span></span>
+<span id="cb1-157"><a href="#cb1-157" aria-hidden="true" tabindex="-1"></a>  mod<span class="op">.</span><span class="fu">mountWalk</span>(host)<span class="op">;</span></span>
+<span id="cb1-158"><a href="#cb1-158" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> host<span class="op">;</span></span>
+<span id="cb1-159"><a href="#cb1-159" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div id="ojs-cell-1" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+</section>
+<section id="where-sat-is-used" class="level2">
+<h2 class="anchored" data-anchor-id="where-sat-is-used">Where SAT is used</h2>
+<ul>
+<li><strong>Hardware verification.</strong> Chip designers check that a circuit meets its specification, or that two versions are equivalent, by encoding “there is an input on which they differ” as a SAT instance and showing it unsatisfiable. <strong>Bounded model checking</strong> (Biere, Cimatti, Clarke and Zhu, 1999) unrolls a circuit’s behaviour over <span class="math inline">\(k\)</span> clock cycles and asks whether a bad state is reachable.</li>
+<li><strong>Software.</strong> Package managers such as those for Debian and Eclipse resolve dependencies with SAT solvers, the problem the <a href="../../complexity/architecture-np-hard/index.html">architecture post</a> reduced 3-SAT to. Symbolic execution and test generation for software use SAT and its extension to richer theories (SMT, satisfiability modulo theories, as in Z3).</li>
+<li><strong>Planning and scheduling.</strong> Kautz and Selman showed in 1992 that AI planning problems could be solved by encoding them as SAT, which for a time beat dedicated planners.</li>
+<li><strong>Answer set programming.</strong> The <code>clingo</code> system, used in the <a href="../../complexity/managing-complexity/index.html">managing complexity post</a>, grounds a logic program into clauses and solves them with <strong>clasp</strong>, a CDCL solver extended for the stable-model semantics.</li>
+<li><strong>Cryptanalysis.</strong> Encoding a cipher as clauses and fixing known inputs and outputs turns key recovery into SAT; it has found weaknesses in reduced versions of hash functions.</li>
+<li><strong>Mathematics.</strong> In 2016 Marijn Heule, Oliver Kullmann and Victor Marek used a SAT solver to settle the <strong>Boolean Pythagorean triples problem</strong>: the numbers 1 to 7,824 can be split into two sets so that neither contains a Pythagorean triple (<span class="math inline">\(a^2 + b^2 = c^2\)</span>), but 1 to 7,825 cannot. The proof of unsatisfiability was 200 terabytes. Keller’s conjecture in dimension 7 followed in 2020, and the Schur number five in 2017.</li>
+</ul>
+</section>
+<section id="summary" class="level2">
+<h2 class="anchored" data-anchor-id="summary">Summary</h2>
+<ul>
+<li>CNF is general: any circuit converts to it with the Tseitin transformation, and any clause can be split into clauses of three literals.</li>
+<li>2-SAT is in P: clauses are implications, and satisfiability is a question about strongly connected components, answered in linear time. Its random threshold is at α = 1.</li>
+<li>DPLL searches with unit propagation and backtracking. CDCL adds conflict analysis: learn a clause at the first unique implication point and backjump non-chronologically. Watched literals, VSIDS and restarts make it fast.</li>
+<li>WalkSAT balances greed and noise; it is incomplete but fast below the threshold, and stalls where the solution space shatters into clusters.</li>
+<li>At the random 3-SAT threshold all three methods grow exponentially, at similar rates; CDCL’s industrial power comes from exploiting structure.</li>
+<li>SAT underpins hardware verification, dependency resolution, planning, answer set programming and computer-assisted proofs.</li>
+</ul>
+<p><em>Code: <a href="https://github.com/paulmilne/paulmilne.github.io/tree/main/src/sat_explainer"><code>src/sat_explainer</code></a>: <code>exps.py</code> (2-SAT by strongly connected components, WalkSAT, and the solver comparison using PySAT’s Glucose), <code>fig_cdcl.py</code> and <code>figs.py</code>. The interactive is <code>walksat.js</code> in this explainer’s folder.</em></p>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<ul>
+<li>G. S. Tseitin, “On the complexity of derivation in propositional calculus”, in <em>Studies in Constructive Mathematics and Mathematical Logic</em>, part 2 (1968).</li>
+<li>B. Aspvall, M. F. Plass and R. E. Tarjan, “A linear-time algorithm for testing the truth of certain quantified Boolean formulas”, <em>Information Processing Letters</em> 8, 121 (1979).</li>
+<li>V. Chvátal and B. Reed, “Mick gets some (the odds are on his side)”, <em>Proceedings of FOCS</em>, 620 (1992); A. Goerdt, “A threshold for unsatisfiability”, <em>Journal of Computer and System Sciences</em> 53, 469 (1996).</li>
+<li>M. Davis, G. Logemann and D. Loveland, “A machine program for theorem-proving”, <em>Communications of the ACM</em> 5, 394 (1962).</li>
+<li>J. P. Marques-Silva and K. A. Sakallah, “GRASP: a search algorithm for propositional satisfiability”, <em>IEEE Transactions on Computers</em> 48, 506 (1999); conference version 1996.</li>
+<li>M. W. Moskewicz, C. F. Madigan, Y. Zhao, L. Zhang and S. Malik, “Chaff: engineering an efficient SAT solver”, <em>Proceedings of DAC</em>, 530 (2001).</li>
+<li>G. Audemard and L. Simon, “Predicting learnt clauses quality in modern SAT solvers”, <em>Proceedings of IJCAI</em>, 399 (2009).</li>
+<li>B. Selman, H. Kautz and B. Cohen, “Noise strategies for improving local search”, <em>Proceedings of AAAI</em>, 337 (1994).</li>
+<li>M. Mézard, G. Parisi and R. Zecchina, “Analytic and algorithmic solution of random satisfiability problems”, <em>Science</em> 297, 812 (2002).</li>
+<li>F. Krzakała, A. Montanari, F. Ricci-Tersenghi, G. Semerjian and L. Zdeborová, “Gibbs states and the set of solutions of random constraint satisfaction problems”, <em>PNAS</em> 104, 10318 (2007).</li>
+<li>A. Biere, A. Cimatti, E. Clarke and Y. Zhu, “Symbolic model checking without BDDs”, <em>Proceedings of TACAS</em>, 193 (1999).</li>
+<li>M. J. H. Heule, O. Kullmann and V. W. Marek, “Solving and verifying the Boolean Pythagorean triples problem via cube-and-conquer”, <em>Proceedings of SAT</em>, 228 (2016).</li>
+<li>A. Biere, M. Heule, H. van Maaren and T. Walsh (eds.), <em>Handbook of Satisfiability</em>, 2nd edn (IOS Press, 2021).</li>
+<li>A. Ignatiev, A. Morgado and J. Marques-Silva, “PySAT: a Python toolkit for prototyping with SAT oracles”, <em>Proceedings of SAT</em>, 428 (2018).</li>
+</ul>
+
+
+</section>
+
+</main> <!-- /main -->
+<script type="ojs-module-contents">
+eyJjb250ZW50cyI6W3sibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtMSIsImlubGluZSI6ZmFsc2UsInNvdXJjZSI6IndzVmlldyA9IHtcbiAgY29uc3QgaG9zdCA9IGh0bC5odG1sYDxkaXY+PC9kaXY+YDtcbiAgY29uc3QgbW9kID0gYXdhaXQgaW1wb3J0KG5ldyBVUkwoXCJ3YWxrc2F0LmpzXCIsIGRvY3VtZW50LmJhc2VVUkkpLmhyZWYpO1xuICBtb2QubW91bnRXYWxrKGhvc3QpO1xuICByZXR1cm4gaG9zdDtcbn1cbiJ9XX0=
+</script>
+<script type="module">
+if (window.location.protocol === "file:") { alert("The OJS runtime does not work with file:// URLs. Please use a web server to view this document."); }
+window._ojs.paths.runtimeToDoc = "../../explainers/sat-solvers";
+window._ojs.paths.runtimeToRoot = "../..";
+window._ojs.paths.docToRoot = "../..";
+window._ojs.selfContained = false;
+window._ojs.runtime.interpretFromScriptTags();
+</script>
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+        const codeEl = trigger.previousElementSibling.cloneNode(true);
+        for (const childEl of codeEl.children) {
+          if (isCodeAnnotation(childEl)) {
+            childEl.remove();
+          }
+        }
+        return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/paulmilne\.github\.io");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

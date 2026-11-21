@@ -1,0 +1,206 @@
+---
+title: "SAT Solvers: How the Hardest Easy Problem Gets Solved"
+subtitle: "Boolean satisfiability is NP-complete, yet industrial solvers handle millions of variables every day. Why 2-SAT is easy and 3-SAT is not, how DPLL became conflict-driven clause learning, why local search works until it suddenly doesn't, what statistical physics says about where solutions hide, and where SAT is used"
+description: "A standalone explainer on SAT and 3-SAT, supporting the Complexity posts. Conjunctive normal form and the Tseitin transformation; 2-SAT in linear time through the implication graph and strongly connected components, with its own threshold at one clause per variable; DPLL with unit propagation; conflict-driven clause learning worked through on an implication graph, with the first unique implication point, the learned clause and the non-chronological backjump, plus watched literals, VSIDS and restarts; WalkSAT and the role of noise; the physics of the random 3-SAT threshold, clustering and survey propagation; and applications from hardware verification and package managers to answer set programming and computer-assisted proofs. Experiments compare DPLL, a CDCL solver (Glucose) and WalkSAT at the threshold. With an interactive WalkSAT."
+image: fig_cdcl.png
+author: "Paul Milne"
+date: "2026-11-21"
+categories: [explainer, complexity, logic, algorithms]
+resources:
+  - walksat.js
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+```{=html}
+<style>
+.ws-wrap { display: flex; flex-direction: column; gap: .5rem; margin: 1rem 0; max-width: 740px; }
+.ws-ctl { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: end; font-size: .83rem; }
+.ws-lab { display: flex; flex-direction: column; gap: .1rem; min-width: 11rem; flex: 1; } .ws-lab input { width: 100%; }
+.ws-btn { font-size: .8rem; padding: .2rem .55rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.ws-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+.ws-info { font-size: .85rem; }
+</style>
+```
+
+The [computational complexity post](../../complexity/computational-complexity/index.qmd) introduced SAT as the first NP-complete problem and 3-SAT as its
+standard form. It also showed DPLL, the classic search algorithm, struggling as random 3-SAT formulas grow. Yet SAT solvers are among the great practical
+successes of computer science: chip designers, package managers, planners and mathematicians use them every day on formulas with millions of variables.
+This explainer covers how that is possible, and where the hardness still bites.
+
+## The problem
+
+A Boolean formula in **conjunctive normal form** (CNF) is an AND of **clauses**, each an OR of **literals**, where a literal is a variable $x_i$ or its negation
+$\lnot x_i$. For example
+
+$$
+(x_1 \lor \lnot x_2) \land (x_2 \lor x_3 \lor \lnot x_4) \land (\lnot x_1 \lor x_4).
+$$
+
+**SAT** asks whether some assignment of true and false to the variables makes every clause true. In **$k$-SAT** every clause has exactly $k$ literals.
+
+CNF loses nothing. Any Boolean circuit can be converted to CNF with only linear growth by the **Tseitin transformation** (1968): introduce a new variable for the output
+of each gate and add a few clauses saying that it equals the gate's function of its inputs. An AND gate $z = a \land b$, for instance, becomes
+$(\lnot z \lor a) \land (\lnot z \lor b) \land (z \lor \lnot a \lor \lnot b)$. Long clauses can be split into clauses of three literals with fresh variables, so 3-SAT is
+as hard as SAT in general.
+
+## Why 2-SAT is easy
+
+With two literals per clause, everything changes. A clause $(a \lor b)$ says: if $a$ is false then $b$ must be true, and if $b$ is false then $a$ must be true. So
+each clause is a pair of **implications**, $\lnot a \Rightarrow b$ and $\lnot b \Rightarrow a$. Draw a directed graph with a node for every literal and an edge for every
+implication: the **implication graph**.
+
+The formula is unsatisfiable exactly when some variable $x$ and its negation $\lnot x$ lie in the same **strongly connected component**, so that $x$ implies $\lnot x$ and
+$\lnot x$ implies $x$. Strongly connected components can be found in linear time (Tarjan's algorithm), and a satisfying assignment read off from their order. Aspvall,
+Plass and Tarjan published this in 1979. In my implementation, a random 2-SAT formula with 300,000 variables and 300,000 clauses took 1.4 seconds in Python, and the time
+grew linearly with size.
+
+Random 2-SAT has its own threshold, at exactly one clause per variable, which was proved in 1992 by Chvátal and Reed and by Goerdt independently.
+
+![Random 2-SAT: the fraction of satisfiable formulas against clauses per variable, decided exactly through the implication graph. The transition sharpens as n grows, round α = 1. Each point took milliseconds; for random 3-SAT, the same plot required a search.](fig_2sat.png)
+
+The step from two literals to three is the step from easy to NP-complete. Implications no longer chain: a clause $(a \lor b \lor c)$ with $a$ false leaves a choice
+between $b$ and $c$, and choices multiply.
+
+## DPLL: search with propagation
+
+The **Davis–Putnam–Logemann–Loveland** algorithm (1962) is a depth-first search over partial assignments with two rules that prune it:
+
+- **Unit propagation.** If every literal in a clause is false except one, unassigned, that literal must be made true. Propagate repeatedly until nothing changes.
+- **Backtracking.** If some clause has every literal false (a **conflict**), undo the most recent choice and try the other value.
+
+Choose a variable, assign it, propagate, recurse. The [complexity post](../../complexity/computational-complexity/index.qmd#the-phase-transition-in-random-3-sat) used
+exactly this solver to show the easy-hard-easy pattern. Its weakness is that it learns nothing from failure: after a conflict it undoes only the last decision, even if the
+real cause was a choice made much earlier, and it can rediscover the same contradiction in many different branches.
+
+## Conflict-driven clause learning
+
+The breakthrough of the late 1990s, in the solvers GRASP (Marques-Silva and Sakallah, 1996) and Chaff (Moskewicz and colleagues, 2001), was to **analyse each conflict**,
+learn a new clause that captures its cause, and jump back to the point where that cause arose. This is **conflict-driven clause learning** (CDCL), and every competitive
+solver since works this way.
+
+The tool is the **implication graph** of the current search. Each assigned literal is a node, labelled with its **decision level**: the number of decisions made when it was
+assigned. Decisions have no incoming edges; a literal forced by unit propagation has edges from the literals that made its clause unit.
+
+![A conflict, analysed. The solver has made decisions at levels 1 to 6. Deciding x₁ = 1 at level 6 propagates through clauses c₁ to c₅ until c₆ is violated. Every path from the level-6 decision to the conflict passes through x₄: it is the first unique implication point (UIP). Cutting the graph just after it, the literals feeding the conflict from the left of the cut are x₄ = 1, x₁₀ = 0 and x₁₁ = 0, which together cannot all hold. So the solver learns their negation, the clause (¬x₄ ∨ x₁₀ ∨ x₁₁).](fig_cdcl.png)
+
+What the learned clause buys:
+
+- **It is never repeated.** Any future branch in which $x_{10}$ and $x_{11}$ are false and $x_4$ is true is cut off immediately by unit propagation. The clause is implied
+  by the original formula (it can be derived from $c_4$, $c_5$ and $c_6$ by resolution), so adding it changes no answers.
+- **Non-chronological backjumping.** The learned clause's other literals were assigned at levels 2 and 3. The solver jumps straight back to level 3, discarding levels 4 and 5,
+  which had nothing to do with the conflict, and at level 3 the new clause is unit and forces $x_4 = 0$. DPLL would have backtracked only to level 6 and repeated the same work
+  under each of the irrelevant decisions above it.
+
+Three further ideas made CDCL fast in practice:
+
+- **Watched literals.** Unit propagation dominates the running time. Chaff's trick is to watch just two unassigned literals in each clause: a clause can only become unit or
+  conflicting when one of its watched literals is falsified, so most clauses are never looked at, and nothing needs undoing on backtracking.
+- **VSIDS branching.** Choose the next decision variable among those that appeared most often in recent conflicts, with older activity decaying away. The solver focuses on
+  the part of the problem currently causing trouble.
+- **Restarts and phase saving.** Periodically abandon the current search and start again from the top, keeping all learned clauses and remembering the last value of each variable.
+  This escapes bad early decisions without losing what has been learned.
+
+Learned clauses accumulate, so solvers also delete the less useful ones; Glucose (2009) introduced the **literal block distance**, the number of different decision levels in a
+clause, as a good predictor of usefulness.
+
+## Local search: WalkSAT
+
+A completely different approach ignores systematic search. Start from a random assignment and repeatedly **flip** one variable to reduce the number of unsatisfied clauses.
+Bart Selman, Henry Kautz and Bram Cohen's **WalkSAT** (1994) refines this:
+
+1. pick an unsatisfied clause at random;
+2. if flipping one of its variables would break no currently satisfied clause, flip it;
+3. otherwise, with probability $p$ flip a random variable from the clause (noise), and with probability $1 - p$ flip the one that breaks the fewest satisfied clauses (greed).
+
+Pure greed gets trapped in local minima; pure noise is a random walk. In between there is a sweet spot, typically between about 0.4 and 0.6 for random 3-SAT.
+
+WalkSAT is **incomplete**: it can find a solution but can never prove that none exists. For satisfiable formulas it is often very fast, and it can solve random 3-SAT
+instances with hundreds of thousands of variables at ratios up to about 4.2, far beyond complete solvers. Close to the threshold it stalls.
+
+## The three solvers at the threshold
+
+I generated random 3-SAT formulas at α = 4.26 and gave them to my Python DPLL and to the CDCL solver Glucose (through PySAT), 10 to 20 formulas per size. WalkSAT can only
+succeed on satisfiable formulas, so for it I kept generating until I had 100 satisfiable ones per size, and ran the same WalkSAT as the interactive below, with $p = 0.5$ and a limit of
+five million flips (it hit the limit once in 700 runs).
+
+![Effort against problem size at the satisfiability threshold. Each solver is counted in its own unit, so compare the slopes, not the heights: DPLL in search nodes (partial assignments tried), CDCL in conflicts (contradictions analysed, with many propagations in between) and WalkSAT in flips (single-variable changes). Lines show medians and shaded bands the middle half of the runs. The lines end at different sizes only because of running time: DPLL is plain Python and was stopped at 150 variables, and WalkSAT at 200; Glucose is compiled C++ and reached 300, where it took a median of 18 seconds per formula.](fig_scaling.png)
+
+All three lines are close to straight on the logarithmic scale, which means exponential growth, and their slopes are similar: fitting each gives a factor of about 9 per 50 extra variables for DPLL, 6 for CDCL and 4 for WalkSAT. Clause learning reduces the work at every size, but on these formulas it does not change the kind of growth. That is a useful corrective. Random formulas at the threshold are the hardest region of the hardest problem, and they have no structure for a solver to exploit. CDCL's dramatic successes come from **structure**, which industrial formulas have in abundance: modules, symmetries, short chains of reasoning that learned clauses can capture. This is the same lesson as the modular-versus-random experiment in [Is Architecture NP-Hard?](../../complexity/architecture-np-hard/index.qmd#where-the-argument-is-weak).
+
+## Where the solutions hide: physics of the threshold
+
+Statistical physicists treat a random formula as a disordered magnet, with variables as spins and unsatisfied clauses as energy, and the methods developed for spin glasses predict
+a rich structure below the threshold (Mézard, Parisi and Zecchina, 2002; Krzakała and colleagues, 2007):
+
+- below about **α ≈ 3.86**, the satisfying assignments form one giant connected cluster: you can walk from any solution to any other by flipping one variable at a time without
+  leaving the set of solutions;
+- above it, the solutions **shatter** into exponentially many separate clusters, far apart. Local search wanders among the near-solutions between clusters and struggles to settle into
+  one;
+- at **α ≈ 4.267**, the last clusters vanish and the formula becomes unsatisfiable.
+
+This analysis inspired a new algorithm, **survey propagation**, which passes messages about the probability that each variable is frozen within a cluster, fixes the most biased
+variables, and simplifies. It solves random 3-SAT instances with millions of variables at ratios above 4.2, closer to the threshold than any other method.
+
+## Try it
+
+Run WalkSAT on a random formula. The plot shows the number of unsatisfied clauses against flips, on logarithmic scales. Far below the threshold it falls to zero within a few
+thousand flips. Near α = 4.2 it falls quickly to a few clauses and then wanders, sometimes for millions of flips. Set the noise to zero to see greed get stuck, or to one to see
+a random walk. "Sweep noise" finds the median flips needed for a set of formulas at each noise level.
+
+```{ojs}
+//| echo: false
+wsView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("walksat.js", document.baseURI).href);
+  mod.mountWalk(host);
+  return host;
+}
+```
+
+## Where SAT is used
+
+- **Hardware verification.** Chip designers check that a circuit meets its specification, or that two versions are equivalent, by encoding "there is an input on which they differ"
+  as a SAT instance and showing it unsatisfiable. **Bounded model checking** (Biere, Cimatti, Clarke and Zhu, 1999) unrolls a circuit's behaviour over $k$ clock cycles and asks
+  whether a bad state is reachable.
+- **Software.** Package managers such as those for Debian and Eclipse resolve dependencies with SAT solvers, the problem the [architecture post](../../complexity/architecture-np-hard/index.qmd)
+  reduced 3-SAT to. Symbolic execution and test generation for software use SAT and its extension to richer theories (SMT, satisfiability modulo theories, as in Z3).
+- **Planning and scheduling.** Kautz and Selman showed in 1992 that AI planning problems could be solved by encoding them as SAT, which for a time beat dedicated planners.
+- **Answer set programming.** The `clingo` system, used in the [managing complexity post](../../complexity/managing-complexity/index.qmd), grounds a logic program into clauses and solves
+  them with **clasp**, a CDCL solver extended for the stable-model semantics.
+- **Cryptanalysis.** Encoding a cipher as clauses and fixing known inputs and outputs turns key recovery into SAT; it has found weaknesses in reduced versions of hash functions.
+- **Mathematics.** In 2016 Marijn Heule, Oliver Kullmann and Victor Marek used a SAT solver to settle the **Boolean Pythagorean triples problem**: the numbers 1 to 7,824 can be split
+  into two sets so that neither contains a Pythagorean triple ($a^2 + b^2 = c^2$), but 1 to 7,825 cannot. The proof of unsatisfiability was 200 terabytes. Keller's conjecture in
+  dimension 7 followed in 2020, and the Schur number five in 2017.
+
+## Summary
+
+- CNF is general: any circuit converts to it with the Tseitin transformation, and any clause can be split into clauses of three literals.
+- 2-SAT is in P: clauses are implications, and satisfiability is a question about strongly connected components, answered in linear time. Its random threshold is at α = 1.
+- DPLL searches with unit propagation and backtracking. CDCL adds conflict analysis: learn a clause at the first unique implication point and backjump non-chronologically. Watched literals,
+  VSIDS and restarts make it fast.
+- WalkSAT balances greed and noise; it is incomplete but fast below the threshold, and stalls where the solution space shatters into clusters.
+- At the random 3-SAT threshold all three methods grow exponentially, at similar rates; CDCL's industrial power comes from exploiting structure.
+- SAT underpins hardware verification, dependency resolution, planning, answer set programming and computer-assisted proofs.
+
+*Code: [`src/sat_explainer`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/sat_explainer): `exps.py` (2-SAT by strongly connected components, WalkSAT, and the solver
+comparison using PySAT's Glucose), `fig_cdcl.py` and `figs.py`. The interactive is `walksat.js` in this explainer's folder.*
+
+## References
+
+- G. S. Tseitin, "On the complexity of derivation in propositional calculus", in *Studies in Constructive Mathematics and Mathematical Logic*, part 2 (1968).
+- B. Aspvall, M. F. Plass and R. E. Tarjan, "A linear-time algorithm for testing the truth of certain quantified Boolean formulas", *Information Processing Letters* 8, 121 (1979).
+- V. Chvátal and B. Reed, "Mick gets some (the odds are on his side)", *Proceedings of FOCS*, 620 (1992); A. Goerdt, "A threshold for unsatisfiability", *Journal of Computer and System Sciences* 53, 469 (1996).
+- M. Davis, G. Logemann and D. Loveland, "A machine program for theorem-proving", *Communications of the ACM* 5, 394 (1962).
+- J. P. Marques-Silva and K. A. Sakallah, "GRASP: a search algorithm for propositional satisfiability", *IEEE Transactions on Computers* 48, 506 (1999); conference version 1996.
+- M. W. Moskewicz, C. F. Madigan, Y. Zhao, L. Zhang and S. Malik, "Chaff: engineering an efficient SAT solver", *Proceedings of DAC*, 530 (2001).
+- G. Audemard and L. Simon, "Predicting learnt clauses quality in modern SAT solvers", *Proceedings of IJCAI*, 399 (2009).
+- B. Selman, H. Kautz and B. Cohen, "Noise strategies for improving local search", *Proceedings of AAAI*, 337 (1994).
+- M. Mézard, G. Parisi and R. Zecchina, "Analytic and algorithmic solution of random satisfiability problems", *Science* 297, 812 (2002).
+- F. Krzakała, A. Montanari, F. Ricci-Tersenghi, G. Semerjian and L. Zdeborová, "Gibbs states and the set of solutions of random constraint satisfaction problems", *PNAS* 104, 10318 (2007).
+- A. Biere, A. Cimatti, E. Clarke and Y. Zhu, "Symbolic model checking without BDDs", *Proceedings of TACAS*, 193 (1999).
+- M. J. H. Heule, O. Kullmann and V. W. Marek, "Solving and verifying the Boolean Pythagorean triples problem via cube-and-conquer", *Proceedings of SAT*, 228 (2016).
+- A. Biere, M. Heule, H. van Maaren and T. Walsh (eds.), *Handbook of Satisfiability*, 2nd edn (IOS Press, 2021).
+- A. Ignatiev, A. Morgado and J. Marques-Silva, "PySAT: a Python toolkit for prototyping with SAT oracles", *Proceedings of SAT*, 428 (2018).

@@ -1,0 +1,172 @@
+---
+title: "The Monster, Part 2: Building the Monster"
+subtitle: "How a group of 8 × 10⁵³ symmetries was predicted from its shadows, how the Golay code and the Leech lattice lead up to it, how Griess built it by hand in 196,884 dimensions, and how it can now be computed on a laptop"
+description: "Building the Monster group. Predicting a group from the centraliser of an involution, and the character table computed by Fischer, Livingstone and Thorne before the group existed; the binary Golay code (4,096 codewords, 759 octads, a Steiner system S(5,8,24)) and its symmetry group M24; the Leech lattice, its 196,560 minimal vectors, the theta series E4³ − 720Δ, and Conway's groups; Griess's 1980 construction of the Monster as the symmetries of a 196,884-dimensional commutative non-associative algebra, with the split 98,280 + 300 + 98,304; uniqueness, the 46 classes of maximal subgroups completed in 2023, and Martin Seysen's mmgroup package. With 10,000 uniformly random Monster elements, their orders compared with the exact distribution from the character table, and an interactive 'Monster lottery'."
+image: fig_golay.png
+author: "Paul Milne"
+date: "2026-11-21"
+categories: [group theory, monster, coding theory, lattices, computation]
+resources:
+  - orders.js
+  - orders_data.js
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+```{=html}
+<style>
+.ol-wrap { display: flex; flex-direction: column; gap: .5rem; margin: 1rem 0; max-width: 780px; }
+.ol-top { display: flex; gap: .4rem; flex-wrap: wrap; }
+.ol-btn { font-size: .8rem; padding: .2rem .6rem; border: 1px solid #bbb; border-radius: 4px; background: #f7f7f7; cursor: pointer; }
+.ol-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+.ol-out { font-size: .84rem; line-height: 1.45; }
+</style>
+```
+
+[Part 1](../monster-1-periodic-table/index.qmd) placed the Monster at the top of the 26 sporadic simple groups. This post is about how it was found: first as a set of predictions, then as an explicit object, and finally as something that software can multiply in a fraction of a second.
+
+## Predicting a group from its shadows
+
+How do you predict a group that nobody has built? The answer, from the 1960s and 70s, was to work from the inside out.
+
+Pick an involution (an element of order 2) and look at its **centraliser**, the elements that commute with it. Brauer's insight (Part 1) was that the centraliser constrains the whole group. If you guess the centraliser, a battery of techniques (counting arguments, the Sylow theorems, and above all **character theory**) tells you what the rest of the group must look like: its order, its conjugacy classes, the sizes of its representations. If the constraints are consistent, you have a strong case that the group exists; if they force a contradiction, it does not.
+
+In 1973 Bernd Fischer and Robert Griess, independently, were led to a candidate whose involution centralisers would involve two groups already known: a double cover of Fischer's new Baby Monster, and an extension of Conway's group $\mathrm{Co}_1$ by an "extraspecial" group of order $2^{25}$. From that structure, the order of the group followed:
+
+$$
+|M| = 2^{46}\cdot3^{20}\cdot5^{9}\cdot7^{6}\cdot11^{2}\cdot13^{3}\cdot17\cdot19\cdot23\cdot29\cdot31\cdot41\cdot47\cdot59\cdot71 .
+$$
+
+![The prime factorisation of the Monster's order. Exactly fifteen primes divide it; 37, 43, 53 and 61 are notably absent. Part 4 explains why those fifteen are special.](fig_factor.png){width=100%}
+
+Griess, Conway and Norton then predicted that the smallest non-trivial representation would have dimension 196,883. Assuming that, Fischer, Donald Livingstone and Michael Thorne computed the Monster's entire **character table** in 1978: 194 conjugacy classes, 194 irreducible representations, and for every pair the trace of the one on the other. It was a complete description of how a group of $8\times10^{53}$ elements acts, for a group not yet known to exist. Thompson showed it would be unique if the 196,883-dimensional representation existed.
+
+::: {.callout-note collapse="true" title="Going deeper: why character theory can see a group that has not been built"}
+The irreducible characters $\chi_1,\dots,\chi_k$ of a finite group satisfy rigid constraints: they are orthonormal under $\langle\chi,\psi\rangle = \frac{1}{|G|}\sum_g\chi(g)\overline{\psi(g)}$; their values are algebraic integers; $\chi(g^p)\equiv\chi(g)^p \pmod p$ in a suitable sense; and induced characters from known subgroups decompose into irreducibles with non-negative integer multiplicities. The second orthogonality relation gives centraliser orders: $\sum_i|\chi_i(g)|^2 = |C_G(g)|$.
+
+If the centralisers of a few elements are known (or guessed), these constraints are often strong enough to determine the whole table. For the Monster, the identity $\sum_i \chi_i(1)^2 = |M|$ must hold over all 194 irreducibles. The code for this post checks it exactly using GAP's copy of the table: the 194 squared dimensions add up to the order to the last digit.
+:::
+
+But a table is not a group. To build the Monster, its predicted structure had to be realised, and the way in runs through coding theory and sphere packing.
+
+## The Golay code and M24
+
+In 1949 Marcel Golay, an engineer at the Signal Corps laboratories, published a half-page paper describing a remarkably efficient error-correcting code. The extended **binary Golay code** encodes 12 bits of data in 24 bits so that any 3 errors can be corrected. The [error-correcting codes explainer](../../explainers/error-correcting-codes/index.qmd) covers how it was used to send Voyager's images back from Jupiter and Saturn.
+
+Its 4,096 codewords have an extraordinarily regular structure. Apart from the all-zeros and all-ones words, every codeword has exactly 8, 12 or 16 ones. The 759 codewords of weight 8, the **octads**, form a perfect configuration: choose *any* 5 of the 24 positions and there is exactly one octad containing all of them. This is the **Steiner system** $S(5,8,24)$. The code for this post builds the code from the quadratic residues modulo 23 and checks all $\binom{24}{5} = 42{,}504$ five-sets directly.
+
+![Left: the weight distribution of the 4,096 Golay codewords. Centre and right: choose any five of the 24 positions (red) and exactly one octad contains them (orange completes it). Moving one chosen point gives a different octad; two octads always share 0, 2 or 4 points.](fig_golay.png){width=100%}
+
+The permutations of the 24 positions that map the code to itself form exactly the Mathieu group $M_{24}$, of order 244,823,040. Mathieu's mysterious 1873 group is the symmetry group of a code an engineer designed for noisy channels.
+
+## The Leech lattice
+
+A **lattice** is a regular grid of points in space, like the corners of a tiling or the atoms in a crystal. Lattices give **sphere packings**: put a ball at every point, as large as possible without overlap. The **kissing number** is how many balls touch each one: 6 for coins on a table, 12 for oranges in a crate.
+
+In 1965 John Leech, studying sphere packings, used the Golay code to build a lattice in 24 dimensions of startling quality. Each sphere touches 196,560 others, and nothing in 24 dimensions does better: the kissing number was proved optimal in 1979, and in 2016 Henry Cohn, Abhinav Kumar, Stephen Miller, Danylo Radchenko and Maryna Viazovska proved the Leech lattice gives the densest possible packing of spheres in 24 dimensions, building on Viazovska's proof for 8 dimensions that earned her a Fields Medal in 2022.
+
+![Left: the dimensions in which the kissing number is known exactly. Right: the number of Leech lattice vectors of each squared length. There are none of norm 2, so the nearest neighbours are at norm 4, and there are 196,560 of them.](fig_leech.png){width=100%}
+
+::: {.callout-note collapse="true" title="Going deeper: the Leech lattice from the Golay code, and its theta series"}
+Scale coordinates by $1/\sqrt8$. The Leech lattice $\Lambda_{24}$ consists of the integer vectors $x\in\mathbb{Z}^{24}$ such that, for some $m\in\{0,1\}$:
+
+- every $x_i \equiv m \pmod 2$;
+- for each $a$, the set $\{i : x_i \equiv a \pmod 4\}$ is a Golay codeword;
+- $\sum_i x_i \equiv 4m \pmod 8$.
+
+The 196,560 minimal vectors come in three shapes: $(\pm2^8, 0^{16})$ on octads with an even number of minus signs ($759\times2^7 = 97{,}152$); $(\mp3, \pm1^{23})$ with signs from the code ($24\times2^{12} = 98{,}304$); and $(\pm4^2, 0^{22})$ ($\binom{24}{2}\times4 = 1{,}104$). Their sum is 196,560.
+
+The **theta series** $\Theta(q) = \sum_{v\in\Lambda}q^{v\cdot v/2}$ counts vectors by length. Because $\Lambda_{24}$ is even, unimodular and 24-dimensional, $\Theta$ is a modular form of weight 12, so it is a combination of $E_4^3$ and the discriminant $\Delta = q\prod(1-q^n)^{24}$. The absence of vectors of norm 2 fixes the combination:
+$$
+\Theta_{\Lambda_{24}} = E_4^3 - 720\,\Delta = 1 + 196{,}560\,q^2 + 16{,}773{,}120\,q^3 + 398{,}034{,}000\,q^4 + \cdots
+$$
+(the code computes this to 40 terms with exact integer arithmetic). Modular forms will return, in a bigger way, in Part 3.
+:::
+
+The symmetry group of the Leech lattice, $\mathrm{Co}_0$, has order $8{,}315{,}553{,}613{,}086{,}720{,}000$. As Part 1 described, Conway computed it in 1968, and found inside it his three sporadic groups; $\mathrm{Co}_1 = \mathrm{Co}_0/\{\pm1\}$ is simple. The Leech lattice is the second generation of the Happy Family. The Monster is the third.
+
+## Griess builds the Monster
+
+Griess spent years on a construction. He announced it in January 1980, and published it in 1982 as a 102-page paper in *Inventiones Mathematicae* titled "The Friendly Giant", his preferred name for the group. (Conway's name, the Monster, stuck instead.) Griess did the work by hand, without a computer.
+
+His idea: the Monster cannot act faithfully on fewer than 196,883 dimensions, so build a 196,884-dimensional space (one more, for a trivial direction) and give it a **multiplication**, a way to combine two vectors into a third. The multiplication is commutative but not associative. The Monster is then defined as the group of all linear transformations that preserve this product: the automorphism group of the **Griess algebra**.
+
+To write the product down, Griess used the structure predicted for the involution centraliser $C = 2^{1+24}\cdot\mathrm{Co}_1$. Under $C$, the 196,884-dimensional space splits into three pieces, each built from the Leech lattice:
+
+$$
+196{,}884 = \underbrace{98{,}280}_{\text{pairs } \pm v \text{ of minimal Leech vectors}} + \underbrace{300}_{\text{symmetric } 24\times24 \text{ matrices}} + \underbrace{98{,}304}_{2^{12}\times 24} .
+$$
+
+Griess defined the product piece by piece so that $C$ preserved it, then found one more symmetry not in $C$ that preserved it too. The group generated by $C$ and that extra element was the Monster.
+
+::: {.callout-note collapse="true" title="Going deeper: the pieces of the Griess algebra"}
+The 300-dimensional piece is the space of symmetric $24\times24$ matrices ($\tfrac{24\cdot25}{2} = 300$), on which $\mathrm{Co}_0$ acts through its action on $\mathbb{R}^{24}$. The 98,280 piece has a basis indexed by the 98,280 pairs $\{\pm v\}$ of minimal vectors of $\Lambda_{24}$, half of 196,560. The 98,304 piece is $2^{12}\times24$: a tensor product of the 24-dimensional space with the $2^{12}$-dimensional representation of the extraspecial group $2^{1+24}$.
+
+The trivial direction is spanned by an identity-like element; the remaining 196,883 dimensions form the smallest irreducible representation. Conway (1985) simplified the construction and showed the representation can be written over $\mathbb{Z}[\tfrac12]$. In 1998 Steve Linton, Richard Parker, Peter Walsh and Robert Wilson built the 196,882-dimensional representation over the field with two elements by computer, the first time elements of the Monster could be multiplied explicitly as matrices. Griess, Ulrich Meierfrankenfeld and Yoav Segev proved in 1989 that any group with the Monster's involution centralisers *is* the Monster: it is unique.
+:::
+
+## The Monster in numbers
+
+With the group in hand, and its character table checked, some of its vital statistics (from GAP's character table library):
+
+| | |
+|---|---|
+| order | 808,017,424,794,512,875,886,459,904,961,710,757,005,754,368,000,000,000 |
+| conjugacy classes = irreducible representations | 194 |
+| smallest non-trivial representation | 196,883 dimensions (over $\mathbb{C}$) |
+| largest irreducible representation | about $2.6\times10^{26}$ dimensions |
+| element orders | 1 to 119; 73 distinct values |
+| involution classes | 2A (97,239,461,142,009,186,000 elements) and 2B (about $5.8\times10^{27}$) |
+| smallest permutation action | on the 97,239,461,142,009,186,000 involutions of class 2A |
+| maximal subgroups | 46 conjugacy classes (classification completed 2023) |
+
+The last row has a recent history. For decades the list of maximal subgroups, the largest proper subgroups, was nearly complete, thanks mainly to Norton, Robert Wilson and Petra Holmes. A handful of possibilities could not be settled by theory or by computers of the time. In 2023 Heiko Dietrich, Melissa Lee and Tomasz Popiel settled them by direct computation, finding two new maximal subgroups (built on $\mathrm{PSL}_2(13)$ and $\mathrm{PSU}_3(4)$) and ruling the others out. What made that possible was new software.
+
+## Computing in the Monster
+
+For forty years, multiplying two elements of the Monster was a research project. A $196{,}882\times196{,}882$ matrix over $\mathbb{F}_2$ has about $4\times10^{10}$ entries, 5 GB as packed bits, and multiplying two takes far longer than is practical. In 2020 Martin Seysen released **mmgroup**, a Python package built on Conway's construction, which represents elements as short words in well-chosen generators and acts on vectors in the 196,884-dimensional representation reduced modulo small odd numbers. A 2024 version of his paper describing it is subtitled "The Monster has been tamed". In mmgroup, multiplying two elements and reducing the result to a normal form takes a few tens of milliseconds on a laptop.
+
+The code for this post used it to draw **10,000 uniformly random elements of the Monster** and compute the order of each (about 0.3 s per element on one processor core, mostly the order computation). The prediction to compare against comes straight from the character table: the proportion of elements in a conjugacy class is $1/|C(g)|$, one over the size of its centraliser, so
+
+$$
+P(\text{order} = k) = \sum_{\text{classes of order } k} \frac{1}{|C(g)|} .
+$$
+
+![Orders of 10,000 random Monster elements computed with mmgroup (bars) against the exact distribution from the character table (dots).](fig_orders.png){width=100%}
+
+The 10,000 draws produced 61 different orders; the smallest was 12, seen once. The sample matches the character-table prediction closely: the total variation distance between the two distributions is 0.027, and a chi-squared test gives $\chi^2 = 62$ on 56 degrees of freedom ($p = 0.28$). Two independent routes, Seysen's explicit 196,884-dimensional arithmetic and the 1978 character table, agree about a group too large to list.
+
+The distribution is surprising at first. A random element of the Monster almost never has small order: the chance of hitting an involution is about one in $10^{26}$. The most likely orders are large numbers with many divisors or large primes: 60 (5.7%), 56, 78, 84, 39 and the prime 59 (3.4%). Large primes are common for a neat reason. If $p$ divides $|M|$ only once, the elements of order $p$ have centralisers of order exactly $p$, so each such class contributes $1/p$. There are two classes of elements of order 59 and two of order 71, so a random element has order 59 with probability $2/59$ and order 71 with probability $2/71$, both about 3%.
+
+## An interactive Monster lottery
+
+Each press draws stored random elements of the Monster (from the 10,000 computed above) and adds their orders to the histogram. The blue ticks are the exact probabilities from the character table.
+
+```{ojs}
+//| echo: false
+olView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("orders.js", document.baseURI).href);
+  mod.mountOrders(host);
+  return host;
+}
+```
+
+## Next
+
+The 196,884 dimensions of the Griess algebra had a strange echo. In 1978, the year the character table was computed, John McKay was reading about a function from nineteenth-century number theory and noticed a coefficient: 196,884. [Part 3](../monster-3-moonshine/index.qmd) is about that coincidence, and why it is not one.
+
+## Sources
+
+- B. Fischer, D. Livingstone and M. P. Thorne, "The characters of the 'Monster' simple group" (Birmingham, 1978).
+- R. L. Griess, "The Friendly Giant", *Inventiones Mathematicae* 69, 1–102 (1982).
+- J. H. Conway, "A simple construction for the Fischer–Griess monster group", *Inventiones Mathematicae* 79, 513–540 (1985).
+- R. L. Griess, U. Meierfrankenfeld and Y. Segev, "A uniqueness proof for the Monster", *Annals of Mathematics* 130, 567–602 (1989).
+- M. J. E. Golay, "Notes on digital coding", *Proc. IRE* 37, 657 (1949); J. Leech, "Notes on sphere packings", *Canadian Journal of Mathematics* 19, 251–267 (1967).
+- J. H. Conway and N. J. A. Sloane, *Sphere Packings, Lattices and Groups* (3rd ed., Springer, 1999).
+- H. Cohn, A. Kumar, S. D. Miller, D. Radchenko and M. Viazovska, "The sphere packing problem in dimension 24", *Annals of Mathematics* 185, 1017–1033 (2017).
+- M. Seysen, "A fast implementation of the Monster group", arXiv:2203.04223; the [mmgroup](https://github.com/Martin-Seysen/mmgroup) package.
+- H. Dietrich, M. Lee and T. Popiel, "The maximal subgroups of the Monster", arXiv:2304.14646 (2023).
+- Code: [`src/monster`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/monster): `compute.py` (Golay code, Steiner system, theta series, order distribution), `sample_orders.py` (mmgroup sampling), `figs.py`.
