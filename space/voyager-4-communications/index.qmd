@@ -1,0 +1,183 @@
+---
+title: "Voyager, Part 4: Talking Across a Light-Day"
+subtitle: "An 18-watt transmitter, a 3.7 m dish and the Deep Space Network's 70 m antennas: the link budget, the coding that turned a whisper of 10⁻¹⁹ watts into usable data, and how Voyager's radio link was upgraded in flight to reach Uranus and Neptune"
+description: "Voyager's communications. S-band and X-band, the high-gain antenna and the coherent transponder; the link equation worked through in decibels for Voyager 1 at one light-day, giving a received power of about 1.7 × 10⁻¹⁹ W and a supportable rate close to the 160 bit/s actually used; the data rates from 115.2 kbit/s at Jupiter to 21.6 kbit/s at Neptune, and how arraying antennas, larger dishes, Reed–Solomon coding and image compression made them possible; the 16 bit/s command uplink and why only Canberra can talk to Voyager 2. With an interactive link budget calculator."
+image: fig_rates.png
+author: "Paul Milne"
+date: "2026-11-20"
+categories: [space, voyager, communications, information theory]
+resources:
+  - linkbudget.js
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+```{=html}
+<style>
+.lb-wrap { display: flex; flex-direction: column; gap: .55rem; margin: 1rem 0; max-width: 780px; }
+.lb-pre { display: flex; flex-wrap: wrap; gap: .3rem; }
+.lb-btn { font-size: .78rem; padding: .18rem .5rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.lb-grid { display: grid; grid-template-columns: minmax(250px, 1fr) minmax(280px, 1fr); gap: 1rem; align-items: start; }
+@media (max-width: 640px) { .lb-grid { grid-template-columns: 1fr; } }
+.lb-ctl { display: flex; flex-direction: column; gap: .35rem; font-size: .8rem; }
+.lb-lab { display: flex; flex-direction: column; gap: .05rem; } .lb-lab input, .lb-sel { width: 100%; } .lb-sel { font-size: .8rem; padding: .12rem; }
+.lb-tbl table { font-size: .8rem; border-collapse: collapse; width: 100%; } .lb-tbl td { padding: .14rem .4rem; border-bottom: 1px solid #eee; } .lb-tbl td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.lb-tbl tr.hi td { font-weight: 700; background: #f3f7fc; }
+.lb-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+</style>
+```
+
+Voyager 1's transmitter puts out about as much power as a refrigerator light bulb. At one light-day, the part of that signal collected by a
+70 m dish in Australia, California or Spain is about $10^{-19}$ watts. That it can still be decoded at 160 bits a second is a result of careful
+engineering at both ends of the link, and of coding theory. This part works through the link, and the
+[explainer on error-correcting codes](../../explainers/error-correcting-codes/index.qmd) covers the codes in more depth.
+
+## The radio system
+
+Voyager talks on two frequency bands:
+
+- **S-band**, around 2.3 GHz, for the command uplink from Earth and, in the early mission, a backup downlink;
+- **X-band**, around 8.4 GHz, for the science downlink. Voyager was the first deep-space mission to use X-band as its main downlink.
+
+The reason for X-band is antenna gain. A dish of fixed size concentrates a beam more tightly at shorter wavelengths, with gain proportional to
+$(\pi D / \lambda)^2$. With dishes of fixed size at both ends, both antenna gains grow with the square of the frequency, while the spreading term in
+the link equation below falls with the square of the frequency only once. The net gain in moving from 2.3 to 8.4 GHz is a factor of about 13, or 11 dB.
+
+The spacecraft end is the **high-gain antenna**, a 3.66 m Cassegrain dish with a gain of about 48 dB at X-band, fed by a travelling-wave tube amplifier
+producing 18 W (or 12 W in its low-power mode). Its beam is only about 0.6° wide, so the attitude control system must keep it pointed at Earth to a
+fraction of that. The radio is a **coherent transponder**: it locks onto the uplink carrier and retransmits at exactly 880/221 of its frequency at X-band. The
+ground station can then compare the returning signal with the extremely stable frequency it sent, and measure the spacecraft's velocity along the line of
+sight from the Doppler shift to a fraction of a millimetre per second. That is how Voyager was navigated.
+
+The ground end is NASA's **Deep Space Network** (DSN): complexes at Goldstone in California, near Madrid and near Canberra, about 120° apart in longitude so
+that one of them can always see a given spacecraft. Each has a 70 m dish (64 m until they were enlarged in 1987–88, partly for Voyager's Neptune encounter) and
+several 34 m dishes, with receivers cooled to a few kelvin to keep their own noise low.
+
+## The link equation
+
+The power received across a distance $d$ follows from spreading a transmitted power $P_t$ over a sphere and collecting it with an antenna:
+
+$$
+P_r = P_t \, G_t \, G_r \left(\frac{\lambda}{4\pi d}\right)^2 L,
+$$
+
+where $G_t$ and $G_r$ are the antenna gains and $L$ collects the other losses (pointing, polarisation, atmosphere, the part of the power in the carrier rather than
+the data). Engineers write it in decibels, so that the factors become sums. For Voyager 1 at one light-day, with the numbers used in the calculator below:
+
+| Term | Value |
+|---|---|
+| Transmitter power, 18 W | 12.6 dBW |
+| Spacecraft antenna gain | + 48.2 dB |
+| Effective isotropic radiated power | 60.8 dBW |
+| Spreading loss, 25.9 billion km at 8.42 GHz | − 319.2 dB |
+| 70 m antenna gain | + 73.6 dB |
+| Other losses | − 3.0 dB |
+| **Received power** | **− 187.8 dBW, about $1.7 \times 10^{-19}$ W** |
+
+Against this, the receiver's noise. Thermal noise in a bandwidth of 1 Hz has power $kT$, with $k$ Boltzmann's constant and $T$ the system noise temperature, about
+22 K for a 70 m dish looking at cold sky at X-band: $-215.2$ dBW per hertz. The ratio of received power to noise density is therefore
+
+$$
+P_r / N_0 = -187.8 + 215.2 = 27.4 \text{ dB·Hz},
+$$
+
+about 550. The data rate the link supports is this ratio divided by the energy per bit needed, relative to the noise density, for the coding in use. That required
+$E_b/N_0$ is where coding theory comes in. With Voyager's concatenated code it is about 2.6 dB; adding a 3 dB safety margin leaves $27.4 - 5.6 = 21.8$ dB·Hz, or
+**about 150 bits a second**. The rate actually used is 160 bit/s. The same arithmetic, with the dishes, codes and distances of each encounter, comes within a factor of about three of every rate Voyager used, and errs on the
+low side, since the real encounters ran with thinner margins.
+
+![Data rate against distance from Earth, from the link equation with a 3 dB margin, for the ground antennas available at the time, and the rates Voyager actually used. Each tenfold increase in distance costs a factor of 100. The Uranus and Neptune encounters beat the single-dish lines because of arraying and better coding.](fig_rates.png)
+
+## Faster than the inverse-square law
+
+Voyager 2 reached Uranus four times as far from Earth as Jupiter, and Neptune six and a half times. By the inverse-square law, the 115.2 kbit/s used at Jupiter
+would have fallen to about 6 kbit/s at Uranus and 3 kbit/s at Neptune. The rates actually achieved were 29.9 and 21.6 kbit/s. According to the JPL account by Roger
+Ludwig and Jim Taylor, the upgrades multiplied the data rate by 1.5 at Saturn, 3.3 at Uranus and 6.8 at Neptune. Where it came from:
+
+- **Better codes.** At Jupiter and Saturn, image data were protected by a Golay code on top of the convolutional code, at a cost of one extra bit for every information
+  bit. For Uranus, the flight data computer was reprogrammed to use a **Reed–Solomon** code instead, with about one extra bit in five, which cut the output error rate
+  from $5 \times 10^{-3}$ to $10^{-6}$ and needed less signal.
+- **Image compression.** Uncompressed images were 800 × 800 pixels of 8 bits, 5.1 megabits each. From Uranus onward, the backup flight data computer ran a compression
+  program that sent the differences between neighbouring pixels in a variable-length code, cutting the bits per image by about 60%.
+- **Bigger dishes.** The DSN's 64 m dishes were enlarged to 70 m, worth about 1.4 dB, and received with lower-noise amplifiers.
+- **Arraying.** Several antennas pointed at the spacecraft at once, with their signals added in phase. At Uranus, Australia's 64 m Parkes radio telescope was linked by a
+  320 km microwave link to the DSN dishes at Canberra, roughly doubling the rate. At Neptune, the 27 dishes of the Very Large Array in New Mexico were combined with
+  Goldstone, giving almost four times the signal of a 70 m dish alone.
+- **Longer exposures, steadier pictures.** In the dim light at Uranus and Neptune, exposures had to be longer. The attitude control computer was reprogrammed to
+  turn the whole spacecraft smoothly during an exposure to compensate for its motion ("image motion compensation"), and to fire its thrusters more gently to reduce
+  jitter.
+
+The reprogramming was done in flight, by uploading new software to computers designed in the early 1970s.
+
+## Commands, and the view from Australia
+
+The uplink runs at **16 bits a second**, sent from a 20 kW S-band transmitter. Each command sequence is planned, tested on a simulator at JPL, and sent with time to
+spare: at one light-day, an answer to anything takes two days.
+
+Voyager 2's Neptune flyby bent its path south of the plane of the planets, and it is now far below the celestial equator, invisible from Goldstone and Madrid. Only the
+Canberra complex can see it, and only the 70 m dish there, DSS-43, has an S-band transmitter able to send it commands. When DSS-43 was taken out of service for
+upgrades for most of 2020, Voyager 2 could still be heard by smaller dishes but could not be commanded.
+
+## Try it
+
+The calculator below works through the link equation for any choice of distance, power, antennas, band and code. The presets set the distance, ground antenna and
+code for each encounter. The plot shows the rate the chosen link supports at every distance, with Voyager's actual rates for comparison.
+
+Some things to try: move from X-band to S-band at one light-day and see the rate fall by about thirteen times; switch to Ka-band, which modern missions use; set the code
+to "Shannon limit" to see the most any code could ever achieve on this link (about 800 bit/s without the safety margin, five times the rate in use).
+
+```{ojs}
+//| echo: false
+lbView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("linkbudget.js", document.baseURI).href);
+  mod.mountLink(host);
+  return host;
+}
+```
+
+The required $E_b/N_0$ values for each code come from the simulations in the [error-correcting codes explainer](../../explainers/error-correcting-codes/index.qmd)
+and the published performance of the codes; the antenna efficiencies and noise temperatures are typical values rather than measurements of particular dishes.
+
+## Coding, briefly
+
+Every bit Voyager sends is first passed through a **convolutional code** with constraint length 7 and rate ½: each data bit produces two transmitted symbols, each the
+parity of a fixed pattern of the last seven data bits. On the ground, the **Viterbi algorithm** finds the most likely sequence of data bits given the noisy symbols,
+using the strength of each received symbol and not just its sign. At a bit error rate of $10^{-5}$ this gains about 5 dB over sending the bits uncoded: a factor of three
+in data rate for the same link.
+
+The convolutional decoder's errors come in bursts, which is why the outer **Reed–Solomon** code, working on 8-bit symbols, suits it: a burst that corrupts several bits
+in one byte costs only one symbol. Concatenating the two, with interleaving between them, brought Voyager to within about 2.5 dB of the Shannon limit for a rate-½ code, the best
+any such code can do. Modern turbo and LDPC codes get within a fraction of a decibel.
+
+## The end of the conversation
+
+The power that keeps the transmitter running is falling by about 4 W a year ([Part 3](../voyager-3-power-and-instruments/index.qmd)). The team expects to keep at least one
+instrument working on each spacecraft into the early 2030s. After the last instrument is switched off, engineering data may still come back for a while, and the DSN may
+be able to detect the carrier signal for some years after it can no longer decode anything. Then the Voyagers will go silent, still travelling outward at 15 to 17 km/s,
+carrying their records.
+
+## Summary
+
+- Voyager sends science data on X-band, 8.4 GHz, from an 18 W amplifier and a 3.7 m dish; commands go up on S-band at 16 bit/s.
+- At one light-day, the link equation gives a received power of about $1.7 \times 10^{-19}$ W at a 70 m dish, and a supportable rate of about 150 bit/s with Voyager's
+  concatenated code and a 3 dB margin: close to the 160 bit/s used.
+- Reed–Solomon coding, image compression, larger dishes and arrays of antennas raised the data rate at Neptune almost sevenfold over what the inverse-square law alone would
+  have allowed.
+- Only Canberra's DSS-43 can command Voyager 2.
+
+*Code: [`src/voyager`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/voyager): `link.py` and `figs.py`. The interactive is `linkbudget.js` in this
+post's folder.*
+
+*Previous: [Part 3, power, computers and instruments](../voyager-3-power-and-instruments/index.qmd). Start of the series: [Part 1, the Grand Tour](../voyager-1-grand-tour/index.qmd).*
+
+## References
+
+- R. Ludwig and J. Taylor, "Voyager telecommunications", in J. Taylor (ed.), *Deep Space Communications*, DESCANSO series vol. 13 (Wiley, 2016); also DESCANSO Design and Performance Summary Series, article 4 (2002).
+- J. H. Yuen (ed.), *Deep Space Telecommunications Systems Engineering* (Plenum, 1983).
+- NASA/JPL, *Basics of Space Flight*, chapters 10 and 18 (telecommunications and the Deep Space Network).
+- R. J. McEliece and L. Swanson, "Reed–Solomon codes and the exploration of the solar system", in S. B. Wicker and V. K. Bhargava (eds.), *Reed–Solomon Codes and Their Applications* (IEEE Press, 1994).
+- J. W. Layland and L. L. Rauch, "The evolution of technology in the Deep Space Network: a history of the advanced systems program", TDA Progress Report 42-130 (1997).
+- NASA, "Where are Voyager 1 and Voyager 2 now?"; JPL, "NASA's Voyager 2 is back online after a pause in communications" and DSS-43 upgrade releases (2020).

@@ -1,0 +1,200 @@
+---
+title: "Error-Correcting Codes"
+subtitle: "How adding carefully chosen redundancy lets a receiver correct errors it cannot see: Hamming and Golay codes, Reed–Solomon codes over finite fields, convolutional codes and the Viterbi algorithm, concatenation, and the Shannon limit that bounds them all"
+description: "An explainer on error-correcting codes, written to support the Voyager series. The noisy channel and Eb/N0; Hamming distance and what it lets a code detect and correct; the Hamming (7,4) code, parity checks and syndromes; the perfect Golay code; Reed–Solomon codes as polynomials over GF(256) and why they handle bursts; convolutional codes and Viterbi's dynamic-programming decoder, with hard and soft decisions; concatenated codes and interleaving; and Shannon's limit. Bit error rates for the codes Voyager used, from simulation, and an interactive that sends a picture through a noisy channel."
+image: fig_ber.png
+author: "Paul Milne"
+date: "2026-11-20"
+categories: [explainer, information theory, coding theory, voyager]
+resources:
+  - ecc.js
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+```{=html}
+<style>
+.ec-wrap { display: flex; flex-direction: column; gap: .55rem; margin: 1rem 0; max-width: 760px; }
+.ec-ctl { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: end; font-size: .85rem; }
+.ec-lab { display: flex; flex-direction: column; gap: .1rem; min-width: 14rem; flex: 1; } .ec-lab input { width: 100%; }
+.ec-sel { font-size: .82rem; padding: .15rem; }
+.ec-btn { font-size: .8rem; padding: .2rem .55rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.ec-row { display: flex; flex-wrap: wrap; gap: .6rem; }
+.ec-fig { margin: 0; display: flex; flex-direction: column; align-items: center; gap: .2rem; font-size: .78rem; }
+.ec-canvas { width: 200px; height: 200px; image-rendering: pixelated; border: 1px solid #ddd; border-radius: 4px; }
+.ec-info { font-size: .85rem; }
+</style>
+```
+
+A signal crossing billions of kilometres arrives buried in noise. Some of the bits it carries will be received wrong, and the receiver cannot tell which.
+An **error-correcting code** adds redundancy in a structured way so that the receiver can work out which bits are wrong and fix them. This explainer
+covers the codes that made [Voyager's communications](../../space/voyager-4-communications/index.qmd) possible, and the theory behind them. It builds on
+the [entropy and information](../entropy-and-information/index.qmd) explainer, which introduces channel capacity.
+
+## The channel
+
+A deep-space link sends each bit as a short burst of radio wave whose phase is flipped by 180° for a 1: binary phase-shift keying, or BPSK. The
+receiver measures a voltage of $+\sqrt{E}$ or $-\sqrt{E}$, plus Gaussian noise. The quantity that matters is the ratio of the energy per information
+bit $E_b$ to the noise power per hertz of bandwidth $N_0$, written $E_b/N_0$ and usually given in decibels. Without coding, the receiver decides by the
+sign of what it sees, and the probability of a wrong decision is
+
+$$
+p = Q\left(\sqrt{2E_b/N_0}\right),
+$$
+
+where $Q$ is the tail of the standard normal distribution. To get one error in $10^5$ bits needs $E_b/N_0 = 9.6$ dB, about nine times as much energy per bit
+as noise per hertz.
+
+A code with **rate** $R = k/n$ turns $k$ information bits into $n$ transmitted symbols. If the transmitter power is fixed, each symbol gets only $R$ times the
+energy of an information bit, so each symbol is more likely to be received wrong. A code helps only if it corrects more errors than its extra symbols cause. Good
+codes do so by a wide margin.
+
+## Distance
+
+The simplest code repeats each bit three times and takes a majority vote. It corrects any single error in a group of three, but at a rate of only ⅓. The reason
+it works is **distance**. The **Hamming distance** between two strings is the number of positions in which they differ. The two codewords 000 and 111 are at
+distance 3, so a single error leaves a received word closer to the codeword that was sent than to the other.
+
+In general, if every pair of codewords is at least distance $d$ apart, a decoder that picks the nearest codeword:
+
+- can **detect** up to $d - 1$ errors, since no error pattern that small turns one codeword into another;
+- can **correct** up to $t = \lfloor (d-1)/2 \rfloor$ errors, since balls of radius $t$ round the codewords do not overlap.
+
+The art is to find codes with large distance, high rate, and a decoder faster than comparing against every codeword.
+
+## Hamming codes
+
+In 1950 Richard Hamming, frustrated by a relay computer at Bell Labs that stopped on errors over the weekend, found the first efficient code. The **Hamming
+(7,4) code** sends 4 data bits $d_1 \ldots d_4$ with 3 parity bits. Draw three overlapping circles, put the data bits in the overlaps and a parity bit in each
+circle's own region, and choose each parity bit so that its circle holds an even number of 1s.
+
+![The Hamming (7,4) code as three circles. Left: the codeword for 1011. Right: a single error in d₂ makes circles A and C odd and leaves B even. The only position inside A and C but outside B is d₂, so the decoder flips it back.](fig_hamming.png)
+
+Any single error makes a unique set of circles odd, which identifies its position. In algebraic terms, the code is the set of 7-bit vectors $\mathbf{c}$ with
+$H\mathbf{c} = \mathbf{0}$ (mod 2) for a $3 \times 7$ **parity-check matrix** $H$ whose columns are the seven non-zero 3-bit patterns. For a received word
+$\mathbf{r} = \mathbf{c} + \mathbf{e}$, the **syndrome** $H\mathbf{r} = H\mathbf{e}$ depends only on the error, and for a single error it equals the column of $H$ at
+the error's position. The minimum distance is 3, so it corrects one error per block.
+
+The Hamming code is **perfect**: the $2^4 = 16$ spheres of radius 1 round the codewords, each containing $1 + 7 = 8$ words, exactly fill all $2^7 = 128$ words
+of length 7. No word is wasted.
+
+## The Golay code
+
+Perfect codes are rare. Apart from the Hamming codes and trivial cases, there is only one binary perfect code that corrects more than one error, found by
+Marcel Golay in 1949: the **(23,12) Golay code**, with minimum distance 7. Spheres of radius 3 round its $2^{12}$ codewords contain
+$1 + 23 + 253 + 1771 = 2048 = 2^{11}$ words each, and $2^{12} \times 2^{11} = 2^{23}$. Adding an overall parity bit gives the **extended Golay code (24,12)**,
+with distance 8, which corrects any 3 errors in 24 bits and detects 4. It is one of the most remarkable objects in mathematics: its symmetry group is the
+Mathieu group $M_{24}$, one of the sporadic simple groups, and it leads to the Leech lattice, the densest packing of spheres in 24 dimensions.
+
+Voyager used the extended Golay code to protect image data at Jupiter and Saturn, decoded by syndrome lookup: the 4,096 possible syndromes map to the 2,325 error
+patterns of weight 3 or less, with the rest flagged as uncorrectable.
+
+## Reed–Solomon codes
+
+Errors in real channels often come in **bursts**. A code that corrects 3 isolated bit errors can be defeated by 4 adjacent ones. In 1960 Irving Reed and Gustave
+Solomon described codes that work on **symbols** of several bits rather than single bits, so that a burst of errors within one symbol costs only one symbol error.
+
+The idea is polynomial interpolation. Treat each 8-bit byte as an element of the **finite field** $\mathrm{GF}(2^8)$, which has 256 elements and supports addition,
+multiplication and division. Take $k$ message symbols as the coefficients of a polynomial $m(x)$ of degree less than $k$, and transmit its values at $n$ distinct
+points of the field. Any $k$ correct values determine the polynomial, and two different polynomials of degree less than $k$ agree in at most $k - 1$ points, so
+two codewords differ in at least $n - k + 1$ positions. That is the largest distance any code with these $n$ and $k$ can have (the Singleton bound), so
+Reed–Solomon codes are **maximum distance separable**.
+
+The code Voyager adopted for Uranus and Neptune, later standardised for deep-space use, is **RS(255,223)**: 223 data bytes and 32 check bytes. With
+distance 33, it corrects any 16 wrong bytes in a block of 255, whatever happens to the bits within them. Decoding finds the error positions and values by solving
+for an error-locator polynomial, efficiently with the Berlekamp–Massey algorithm. The same family of codes protects CDs, DVDs, QR codes and hard disks.
+
+## Convolutional codes and the Viterbi algorithm
+
+Block codes treat each block separately. A **convolutional code** instead passes the data through a shift register and, for each input bit, sends the parity of
+a few fixed patterns of the recent bits. Voyager's code has constraint length 7 and rate ½: each data bit produces two symbols, computed from the current bit and the
+previous six, using the generator patterns 171 and 133 (in octal).
+
+![The rate-½, constraint-length-7 convolutional encoder used by Voyager and many later missions. Each output is the exclusive-or of the register positions marked by its generator.](fig_conv.png)
+
+The encoder has $2^6 = 64$ states, the previous six bits. Its possible outputs over time form a **trellis**, a graph with 64 nodes at each time step and two branches
+leaving each, and every possible message is a path through it. Decoding means finding the path whose symbols best match what was received. In 1967 Andrew Viterbi
+showed that this can be done by **dynamic programming**: at each step, for each state, keep only the best path that reaches it, since any continuation of a worse
+path into that state would be worse too. The work grows linearly with the length of the message rather than exponentially.
+
+The Viterbi decoder can use **soft decisions**: rather than first turning each received voltage into a 0 or 1, it uses the voltage itself, so that a symbol received
+as $+0.05$ counts much less than one received as $+1.2$. Soft decisions are worth about 2 dB. The result: Voyager's convolutional code reaches an error rate of
+$10^{-5}$ at about 4.4 dB, against 9.6 dB uncoded, a coding gain of over 5 dB, or a factor of more than three in data rate for the same link.
+
+## Concatenation and interleaving
+
+When a Viterbi decoder makes a mistake, it follows a wrong path for a while before rejoining the right one, so its output errors come in short bursts. That makes it a
+natural partner for a Reed–Solomon code, which shrugs off bursts within a byte. In a **concatenated** system, proposed by David Forney in 1966, the data are first
+encoded with Reed–Solomon (the **outer** code) and then with the convolutional code (the **inner** code). The decoder reverses the order. An **interleaver** between the
+two spreads the bytes of each Reed–Solomon block apart in the transmitted stream, so that one long burst from the Viterbi decoder lands as single errors in several
+different blocks.
+
+![Bit error rate after decoding against Eb/N0 per information bit, simulated here for the codes Voyager used: hard-decision Hamming and Golay codes, the convolutional code with soft-decision Viterbi decoding, and the concatenated Reed–Solomon and convolutional system (assuming ideal interleaving). The Reed–Solomon curve includes its overhead of 255/223. The concatenated system falls from an error rate of about 10⁻³ to below 10⁻⁸ within half a decibel.](fig_ber.png)
+
+The simulation shows why this mattered. Hamming and Golay codes, decoded from hard decisions, buy a decibel or two at useful error rates. The convolutional code buys
+about five. The concatenated system has an extremely steep curve: below about 2 dB it is useless, and by 2.6 dB it is almost perfect.
+
+## Shannon's limit
+
+How good could a code be? Claude Shannon's 1948 theorem says that a channel with bandwidth $B$ and signal-to-noise ratio $S/N$ can carry information with arbitrarily
+small error at any rate below its **capacity**,
+
+$$
+C = B \log_2\left(1 + \frac{S}{N}\right) \text{ bits per second},
+$$
+
+and at no rate above it. Writing the signal power as $E_b$ times the bit rate and letting the bandwidth grow without limit gives the smallest $E_b/N_0$ at which reliable
+communication is possible at all:
+
+$$
+\frac{E_b}{N_0} \ge \ln 2 \approx 0.693, \text{ or } -1.59 \text{ dB}.
+$$
+
+For a code of rate ½ with BPSK, the limit is about 0.19 dB. Voyager's concatenated system needed about 2.5 dB. For forty years after Shannon, getting much closer seemed
+out of reach. Then **turbo codes** (Berrou, Glavieux and Thitimajshima, 1993) and the rediscovery of **low-density parity-check codes** (invented by Robert Gallager in
+1962, and forgotten because they needed more computing than 1960s hardware could provide) came within a fraction of a decibel of the limit. Both use iterative decoding,
+passing soft estimates back and forth until they agree. They are used by most deep-space missions launched since the 2000s, and in mobile phones and Wi-Fi.
+
+## Try it
+
+Send a picture of a planet through a noisy channel. Each 8-bit pixel becomes 8 bits, transmitted as BPSK with Gaussian noise. The energy per information bit is held
+fixed, so the coded transmission has to share that energy among more symbols. Compare the uncoded picture with the decoded one as you change $E_b/N_0$, and compare the
+codes. At around 3 dB the convolutional code with Viterbi decoding is almost clean while the uncoded picture is speckled; at low values every code fails, and the coded
+pictures can be worse than uncoded, because the code cannot correct the errors its extra symbols have made more likely.
+
+```{ojs}
+//| echo: false
+eccView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("ecc.js", document.baseURI).href);
+  mod.mountECC(host);
+  return host;
+}
+```
+
+## Summary
+
+- A code with minimum distance $d$ corrects $\lfloor (d-1)/2 \rfloor$ errors. Rate is the price: each coded symbol carries less energy.
+- Hamming codes correct one error with parity checks and a syndrome; the extended Golay code corrects three in 24 bits, and is one of only a handful of perfect codes.
+- Reed–Solomon codes treat bytes as elements of GF(256) and messages as polynomials; RS(255,223) corrects any 16 bad bytes, which makes it robust to bursts.
+- Convolutional codes are decoded by the Viterbi algorithm, dynamic programming over a trellis, using soft decisions for about 2 dB extra.
+- Concatenating Reed–Solomon outside a convolutional code, with interleaving, took Voyager to within about 2.5 dB of the Shannon limit; turbo and LDPC codes now come within a
+  fraction of a decibel.
+
+*Code: [`src/voyager/ecc.py`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/voyager) for the simulations and `figs_ecc.py` for the diagrams. The interactive is
+`ecc.js` in this explainer's folder.*
+
+## References
+
+- C. E. Shannon, "A mathematical theory of communication", *Bell System Technical Journal* 27, 379 and 623 (1948).
+- R. W. Hamming, "Error detecting and error correcting codes", *Bell System Technical Journal* 29, 147 (1950).
+- M. J. E. Golay, "Notes on digital coding", *Proceedings of the IRE* 37, 657 (1949).
+- I. S. Reed and G. Solomon, "Polynomial codes over certain finite fields", *Journal of SIAM* 8, 300 (1960).
+- A. J. Viterbi, "Error bounds for convolutional codes and an asymptotically optimum decoding algorithm", *IEEE Transactions on Information Theory* 13, 260 (1967).
+- G. D. Forney, *Concatenated Codes* (MIT Press, 1966).
+- C. Berrou, A. Glavieux and P. Thitimajshima, "Near Shannon limit error-correcting coding and decoding: turbo-codes", *Proceedings of ICC '93*, 1064 (1993).
+- R. G. Gallager, "Low-density parity-check codes", *IRE Transactions on Information Theory* 8, 21 (1962).
+- F. J. MacWilliams and N. J. A. Sloane, *The Theory of Error-Correcting Codes* (North-Holland, 1977).
+- R. J. McEliece and L. Swanson, "Reed–Solomon codes and the exploration of the solar system", in *Reed–Solomon Codes and Their Applications* (IEEE Press, 1994).

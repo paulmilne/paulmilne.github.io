@@ -1,0 +1,271 @@
+---
+title: "Managing Intractable Complexity"
+subtitle: "If designing and delivering IT systems is NP-hard, how does anything get built? Six ways to manage hardness that cannot be removed: shrink the problem, accept good enough, hand the search to a solver, plan as a policy, match the method to the domain, and engineer the variety. Each one is tested by an experiment"
+description: "A companion to 'Is Architecture NP-Hard?'. Six approaches to managing problems that are provably intractable, each linked to the mechanism of hardness it addresses and tested: decomposition with a design structure matrix and spectral clustering; heuristics with guarantees for scope, test selection and team allocation, measured against exact optima; a clingo model that chooses a technology stack and schedules its delivery together, showing that the best architecture changes with the number of teams; plans as policies, with 1,500 simulated programmes comparing a fixed baseline with dispatching and re-estimating; Cynefin as a guide to which method fits which domain; and Beer's variety engineering, with an experiment showing that a sound standard cuts the search by a factor of several hundred and a careless one removes every solution. With an interactive programme re-planning simulator."
+image: fig_standards.png
+author: "Paul Milne"
+date: "2026-11-19"
+categories: [complexity, computer science, architecture, programme delivery, cybernetics]
+resources:
+  - replan.js
+format:
+  html:
+    toc: true
+---
+
+```{=html}
+<style>
+.rp-wrap { display: flex; flex-direction: column; gap: .55rem; margin: 1rem 0; max-width: 760px; }
+.rp-ctl { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; align-items: end; font-size: .85rem; }
+.rp-lab { display: flex; flex-direction: column; gap: .1rem; min-width: 11rem; } .rp-lab input { width: 100%; }
+.rp-sel { font-size: .8rem; padding: .15rem; }
+.rp-btn { font-size: .8rem; padding: .2rem .55rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.rp-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+.rp-info { font-size: .85rem; }
+.rp-bars { font-size: .82rem; display: flex; flex-direction: column; gap: .2rem; }
+.rp-bt { font-weight: 600; } .rp-row { display: flex; align-items: center; gap: .5rem; } .rp-row span { width: 11rem; } .rp-bar { height: .8rem; border-radius: 3px; }
+</style>
+```
+
+The [previous post](../architecture-np-hard/index.qmd) argued that designing an IT system and planning its delivery is NP-hard, and that
+operating it under uncertainty is harder still. Yet systems get built. This post is about how. The hardness cannot be removed, but it can
+be managed, and each of the approaches below works on a specific part of what makes the problem hard:
+
+| Approach | What it does to the hardness |
+|---|---|
+| Shrink the problem | keeps the constraint graph narrow, so the search stays small |
+| Accept good enough | trades a few percent of optimality for polynomial time, with a guarantee |
+| Hand the search to a solver | lets a machine search the space that people cannot |
+| Plan as a policy | reacts to what is revealed instead of committing to one guess |
+| Match the method to the domain | uses analysis where the problem is well posed and experiment where it is not |
+| Engineer the variety | removes options before the search starts, and adds capacity to respond |
+
+Each section tests its claim with a small experiment.
+
+## Shrink the problem
+
+The most effective way to manage a hard problem is to make it smaller. In the previous post, the same solver on the same kind of stack-selection
+problem went from exponential effort to roughly linear effort when every dependency was kept within a window of nearby components. The reason is
+**treewidth**: many NP-hard problems can be solved in time exponential only in the width of the constraint graph, not its size. Modules with few
+connections between them keep that width small, whatever the size of the whole.
+
+This is a precise version of an old design principle. David Parnas argued in 1972 that a system should be decomposed so that each module hides a
+design decision likely to change, so that changes stay local. Carliss Baldwin and Kim Clark later showed that modularity also creates **options**:
+each module can be improved or replaced independently, and the value of the whole grows with the number of independent options it contains.
+
+The standard tool for finding modules is the **design structure matrix** (DSM), introduced by Donald Steward in 1981: a square matrix with a mark
+wherever one component depends on another. Ordered arbitrarily, a DSM looks like noise. Ordered well, modules appear as dense blocks on the diagonal.
+
+![A design structure matrix for 48 components with six hidden modules. Left: in arbitrary order. Right: the same matrix after spectral clustering of the dependency graph, which recovered the six modules (one component landed in a neighbouring module, at no cost: the cut is as small as the true one), leaving 26 dependencies between modules against about 97 for a random grouping of the same sizes.](fig_dsm.png)
+
+Finding the best decomposition is itself an NP-hard partitioning problem, but when real structure exists, heuristics such as spectral clustering
+(Ng, Jordan and Weiss, 2001) find it easily. The organisational side follows from Conway's law: if the teams mirror the modules, coordination
+cost follows the same sparse pattern. That is the reasoning behind the **inverse Conway manoeuvre**, in which teams are designed to match the
+architecture you want. Stafford Beer's [Viable System Model](../cybernetics-4-viable-system/index.qmd) applies the same idea recursively: each
+operational unit is itself a viable system, so no level has to handle the whole problem.
+
+## Accept good enough
+
+Herbert Simon called it **satisficing**: looking for a solution that is good enough rather than the best. Complexity theory makes the idea
+quantitative, because for many problems simple rules come with a proven guarantee. The guarantees differ widely, so it is worth knowing which is
+which.
+
+I generated random instances of three delivery problems, solved each exactly (by dynamic programming or integer programming), and compared the
+answer with the rule a practitioner would use:
+
+- **Scope within a budget** (knapsack, 40 candidate features): take features in order of value per unit cost while they fit. This rule, with the
+  single most valuable feature as a fallback, is guaranteed to get at least half the optimum value; there is also a scheme (Ibarra and Kim, 1975)
+  that gets within any chosen percentage in polynomial time.
+- **The fewest test scenarios covering every interface** (set cover, 60 interfaces, 40 candidate scenarios): repeatedly choose the scenario that
+  covers most of what is still uncovered. Guaranteed within a factor of about $\ln n + 1$ of the optimum (Johnson, 1974; Chvátal, 1979), and no
+  polynomial rule can do much better unless P = NP.
+- **Allocating 24 independent packages to 4 teams**: give the longest remaining package to the least loaded team. Graham proved in 1969 that this
+  is within $4/3 - 1/(3m)$ of optimal with $m$ teams, here 1.25.
+
+![Heuristic against optimum on 300, 300 and 200 random instances. Greedy scoping got within 2.5% of the best value in the worst case. Greedy test selection used up to 31% more scenarios than necessary. Longest-first allocation was at most 3% from the best finish.](fig_approx.png)
+
+In practice the rules did far better than their guarantees: 0.4% below the best value for scoping on average, 6% more tests than necessary for
+coverage, and under 1% for allocation. The pattern matches the theory, though. Set cover, which has the weakest guarantee, also showed the largest
+typical gap, and that is where an exact solver earns its keep.
+
+## Hand the search to a solver
+
+Where the stakes justify it, do not search by hand. Constraint and answer set solvers are very good at the structured problems that arise in
+practice, and stating a problem for a solver is often quicker than solving it by hand once. This `clingo` program chooses a technology stack and
+schedules its delivery in a single model:
+
+```prolog
+% ---------- the architecture: one version of each component ----------
+component(ui;api;db;msg;auth).
+version(ui,react;ui,vue).          version(api,java;api,node).
+version(db,postgres;db,oracle).    version(msg,kafka;msg,rabbit).
+version(auth,keycloak;auth,entra).
+1 { use(C,V) : version(C,V) } 1 :- component(C).
+
+% compatibility rules
+:- use(api,node), use(db,oracle).          % no supported Oracle driver for the chosen Node stack
+:- use(msg,kafka), not use(api,java).      % Kafka Streams library only on the JVM
+:- use(auth,entra), use(ui,vue).           % in-house Entra SDK only for React
+:- use(db,oracle), not use(auth,entra).    % corporate policy: Oracle estates use Entra ID
+
+% licence cost (k£) and build effort (weeks) for each choice
+cost(db,oracle,120). cost(auth,entra,40). cost(msg,kafka,30).
+effort(ui,react,4).  effort(ui,vue,3).   effort(api,java,6). effort(api,node,4).
+effort(db,postgres,3). effort(db,oracle,2). effort(msg,kafka,3). effort(msg,rabbit,2).
+effort(auth,keycloak,4). effort(auth,entra,2).
+:- #sum { K,C : use(C,V), cost(C,V,K) } > 100.             % licence budget
+
+% ---------- the delivery plan: work packages on a shared pool of teams ----------
+#const t = 2.
+teams(t). horizon(0..16).
+pkg(C) :- component(C).            pkg(integrate). pkg(e2e).
+dur(C,D) :- use(C,V), effort(C,V,D).
+dur(integrate,3). dur(e2e,2).
+after(integrate,api). after(integrate,db). after(integrate,msg).
+after(e2e,integrate). after(e2e,ui). after(e2e,auth).
+after(ui,api).                                  % UI is built against the API contract
+
+1 { start(P,T) : horizon(T) } 1 :- pkg(P).
+:- after(Q,P), start(P,T1), dur(P,D), start(Q,T2), T2 < T1 + D.
+active(P,T) :- start(P,S), dur(P,D), horizon(T), S <= T, T < S + D.
+:- horizon(T), teams(N), #count { P : active(P,T) } > N.
+finish(F) :- F = #max { S + D : start(P,S), dur(P,D) }.
+
+#minimize { F@2 : finish(F) }.                                  % first: finish as early as possible
+#minimize { K@1,C : use(C,V), cost(C,V,K) }.                   % then: spend as little as possible
+```
+
+The solver finds and proves the optimum in a fraction of a second, and the result shows something that solving the two problems separately would
+miss:
+
+| Teams | Priority | Stack chosen | Finish | Licences |
+|---|---|---|---|---|
+| 2 | time, then cost | Node, Postgres, RabbitMQ, **Entra, React** | week 11 | £40k |
+| 2 | cost, then time | Node, Postgres, RabbitMQ, Keycloak, Vue | week 12 | £0 |
+| 3 | time, then cost | Node, Postgres, RabbitMQ, Keycloak, Vue | week 9 | £0 |
+
+![The optimal plans for two and three teams. With two teams, buying Entra ID (two weeks of work instead of four) saves a week. With three, authentication is off the critical path, and the free option is just as fast.](fig_archplan.png)
+
+With two teams, paying £40k for the managed identity service saves a week, because the scarce teams are the bottleneck; and choosing Entra forces
+React through the SDK rule. With three teams, authentication is no longer on the critical path, so the free option costs nothing in time. **The
+best architecture depends on the delivery capacity**, which is exactly the coupling between the problems that the previous post warned about. A
+model that holds both lets you ask the question directly.
+
+## Plan as a policy
+
+A programme plan made at the start is a guess about durations that will turn out differently. The previous post noted that planning under
+uncertainty is a sequential decision problem; its solution is a **policy**, a rule for what to do next given what has been learned, not a fixed
+schedule. Rolling-wave planning, receding-horizon control and agile re-prioritisation are all versions of this.
+
+To test it I simulated 1,500 programmes of 30 work packages in three workstreams, shared by four teams. Each workstream ran slower or faster than
+estimated by a hidden factor (a typical spread of ±35%), plus noise on each package. Three ways of running the same programme:
+
+- **fixed baseline**: make a plan from the estimates, assign each package to a team in an order, and have each team work through its list;
+- **dispatch**: whenever a team is free, it takes the ready package with the longest estimated path to the end;
+- **dispatch and re-estimate**: the same, but each time a package finishes, the workstream's speed is re-estimated and priorities recomputed.
+
+![Left: finish time relative to dispatching with the true durations known in advance. A fixed baseline plan finished 10% later on average and more than 23% later in one programme in ten; dispatching came within 1%. Right: the end-date forecast. Re-estimating each workstream when a third of the packages are done roughly halved the median forecast error.](fig_replan.png)
+
+Two results stand out. Most of the gain comes simply from **not committing**: a team that waits for its next planned package while another
+package is ready wastes time, and a fixed plan cannot use early finishes. Re-estimating changed the order of work very little (0.2%), because with
+four teams most ready work gets done soon anyway. Where re-estimating pays is the **forecast**: re-planning the rest of the programme with the
+updated speeds cut the median error in the predicted end date from 17% to 10%. (The re-forecast is still a little optimistic on average, because
+the unseen packages carry their own noise; a forecast range is better than a date.)
+
+Real options are the same idea applied to decisions. A choice that can be deferred until more is known is worth more than one made now, and the
+difference can be priced. Modularity, as Baldwin and Clark showed, is what makes deferring possible.
+
+Try it. Each programme has a different hidden bias for each workstream. Compare the plan with what happened under each way of running it, and run
+300 programmes to see the averages. Turning the bias up shows how quickly a fixed plan loses ground.
+
+```{ojs}
+//| echo: false
+replanView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("replan.js", document.baseURI).href);
+  mod.mountReplan(host);
+  return host;
+}
+```
+
+## Match the method to the domain
+
+Not every part of a programme is hard in the same way. Dave Snowden's **Cynefin** framework (Snowden and Boone, 2007) distinguishes domains by the
+relationship between cause and effect, and each domain calls for a different way of working:
+
+![Cynefin's domains, with the approaches of this post placed where they apply. The complicated domain is where the NP-hard problems of the previous post live: well posed, hard, and solved well enough by analysis and search. The complex domain is where wicked problems live.](fig_cynefin.png)
+
+Read alongside complexity theory, the framework makes a useful distinction:
+
+- **Clear**: cause and effect are obvious, and best practice applies. This is the polynomial part of the work: build orders, standard procedures,
+  runbooks.
+- **Complicated**: cause and effect can be worked out by analysis, but the analysis may be hard. This is where stack selection, scheduling and
+  decomposition sit. The tools are experts, models and solvers, and the earlier sections apply in full.
+- **Complex**: cause and effect can only be seen in hindsight, and the objective moves as you act. Rittel and Webber's wicked problems belong here.
+  No amount of search helps, because there is no fixed problem to search. The right method is to **probe**: run safe-to-fail experiments, amplify
+  what works, and damp what does not. Plans as policies are essential here.
+- **Chaotic**: there is no visible cause and effect; act first to stabilise, then move the problem into another domain.
+
+The common failure is to treat a complex problem as merely complicated: to model it as an optimisation with a fixed objective when the objective
+itself is unsettled. The reverse failure is to treat a complicated problem as complex, running experiments where a solver would give the answer.
+
+## Engineer the variety
+
+Ross Ashby's [law of requisite variety](../cybernetics-2-requisite-variety/index.qmd) says that a regulator must have at least as much variety as
+the disturbances it has to absorb. Stafford Beer turned this into a design method, **variety engineering**: either **attenuate** the variety
+coming in, or **amplify** the variety of the response.
+
+Standards, reference architectures and approved technology lists are attenuators. They remove options before the search starts. To measure the
+effect, I took 20 random stack-selection instances from the previous post's experiment (200 feature components at the hardest ratio, each with at
+least one consistent stack) and fixed some of the components in advance:
+
+- a **sound standard** fixes them to versions taken from a known working stack, as a standard distilled from previous successful systems would;
+- a **careless standard** fixes the same number of components to versions chosen without regard to the rest.
+
+![Left: fixing 5% of the components soundly cut the solver's work by a factor of about 28; 10% cut it by about 800; at 20% no search was needed at all. Right: fixing even 5% carelessly left no consistent stack in any of the 20 instances.](fig_standards.png)
+
+A good standard is a powerful attenuator: ten well-chosen components out of two hundred removed almost all the search. A bad one is worse than none,
+because it can rule out every solution. These instances are deliberately tight (at the hardest ratio, solutions are rare), so real systems are more
+forgiving. The lesson still applies: standards should be distilled from systems that work, revised when they block good solutions, and treated as
+attenuators with a cost, not as free simplifications.
+
+Amplifiers work on the other side. Platforms and self-service tooling, automation, and delegated authority to teams (Beer's System 1 autonomy) all
+increase the variety the organisation can deploy in response, without routing every decision through a central bottleneck. The same idea governs
+the oversight of AI agents, which I discuss in [Part 5 of the cybernetics series](../cybernetics-5-governing-agents/index.qmd) and in the paper
+[*Instrumenting Agent Cybernetics*](../../papers/instrumenting-agent-cybernetics/index.qmd).
+
+## Summary
+
+- **Shrink the problem.** Decomposition keeps constraint graphs narrow, and the solver's effort follows the width, not the size. A design structure
+  matrix and spectral clustering recover modules where they exist.
+- **Accept good enough.** Simple rules come with guarantees. Greedy scoping and longest-first allocation were within a few percent of optimal; greedy
+  test selection, with the weakest guarantee, was the furthest off.
+- **Hand the search to a solver.** One `clingo` model chose a stack and scheduled its delivery together, and showed the best stack changing with the
+  number of teams.
+- **Plan as a policy.** Dispatching work as teams free up beat a fixed baseline by about 9% on average; re-estimating as packages finished roughly halved
+  the error in the forecast end date.
+- **Match the method to the domain.** Analysis and search for complicated problems; probes and experiments for complex ones.
+- **Engineer the variety.** A sound standard removed almost all of the search; a careless one removed every solution. Amplify the response with
+  platforms and delegated authority.
+
+*Code: [`src/managing_complexity`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/managing_complexity): `dsm.py`, `approx.py`,
+`archplan.lp` and `archplan.py`, `replan.py` and `forecast.py`, `standards.py`, `figs.py`. The interactive is `replan.js` in this post's folder.*
+
+## References
+
+- D. L. Parnas, "On the criteria to be used in decomposing systems into modules", *Communications of the ACM* 15, 1053 (1972).
+- D. V. Steward, "The design structure system: a method for managing the design of complex systems", *IEEE Transactions on Engineering Management* EM-28, 71 (1981).
+- S. D. Eppinger and T. R. Browning, *Design Structure Matrix Methods and Applications* (MIT Press, 2012).
+- C. Y. Baldwin and K. B. Clark, *Design Rules, Volume 1: The Power of Modularity* (MIT Press, 2000).
+- A. Y. Ng, M. I. Jordan and Y. Weiss, "On spectral clustering: analysis and an algorithm", *Advances in Neural Information Processing Systems* 14 (2001).
+- H. A. Simon, "Rational choice and the structure of the environment", *Psychological Review* 63, 129 (1956).
+- O. H. Ibarra and C. E. Kim, "Fast approximation algorithms for the knapsack and sum of subset problems", *Journal of the ACM* 22, 463 (1975).
+- D. S. Johnson, "Approximation algorithms for combinatorial problems", *Journal of Computer and System Sciences* 9, 256 (1974).
+- V. Chvátal, "A greedy heuristic for the set-covering problem", *Mathematics of Operations Research* 4, 233 (1979).
+- R. L. Graham, "Bounds on multiprocessing timing anomalies", *SIAM Journal on Applied Mathematics* 17, 416 (1969).
+- M. Gebser, R. Kaminski, B. Kaufmann and T. Schaub, *Answer Set Solving in Practice* (Morgan & Claypool, 2012).
+- S. C. Myers, "Determinants of corporate borrowing", *Journal of Financial Economics* 5, 147 (1977).
+- D. J. Snowden and M. E. Boone, "A leader's framework for decision making", *Harvard Business Review* 85(11), 68 (2007).
+- H. W. J. Rittel and M. M. Webber, "Dilemmas in a general theory of planning", *Policy Sciences* 4, 155 (1973).
+- W. R. Ashby, *An Introduction to Cybernetics* (Chapman & Hall, 1956).
+- S. Beer, *The Heart of Enterprise* (Wiley, 1979).

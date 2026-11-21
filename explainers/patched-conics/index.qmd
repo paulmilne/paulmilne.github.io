@@ -1,0 +1,190 @@
+---
+title: "Patched Conics"
+subtitle: "How mission designers turn an unsolvable many-body problem into a chain of solvable two-body ones: spheres of influence, departure and arrival hyperbolas, Hohmann transfers, launch windows and porkchop plots, gravity assists, and where the approximation breaks down"
+description: "An explainer on the patched conic approximation, written to support the Voyager and Apollo series. Why the n-body problem forces approximations; Laplace's sphere of influence and where it comes from; the three phases of an interplanetary trajectory; matching v∞ at the boundaries; the departure burn and the Oberth effect; the Hohmann transfer, synodic periods and phase angles; Lambert's problem and a porkchop plot for the 2026 Earth–Mars window; gravity assists as patched conics; and the approximation's limits, from Earth–Moon trajectories to low-energy transfers. With an interactive Hohmann transfer planner."
+image: fig_porkchop.png
+author: "Paul Milne"
+date: "2026-11-20"
+categories: [explainer, orbital-mechanics, space]
+resources:
+  - transfer.js
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+```{=html}
+<style>
+.tr-wrap { display: flex; flex-direction: column; gap: .5rem; margin: 1rem 0; max-width: 780px; }
+.tr-ctl { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: end; font-size: .83rem; }
+.tr-lab { display: flex; flex-direction: column; gap: .1rem; min-width: 9rem; } .tr-lab input { width: 100%; } .tr-sel { font-size: .82rem; padding: .12rem; }
+.tr-btn { font-size: .8rem; padding: .2rem .6rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.tr-row { display: flex; flex-wrap: wrap; gap: .8rem; align-items: start; }
+.tr-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+.tr-tbl { flex: 1; min-width: 260px; } .tr-tbl table { font-size: .8rem; border-collapse: collapse; width: 100%; }
+.tr-tbl td { padding: .16rem .4rem; border-bottom: 1px solid #eee; } .tr-tbl td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.tr-tbl tr.hi td { font-weight: 700; background: #f3f7fc; }
+</style>
+```
+
+A spacecraft travelling from Earth to Mars is pulled by the Sun, by Earth, by Mars, by the Moon and by Jupiter, all at once. There is no exact solution for its motion;
+as the [two-body problem](../two-body-problem/index.qmd) explainer shows, even three bodies are beyond closed-form solution. Yet a first design of the trajectory can be
+worked out on paper. The trick is the **patched conic approximation**: at any moment, let only one body's gravity act, use the exact two-body solution (a conic) for
+that phase, and patch the conics together where one body's influence gives way to another's. Every interplanetary mission begins this way, including
+[Voyager's Grand Tour](../../space/voyager-2-slingshot/index.qmd) and the [Apollo trajectories](../../space/apollo-11-part-1-launch-to-tli/index.qmd).
+
+## Spheres of influence
+
+Where should one body's influence end and the next begin? Near Earth, the Sun's pull on a spacecraft is actually larger than Earth's beyond about 260,000 km. But what
+matters for the motion relative to Earth is not the Sun's whole pull, since Earth is falling towards the Sun too, but the **difference** between the Sun's pull on the
+spacecraft and on Earth: the tidal acceleration, which grows linearly with distance from Earth.
+
+Pierre-Simon Laplace's criterion compares two descriptions of the same motion. In an Earth-centred frame, Earth's gravity is the main attraction and the Sun's tidal pull
+the perturbation. In a Sun-centred frame, the Sun's gravity is the main attraction and Earth's pull the perturbation. The sphere of influence is roughly where the two
+ratios are equal, and to leading order its radius is
+
+$$
+r_\text{SOI} \approx a \left(\frac{m}{M}\right)^{2/5},
+$$
+
+where $a$ is the planet's distance from the Sun and $m/M$ its mass ratio to the Sun. (Setting the two ratios exactly equal along the Sun–Earth line gives an extra factor
+of $2^{-1/5} \approx 0.87$; Laplace's classic derivation approximates the
+ratios slightly differently. The boundary is a convenience, not a physical surface, so the factor does not matter much.)
+
+![The two ratios on the line from Earth towards the Sun. Inside about a million kilometres, treating the Sun as a perturbation on Earth's gravity gives the smaller error; outside, treating Earth as a perturbation on the Sun's.](fig_soi.png)
+
+| Body | Sphere of influence |
+|---|---|
+| Moon (relative to Earth) | 66,000 km |
+| Earth | 925,000 km |
+| Mars | 577,000 km |
+| Jupiter | 48 million km |
+| Neptune | 87 million km |
+
+Even Jupiter's sphere is small on the scale of the solar system: 48 million km against an orbit 780 million km in radius. Seen from the Sun, the spheres are almost points.
+That is what makes the approximation work.
+
+## Three phases
+
+An interplanetary trajectory then has three phases:
+
+1. **Departure**: inside Earth's sphere, a hyperbola relative to Earth.
+2. **Cruise**: outside any planet's sphere, an ellipse (or hyperbola) round the Sun.
+3. **Arrival**: inside the target's sphere, a hyperbola relative to the target, followed by a capture burn, a landing or a flyby.
+
+![The three phases of a transfer from Earth to Mars. The dashed circles mark the spheres of influence, drawn many times larger than they are.](fig_phases.png)
+
+Because the spheres are so small compared with the heliocentric orbit, the patching is done at the planet's centre in the heliocentric calculation and at infinity in the
+planetary one. The quantity passed between phases is the **hyperbolic excess velocity** $\mathbf{v}_\infty$: the spacecraft's velocity relative to the planet, far from it.
+In the Sun's frame,
+
+$$
+\mathbf{v}_\text{heliocentric} = \mathbf{V}_\text{planet} + \mathbf{v}_\infty .
+$$
+
+So the heliocentric transfer orbit determines the $\mathbf{v}_\infty$ needed at departure and arrival, and each planetary hyperbola is the one with that $v_\infty$ that starts
+or ends at the right place.
+
+## The departure burn and the Oberth effect
+
+Suppose the spacecraft starts in a circular parking orbit of radius $r_p$, moving at $v_c = \sqrt{\mu/r_p}$. To leave on a hyperbola with excess speed $v_\infty$, energy
+conservation on that hyperbola gives the speed it needs at periapsis:
+
+$$
+v_p = \sqrt{v_\infty^2 + \frac{2\mu}{r_p}}, \qquad \Delta v = v_p - v_c .
+$$
+
+For Mars, a Hohmann transfer needs $v_\infty \approx 2.95$ km/s. From a 200 km parking orbit, where $v_c = 7.78$ km/s and escape speed is 11.0 km/s, the burn is
+$\sqrt{2.95^2 + 11.0^2} - 7.78 \approx 3.6$ km/s. That is only about 0.6 km/s more than the 2.95 km/s the spacecraft must have when it leaves, because the burn is made
+deep in Earth's gravity well, where the spacecraft is moving fast. This is the **Oberth effect**: a given change in speed adds more kinetic energy when made at high speed,
+since $\Delta(v^2/2) = v\,\Delta v$ for small burns. It is why departure and capture burns are made at periapsis.
+
+## The Hohmann transfer
+
+Between two circular, coplanar orbits, the transfer that needs the least energy in the two-impulse family is the one Walter Hohmann described in 1925: an ellipse that
+just touches both orbits, with its periapsis on the inner one and its apoapsis on the outer. Its semi-major axis is $a_t = (r_1 + r_2)/2$, and the vis-viva equation gives
+the speeds at each end. The flight takes half the ellipse's period:
+
+$$
+t_\text{transfer} = \pi\sqrt{\frac{a_t^3}{\mu_\odot}} .
+$$
+
+From Earth to Mars this is 259 days; to Jupiter 2.7 years; to Neptune 30.6 years.
+
+The target has to be in the right place when the spacecraft arrives: for Mars, about 44° ahead of Earth at launch. That geometry repeats once every **synodic period**,
+$1/|1/T_1 - 1/T_2|$, which is 780 days, about 26 months, for Earth and Mars. Hence Mars launch windows open every two years or so, and missions cluster in them.
+
+## Lambert's problem and porkchop plots
+
+Real planetary orbits are elliptical and inclined, and missions rarely fly exact Hohmann transfers. The general tool is **Lambert's problem**: given the departure position
+(the planet on the launch date) and the arrival position (the target on the arrival date), find the conic that joins them in the time available. Solving it for a grid of
+launch and arrival dates and plotting the launch energy $C_3 = v_\infty^2$ gives a **porkchop plot**, named for its shape.
+
+![The 2026 Earth–Mars window, from Lambert's problem with JPL's approximate planetary ephemeris. The cheapest launch found leaves on 30 October 2026 with C3 = 9.1 km²/s² and arrives on 20 August 2027, 294 days later. The ridge through the middle separates transfers of less than half an orbit (bottom right) from those of more than half (top left); near it, the transfer plane tilts sharply and the energy shoots up.](fig_porkchop.png)
+
+Mission designers choose a launch period inside a contour that the launch vehicle can reach, usually a few weeks wide, and an arrival date that suits the arrival conditions.
+The same Lambert solver, applied to Voyager 2's encounter dates, rebuilds its whole Grand Tour in [Part 2 of the Voyager series](../../space/voyager-2-slingshot/index.qmd).
+
+## Gravity assists
+
+Patched conics explain the gravity assist in one line. Inside the planet's sphere, the spacecraft follows a hyperbola, so it leaves with the same $v_\infty$ it arrived with, but
+turned by an angle $\delta$ given by $\sin(\delta/2) = 1/(1 + r_p v_\infty^2/\mu)$. Outside, adding the planet's velocity $\mathbf{V}$ to the turned $\mathbf{v}_\infty$ changes the
+spacecraft's speed round the Sun. A multi-planet trajectory is a chain of Lambert arcs, with the condition at each planet that the incoming and outgoing $v_\infty$ have the same
+length and that the turn between them is achievable above the cloud tops.
+
+## Try it
+
+The planner below works out a Hohmann transfer between any two planets, treating their orbits as circular and coplanar. It gives the phase angle needed at launch, the transfer
+time, how often the opportunity recurs, and the burns needed to leave a parking orbit and to capture into a circular orbit at the destination. "Fly it" animates the transfer.
+
+```{ojs}
+//| echo: false
+trView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("transfer.js", document.baseURI).href);
+  mod.mountTransfer(host);
+  return host;
+}
+```
+
+Some things to try. Earth to Venus needs less energy at departure than Earth to Mars, but Venus must be *behind* Earth at launch, since the spacecraft falls inward and travels
+faster. Earth to Jupiter needs a departure burn of 6.3 km/s and takes 2.7 years. Earth to Neptune by Hohmann transfer takes 30.6 years, which is why Voyager 2 went by way of
+three gravity assists and arrived in 12.
+
+## Where it breaks down
+
+The approximation is good to within a few percent for interplanetary missions, which is enough for preliminary design. Final trajectories are computed by integrating the full
+equations of motion with precise planetary ephemerides, and spacecraft carry fuel for **trajectory correction manoeuvres** to remove the remaining errors. The approximation is
+weakest when:
+
+- **the two bodies are close in mass ratio and distance**, as with the Earth and Moon. The Moon's sphere of influence is 66,000 km at a distance of 384,000 km, and a trajectory to
+  the Moon spends a long time where both pull comparably. Patched conics give a reasonable first guess for an Apollo trajectory, but the real free-return path had to be found by
+  numerical integration, as the [Apollo 11 reconstruction](../../space/apollo-11-part-2-translunar-coast/index.qmd) does;
+- **the spacecraft moves slowly near a boundary**, which is exactly where **low-energy transfers** live. These exploit the regions round the Lagrange points, where no single body
+  dominates, to move between orbits for very little fuel at the cost of time. Japan's Hiten in 1991 and NASA's GRAIL in 2011 reached the Moon this way. Such trajectories are
+  invisible to patched conics, and finding them requires the dynamics of the three-body problem.
+
+That last point connects to the [three-body problem](../two-body-problem/index.qmd#three-bodies) and the chaos it contains, which a later post on the n-body problem will
+explore.
+
+## Summary
+
+- Patched conics split a trajectory into two-body phases: a hyperbola near the departure planet, a conic round the Sun, a hyperbola near the target.
+- The sphere of influence, $r_\text{SOI} \approx a(m/M)^{2/5}$, marks where one body's gravity gives way to another's; for Earth it is about 925,000 km.
+- The phases are matched by the hyperbolic excess velocity $\mathbf{v}_\infty$. Burns made deep in a gravity well, at periapsis, get the most energy per unit of fuel (the Oberth effect).
+- The Hohmann transfer is the cheapest two-burn transfer between circular orbits; the synodic period sets how often windows open. Porkchop plots from Lambert's problem map the real windows.
+- Gravity assists are patched conics with a turn in the middle. The approximation fails where no single body dominates, which is where low-energy transfers and chaos live.
+
+*Code: [`src/orbits_explainers`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/orbits_explainers): `porkchop.py` and `orbits.py` (the ephemeris and Lambert solver
+from the [Voyager code](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/voyager), with Mars added) and `figs.py`. The interactive is `transfer.js` in this explainer's folder.*
+
+## References
+
+- W. Hohmann, *Die Erreichbarkeit der Himmelskörper* (Oldenbourg, 1925); NASA Technical Translation F-44 (1960).
+- R. R. Bate, D. D. Mueller and J. E. White, *Fundamentals of Astrodynamics* (Dover, 1971), chapters 5–8.
+- H. D. Curtis, *Orbital Mechanics for Engineering Students*, 3rd edn (Butterworth-Heinemann, 2014), chapters 5, 6 and 8.
+- R. H. Battin, *An Introduction to the Mathematics and Methods of Astrodynamics* (AIAA, 1999).
+- P. S. Laplace, *Traité de mécanique céleste*, vol. 4 (1805), on the sphere of activity.
+- E. A. Belbruno and J. K. Miller, "Sun-perturbed Earth-to-Moon transfers with ballistic capture", *Journal of Guidance, Control and Dynamics* 16, 770 (1993).
+- E. M. Standish, "Keplerian elements for approximate positions of the major planets", JPL Solar System Dynamics.

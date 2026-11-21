@@ -1,0 +1,231 @@
+---
+title: "The Two-Body Problem"
+subtitle: "Two masses and Newton's law of gravity: the one gravitational problem that can be solved exactly. Reduction to a single body, the conserved quantities, why every orbit is a conic section, Kepler's three laws, Kepler's equation for time, and why adding a third body breaks everything"
+description: "An explainer on the two-body problem, written to support the Voyager series and to set up a later post on the n-body problem, chaos and fractals. Separating the centre of mass and the reduced mass; conservation of energy, angular momentum and the Laplace–Runge–Lenz vector; the orbit equation and its solution as a conic; vis-viva, escape speed and Kepler's three laws; Kepler's equation and how to solve it; integrability and Bertrand's theorem; symplectic integrators; and the three-body problem, with the Pythagorean problem showing sensitive dependence on initial conditions. With an interactive orbit explorer."
+image: fig_conics.png
+author: "Paul Milne"
+date: "2026-11-20"
+categories: [explainer, orbital-mechanics, classical mechanics, chaos]
+resources:
+  - orbit.js
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+```{=html}
+<style>
+.ob-wrap { display: flex; flex-direction: column; gap: .5rem; margin: 1rem 0; max-width: 740px; }
+.ob-ctl { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: end; font-size: .83rem; }
+.ob-lab { display: flex; flex-direction: column; gap: .1rem; min-width: 14rem; } .ob-lab input { width: 100%; }
+.ob-chk { display: inline-flex; gap: .3rem; align-items: center; }
+.ob-btn { font-size: .78rem; padding: .18rem .5rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.ob-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; touch-action: none; }
+.ob-info { font-size: .85rem; }
+</style>
+```
+
+Two bodies attracting each other by Newton's law of gravity is the one gravitational problem with a complete, exact solution. It is the basis of
+almost all orbital mechanics: the planets round the Sun, the Moon round the Earth, a spacecraft between planets, a binary star. Johannes Kepler found its
+laws from Tycho Brahe's observations of Mars between 1609 and 1619; Isaac Newton derived them from his law of gravitation in the *Principia* of 1687.
+This explainer works through the solution and its consequences. The [patched conics](../patched-conics/index.qmd) explainer shows how two-body solutions are
+stitched together to plan interplanetary flights, as in the [Voyager series](../../space/voyager-2-slingshot/index.qmd). The last section looks at what goes
+wrong with three bodies, which a later post on the n-body problem, chaos and fractals will take further.
+
+## From two bodies to one
+
+Two point masses $m_1$ and $m_2$ at positions $\mathbf{r}_1$ and $\mathbf{r}_2$ obey
+
+$$
+m_1 \ddot{\mathbf{r}}_1 = \frac{G m_1 m_2}{|\mathbf{r}|^3}\mathbf{r}, \qquad m_2 \ddot{\mathbf{r}}_2 = -\frac{G m_1 m_2}{|\mathbf{r}|^3}\mathbf{r}, \qquad \mathbf{r} = \mathbf{r}_2 - \mathbf{r}_1 .
+$$
+
+![Two bodies seen from an arbitrary origin O. The position vectors **r**₁ and **r**₂ locate the masses, and the separation **r** = **r**₂ − **r**₁ points from m₁ to m₂. Each body is pulled towards the other along the line joining them, by forces equal in size and opposite in direction (Newton's third law): +Gm₁m₂**r**/r³ on m₁ and −Gm₁m₂**r**/r³ on m₂. Since **r**/r³ is a unit vector divided by r², this is the inverse-square law with a direction. The centre of mass, marked ×, lies on the line between them, closer to the heavier body.](fig_setup.png)
+
+Adding the two equations gives $m_1\ddot{\mathbf{r}}_1 + m_2\ddot{\mathbf{r}}_2 = 0$: the **centre of mass**
+$\mathbf{R} = (m_1\mathbf{r}_1 + m_2\mathbf{r}_2)/(m_1+m_2)$ moves in a straight line at constant speed, and we can work in the frame where it is at rest.
+Subtracting them gives an equation for the separation alone:
+
+$$
+\ddot{\mathbf{r}} = -\frac{\mu}{r^3}\,\mathbf{r}, \qquad \mu = G(m_1 + m_2).
+$$
+
+Six coupled equations have become three: the motion of a single particle round a fixed centre of attraction, with the **gravitational parameter** $\mu$.
+Each body then moves on a scaled copy of this relative orbit about the centre of mass: $\mathbf{r}_1 = -\frac{m_2}{m_1+m_2}\mathbf{r}$ and
+$\mathbf{r}_2 = \frac{m_1}{m_1+m_2}\mathbf{r}$. When one mass is much larger, as with the Sun and a spacecraft, the large body barely moves and
+$\mu \approx G m_1$. (The equivalent statement for the relative motion uses the **reduced mass** $m_1 m_2/(m_1+m_2)$.)
+
+## What is conserved
+
+Three quantities stay fixed, and between them they determine the orbit.
+
+**Angular momentum.** The force is along $\mathbf{r}$, so it exerts no torque about the centre and the specific angular momentum
+$\mathbf{h} = \mathbf{r} \times \dot{\mathbf{r}}$ is constant. Since $\mathbf{r}$ is always perpendicular to the fixed vector $\mathbf{h}$, the motion stays in one plane.
+In polar coordinates $h = r^2\dot\theta$, and since $\tfrac12 r^2 \dot\theta$ is the rate at which the line from the centre sweeps out area, that rate is constant.
+That is **Kepler's second law**: equal areas in equal times.
+
+![Kepler's second law. The two shaded regions are swept in the same time. The body moves fastest at periapsis, the closest point, and slowest at apoapsis.](fig_areas.png)
+
+**Energy.** Gravity is a conservative force, so the specific orbital energy is constant:
+
+$$
+\varepsilon = \frac{v^2}{2} - \frac{\mu}{r}.
+$$
+
+**The eccentricity vector.** Less obvious is a third conserved vector, the **Laplace–Runge–Lenz vector**, which in specific form is
+
+$$
+\mathbf{e} = \frac{\dot{\mathbf{r}} \times \mathbf{h}}{\mu} - \frac{\mathbf{r}}{r}.
+$$
+
+Differentiating and using the equation of motion shows that $\dot{\mathbf{e}} = 0$. It points from the centre towards periapsis, and its length is the orbit's
+eccentricity. That it is conserved means the orbit does not precess: the periapsis stays put and the orbit closes on itself. This is special to the inverse-square
+law. Any other central force makes the periapsis rotate, which is how Mercury's slow precession, 43 arcseconds a century more than Newtonian perturbations explain,
+became one of the first tests of general relativity. Mathematically, the extra conserved vector reflects a hidden four-dimensional rotational symmetry, which is also
+why the hydrogen atom's energy levels are degenerate.
+
+## Every orbit is a conic
+
+Taking the dot product of $\mathbf{e}$ with $\mathbf{r}$ gives, after a line of algebra, $\mathbf{e}\cdot\mathbf{r} = h^2/\mu - r$. Writing $\nu$ for the angle between
+$\mathbf{r}$ and $\mathbf{e}$, the **true anomaly**:
+
+$$
+r = \frac{p}{1 + e\cos\nu}, \qquad p = \frac{h^2}{\mu}.
+$$
+
+This is the polar equation of a **conic section** with the centre of attraction at one focus. The same result comes from Binet's method: substitute $u = 1/r$ and use
+$h = r^2\dot\theta$ to turn the radial equation into $u'' + u = \mu/h^2$, a simple harmonic oscillator in the angle, whose solution $u = (\mu/h^2)(1 + e\cos(\theta - \omega))$
+is the same conic.
+
+The eccentricity decides the shape, and the energy decides the eccentricity, since $e^2 = 1 + 2\varepsilon h^2/\mu^2$:
+
+| Eccentricity | Energy | Orbit |
+|---|---|---|
+| $e = 0$ | negative | circle |
+| $0 < e < 1$ | negative | ellipse (bound) |
+| $e = 1$ | zero | parabola (just escapes) |
+| $e > 1$ | positive | hyperbola (escapes with speed to spare) |
+
+![Six orbits from the same starting point, moving in the same direction at different speeds, with μ = 1 and starting distance 1. Below speed 1 the start is the farthest point of an ellipse; at speed 1 the orbit is a circle; at √2 it is a parabola; above, a hyperbola.](fig_conics.png)
+
+For a bound orbit, the **semi-major axis** $a$ is set by energy alone: $\varepsilon = -\mu/(2a)$. Putting this into the energy equation gives the **vis-viva equation**,
+the most useful single formula in orbital mechanics:
+
+$$
+v^2 = \mu\left(\frac{2}{r} - \frac{1}{a}\right).
+$$
+
+Circular speed at radius $r$ is $\sqrt{\mu/r}$; **escape speed** is $\sqrt{2\mu/r}$, about 11.2 km/s from Earth's surface and 42.1 km/s from the Sun at Earth's distance.
+For a hyperbola $a$ is negative and the speed far away is $v_\infty = \sqrt{-\mu/a}$; its square, $C_3 = v_\infty^2 = 2\varepsilon$, is the launch energy that mission designers
+quote.
+
+## Kepler's laws
+
+Kepler's three laws follow:
+
+1. **The orbits are ellipses with the Sun at one focus.** More generally, conics with the centre of mass at a focus.
+2. **Equal areas in equal times**, from conservation of angular momentum.
+3. **The square of the period is proportional to the cube of the semi-major axis.** The area of the ellipse, $\pi a b$, divided by the constant areal rate $h/2$, gives
+
+$$
+T = 2\pi\sqrt{\frac{a^3}{\mu}}.
+$$
+
+Because $\mu = G(m_1+m_2)$ includes both masses, the third law is how astronomers weigh things: the orbit of a moon gives the mass of its planet, the orbit of a binary star the masses of
+the pair, and the orbits of stars round the centre of the Milky Way the mass of the black hole there, about four million Suns.
+
+## Where is it at time t?
+
+The orbit's shape is simple; the timing is not. The position along the orbit at a given time comes from **Kepler's equation**. Define the **mean anomaly**
+$M = n(t - t_p)$, where $n = 2\pi/T$ and $t_p$ is the time of periapsis: it grows uniformly, like the hand of a clock. Define the **eccentric anomaly** $E$, an angle measured
+from the centre of the ellipse. Then
+
+$$
+M = E - e\sin E, \qquad \tan\frac{\nu}{2} = \sqrt{\frac{1+e}{1-e}}\,\tan\frac{E}{2}, \qquad r = a(1 - e\cos E).
+$$
+
+Kepler's equation has no solution in elementary functions; it is **transcendental**. Kepler solved it by successive approximation. Today Newton's method, starting from
+$E = M$, converges in a few steps for any eccentricity below about 0.9. For hyperbolas the same idea works with hyperbolic functions, $M = e\sinh F - F$. A formulation using
+**universal variables** covers all conics at once, and is what solvers of **Lambert's problem** use: given two positions and the time between them, find the orbit joining them.
+That problem was the core of the Voyager trajectory reconstruction in [Part 2 of the series](../../space/voyager-2-slingshot/index.qmd).
+
+## Try it
+
+The explorer below solves the two-body problem exactly, using Kepler's equation rather than numerical integration. Drag the green handle to set the starting velocity; the presets
+give the special cases. The mass ratio slider moves mass from the yellow body to the blue one, and both then orbit their common centre of mass on scaled copies of the same conic.
+The shaded areas are swept in equal times.
+
+```{ojs}
+//| echo: false
+orbitView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("orbit.js", document.baseURI).href);
+  mod.mountOrbit(host);
+  return host;
+}
+```
+
+## Why it is solvable
+
+The two-body problem has, after removing the centre of mass, three degrees of freedom. It has three independent conserved quantities in involution (energy, the magnitude of angular
+momentum, and one component of it), which by the **Liouville–Arnold theorem** makes it **integrable**: the motion lies on invariant tori in phase space and can be written down in
+closed form. The Laplace–Runge–Lenz vector adds two more conserved quantities, making it **superintegrable**, which is why bound orbits close exactly.
+
+**Bertrand's theorem** (1873) says that among all central forces, only two give closed orbits for every bound initial condition: the inverse-square force, and the linear spring force
+$F \propto r$, whose orbits are ellipses centred on the origin. Every other force law gives rosettes that never repeat.
+
+## Solving it numerically
+
+When the exact solution is unavailable, as it will be for three or more bodies, the equations must be integrated numerically, and the choice of method matters. A general-purpose
+method such as fourth-order Runge–Kutta is accurate over a single orbit but does not respect the geometric structure of Hamiltonian mechanics, so its errors accumulate: the energy drifts
+steadily and the orbit slowly spirals in or out. A **symplectic** integrator, such as the simple leapfrog (velocity Verlet) method, exactly conserves a slightly perturbed version of the
+energy, so its energy error oscillates but does not grow, even over millions of orbits. That is why long-term solar system integrations use symplectic methods.
+
+![Energy error over 1,500 orbits of an eccentric (e = 0.6) orbit with 120 fixed steps per orbit. Fourth-order Runge–Kutta is more accurate per step, but its error grows without limit; the second-order leapfrog's stays bounded.](fig_integrators.png)
+
+## Three bodies
+
+Add a third body and almost everything above is lost. The general three-body problem has 18 coordinates and velocities, and the classical conserved quantities (energy, momentum,
+angular momentum, the centre of mass's motion) are 10. Heinrich Bruns showed in 1887 that there are no further algebraic conserved quantities, and **Henri Poincaré**, in his prize-winning
+memoir of 1890, showed that there are no further analytic ones either. While correcting an error in that memoir he discovered **homoclinic tangles**: orbits so intricately folded in phase
+space that nearby starting points end up in entirely different places. It was the first glimpse of what is now called **chaos**.
+
+The **Pythagorean three-body problem**, posed by Carl Burrau in 1913, shows it plainly. Masses 3, 4 and 5 start at rest at the corners of a right-angled triangle with sides 3, 4 and 5, each
+opposite the side of matching length. They fall together, swing through a long sequence of close encounters, and eventually the two heavier bodies pair off as a binary and fly away in one
+direction while the lightest escapes in the other.
+
+![The Pythagorean three-body problem, integrated to t = 70 with a high-accuracy method (DOP853, tolerance 10⁻¹²). Left: the exact starting positions. Middle: the first body moved by one part in a million. Right: the distance between the two runs, growing by roughly a factor of ten every five time units once the close encounters begin.](fig_threebody.png)
+
+Exact solutions do exist in special cases: Euler's three collinear configurations (1767) and Lagrange's equilateral triangle (1772), which give the five **Lagrange points** where spacecraft such
+as the James Webb Space Telescope are parked; and periodic orbits such as the figure-eight found by Cristopher Moore in 1993 and proved to exist by Chenciner and Montgomery in 2000, along
+which three equal masses chase each other. Karl Sundman even found, in 1912, a convergent series solution of the general problem, but it converges so slowly that it is useless in practice.
+
+For everything else, the three-body problem, and the n-body problem of the solar system, must be integrated numerically, and its long-term behaviour understood statistically and geometrically:
+through Lyapunov exponents, which measure how fast nearby orbits separate; Poincaré sections, which reveal the structure of phase space; and the fractal boundaries between different outcomes.
+That will be the subject of a later post on the n-body problem, chaos and fractals.
+
+## Summary
+
+- The two-body problem reduces to one body moving round a fixed centre with $\mu = G(m_1 + m_2)$; each body orbits the centre of mass on a scaled copy of the relative orbit.
+- Energy, angular momentum and the Laplace–Runge–Lenz vector are conserved. Angular momentum gives Kepler's second law; the Lenz vector makes orbits close.
+- Every orbit is a conic, $r = p/(1 + e\cos\nu)$, with shape set by energy: ellipse, parabola or hyperbola. Vis-viva, $v^2 = \mu(2/r - 1/a)$, links speed and position.
+- Kepler's third law, $T = 2\pi\sqrt{a^3/\mu}$, weighs planets, stars and black holes. Kepler's equation, $M = E - e\sin E$, gives position against time and must be solved numerically.
+- The problem is integrable, and only the inverse-square and linear forces give closed orbits. Numerical solutions should be symplectic.
+- With three bodies, integrability is lost and chaos appears: the Pythagorean problem amplifies a change of one part in a million into a completely different outcome.
+
+*Code: [`src/orbits_explainers`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/orbits_explainers): `twobody.py` (integrator comparison and the Pythagorean problem) and `figs.py`. The
+interactive is `orbit.js` in this explainer's folder.*
+
+## References
+
+- I. Newton, *Philosophiæ Naturalis Principia Mathematica* (1687), Book I, sections 2–3.
+- H. Goldstein, C. Poole and J. Safko, *Classical Mechanics*, 3rd edn (Addison-Wesley, 2002), chapter 3.
+- R. R. Bate, D. D. Mueller and J. E. White, *Fundamentals of Astrodynamics* (Dover, 1971), chapters 1, 2 and 4.
+- J. Bertrand, "Théorème relatif au mouvement d'un point attiré vers un centre fixe", *Comptes Rendus* 77, 849 (1873).
+- H. Poincaré, "Sur le problème des trois corps et les équations de la dynamique", *Acta Mathematica* 13, 1 (1890).
+- C. Burrau, "Numerische Berechnung eines Spezialfalles des Dreikörperproblems", *Astronomische Nachrichten* 195, 113 (1913).
+- V. Szebehely and C. F. Peters, "Complete solution of a general problem of three bodies", *Astronomical Journal* 72, 876 (1967).
+- A. Chenciner and R. Montgomery, "A remarkable periodic solution of the three-body problem in the case of equal masses", *Annals of Mathematics* 152, 881 (2000).
+- E. Hairer, C. Lubich and G. Wanner, *Geometric Numerical Integration*, 2nd edn (Springer, 2006).
+- J. Barrow-Green, *Poincaré and the Three Body Problem* (American Mathematical Society, 1997).

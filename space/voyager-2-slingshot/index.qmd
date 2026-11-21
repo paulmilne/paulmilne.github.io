@@ -1,0 +1,188 @@
+---
+title: "Voyager, Part 2: The Slingshot"
+subtitle: "How a flyby of a moving planet can add 10 km/s for free, why the late 1970s were the only chance in two centuries to visit all four giant planets, and a reconstruction of Voyager 2's Grand Tour from four dates, an ephemeris and a Lambert solver"
+description: "The mathematics of the gravity assist and the Grand Tour. Patched conics; the hyperbolic flyby in the planet's frame, with the turn angle sin(δ/2) = 1/(1 + r_p v∞²/μ); the change of frame that turns a change of direction into a change of speed, and where the energy comes from. Voyager 2's trajectory reconstructed from its encounter dates with Lambert's problem: the closest approaches the reconstruction requires match the real ones at Saturn and Uranus to within 2%. Synodic periods and why the alignment recurs about every 175 years; a search of launch dates from 1950 to 2050, which finds a four-planet tour only for launches between 1974 and 1979, best in 1977. With an interactive gravity-assist explorer."
+image: fig_trajectory.png
+author: "Paul Milne"
+date: "2026-11-20"
+categories: [space, voyager, orbital-mechanics]
+resources:
+  - slingshot.js
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+```{=html}
+<style>
+.gs-wrap { display: flex; flex-direction: column; gap: .5rem; margin: 1rem 0; max-width: 760px; }
+.gs-pre { display: flex; flex-wrap: wrap; gap: .3rem; }
+.gs-btn { font-size: .78rem; padding: .18rem .5rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.gs-ctl { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: end; font-size: .83rem; }
+.gs-lab { display: flex; flex-direction: column; gap: .1rem; min-width: 13rem; flex: 1; } .gs-lab input { width: 100%; }
+.gs-chk { display: inline-flex; gap: .3rem; align-items: center; } .gs-sel { font-size: .82rem; padding: .15rem; }
+.gs-row { display: flex; flex-wrap: wrap; gap: .5rem; }
+.gs-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+.gs-info { font-size: .85rem; }
+</style>
+```
+
+[Part 1](../voyager-1-grand-tour/index.qmd) told the story of the Grand Tour. This part does the mathematics: how a gravity assist works, why
+Voyager 2 could visit four planets in twelve years, and why the chance came only once in about 175 years. Two computations anchor it. The
+first rebuilds Voyager 2's path from its encounter dates alone and checks it against the real flybys. The second repeats, with modern tools,
+the search that Gary Flandro did by hand in 1965.
+
+## Patched conics
+
+Between planets a spacecraft moves on a conic section round the Sun: an ellipse, or for an escaping spacecraft a hyperbola. Close to a planet,
+the planet's gravity dominates and the spacecraft moves on a hyperbola round the planet. The **patched conic** approximation treats the trip as a
+chain of these two-body problems, joined at the edge of each planet's sphere of influence. It is accurate enough for mission design to within a
+few percent, and it is how the Voyager trajectories were first found. The explainers on the [two-body problem](../../explainers/two-body-problem/index.qmd) and
+[patched conics](../../explainers/patched-conics/index.qmd) cover the background in more detail.
+
+## The flyby in the planet's frame
+
+Seen from the planet, the spacecraft arrives from far away with speed $v_\infty$, swings past on a hyperbola, and leaves with **exactly the same
+speed** $v_\infty$, because the planet's gravity field is conservative and does not change during the encounter. Only the direction changes. The
+hyperbola's eccentricity depends on how close the spacecraft passes:
+
+$$
+e = 1 + \frac{r_p v_\infty^2}{\mu},
+$$
+
+where $r_p$ is the distance of closest approach and $\mu = GM$ is the planet's gravitational parameter. The asymptotes make an angle that sets the
+**turn angle** $\delta$:
+
+$$
+\sin\frac{\delta}{2} = \frac{1}{e} = \frac{1}{1 + r_p v_\infty^2/\mu}.
+$$
+
+A slow approach or a close pass gives a large turn. For Voyager 2 at Jupiter, with $v_\infty \approx 7.9$ km/s, a pass grazing the cloud tops would
+have turned it by 150°; Voyager actually passed at about nine Jupiter radii and was turned by about 97°.
+
+## The change of frame
+
+Now add the planet's own orbital velocity $\mathbf{V}_p$. In the Sun's frame the spacecraft's velocity before and after is
+
+$$
+\mathbf{v}_\text{in} = \mathbf{V}_p + \mathbf{v}_{\infty,\text{in}}, \qquad \mathbf{v}_\text{out} = \mathbf{V}_p + \mathbf{v}_{\infty,\text{out}}.
+$$
+
+The two $\mathbf{v}_\infty$ vectors have the same length, so the tips of all possible outgoing velocities lie on a circle of radius $v_\infty$ centred on
+the tip of $\mathbf{V}_p$. Rotating $\mathbf{v}_\infty$ towards the direction of the planet's motion increases the heliocentric speed; rotating it away
+reduces it. The change in velocity has magnitude
+
+$$
+|\Delta \mathbf{v}| = 2 v_\infty \sin\frac{\delta}{2} = \frac{2 v_\infty}{e},
+$$
+
+which can be as large as $2 v_\infty$ for a very deep turn. Passing behind the planet (relative to its motion) speeds the spacecraft up; passing in front
+slows it down, which is how Mariner 10 and later Messenger fell inwards to Mercury.
+
+![Voyager 2's Jupiter flyby, drawn to scale from the reconstruction below. (1) In Jupiter's frame the spacecraft swings round on a hyperbola, arriving and leaving at 7.9 km/s, bent through 97°. (2) The velocity diagram: add Jupiter's own orbital velocity (grey) to the approach and departure velocities (solid). Every possible departure lies on the dotted circle; turning towards Jupiter's direction of motion lengthens the Sun-frame velocity (dashed) from 9.6 to 19.7 km/s. (3) The same 40 days seen from the Sun: Jupiter drags the spacecraft forward and flings it on faster.](fig_frames.png)
+
+**Where does the energy come from?** From the planet. Momentum is conserved in the Sun's frame: the spacecraft's gain is the planet's loss. For Voyager 2 at
+Jupiter, a spacecraft of 722 kg gained about 10 km/s; Jupiter, $2.6 \times 10^{24}$ times heavier, slowed by about $4 \times 10^{-24}$ km/s. Over a billion years that would
+shift Jupiter's position by about a tenth of a millimetre.
+
+## Rebuilding Voyager 2's tour
+
+To test this, I rebuilt Voyager 2's trajectory using only the dates of launch and of the four encounters, the planets' positions from JPL's approximate
+orbital elements, and **Lambert's problem**: given two positions and the time between them, find the conic that joins them. Solving it for each leg gives
+the spacecraft's velocity leaving one planet and arriving at the next. The flybys then have to be consistent:
+
+- the arrival and departure speeds relative to each planet must match, since the flyby cannot change $v_\infty$;
+- the turn between them must be achievable by a pass above the cloud tops, and the formula above gives the closest approach that turn requires.
+
+Nothing about the real flybys went into the calculation. The results:
+
+| Planet | $v_\infty$ in / out (km/s) | Turn | Closest approach required | Actual closest approach | Speed round the Sun before → after (km/s) |
+|---|---|---|---|---|---|
+| Jupiter, July 1979 | 7.88 / 7.77 | 96.9° | 9.7 Jupiter radii | 9.0 | 9.6 → 19.6 |
+| Saturn, August 1981 | 10.80 / 10.70 | 84.9° | 2.62 Saturn radii | 2.68 | 15.4 → 20.3 |
+| Uranus, January 1986 | 14.75 / 14.76 | 23.0° | 4.19 Uranus radii | 4.19 | 17.9 → 19.7 |
+
+The speeds in and out agree to about 1%, as an unpowered flyby requires, and the closest approaches agree with the real ones to within 2% at Saturn and
+Uranus, and about 8% at Jupiter (where the approximate ephemeris and the large turn make the calculation most sensitive). The launch energy comes out at
+$C_3 \approx 103$ km²/s², close to what the Titan IIIE-Centaur could deliver for a spacecraft of Voyager's mass.
+
+![Left: Voyager 2's path rebuilt as four Lambert arcs, with the planets' orbits. Right: its speed relative to the Sun against distance. Between planets the spacecraft slows as it climbs away from the Sun; each flyby kicks it up. After Jupiter it is moving faster than the Sun's escape speed and is no longer bound to the solar system.](fig_trajectory.png)
+
+Jupiter did the heavy lifting: the flyby more than doubled Voyager 2's speed and put it on an escape trajectory. The later flybys were as much about
+steering as speed: each had to bend the path towards the next planet, which was waiting at the right place only because of the alignment.
+
+## Why once in 175 years
+
+For a single spacecraft to visit planets in turn, each must be roughly ahead of the last in its orbit by the angle the spacecraft covers in the
+flight between them. The relative positions of two planets repeat with their **synodic period**, $1/(1/T_1 - 1/T_2)$:
+
+| Pair | Synodic period |
+|---|---|
+| Jupiter and Saturn | 19.9 years |
+| Saturn and Uranus | 45.4 years |
+| Uranus and Neptune | 171.4 years |
+
+The slowest pair sets the pace. The right Uranus–Neptune geometry comes round every 171 years, and the Jupiter and Saturn geometries must also be right at the
+same time, which they are, closely enough, every 175 years or so. The previous opportunity was around 1801; the next will be in the 2150s.
+
+To see how narrow the window is, I repeated Flandro's search. For each launch date from 1950 to 2050, at fortnightly intervals, the program searched flight
+times for each leg of Earth–Jupiter–Saturn–Uranus–Neptune and solved Lambert's problem for each, keeping the combinations that the launch vehicle could
+achieve ($C_3 \le 110$ km²/s²) and that reached Neptune within 14 years. At each flyby it measured how much engine $\Delta v$ would be needed to make up any
+mismatch in speed, or any turn sharper than a pass above the cloud tops could provide. A perfect gravity-assist tour needs none.
+
+![The engine Δv needed for a four-planet tour, by launch date. Tours exist only for launches between 1974 and 1979; the cheapest found launches in early September 1977 and needs less than half a kilometre per second. No launch date between 1950 and 2050 outside that window gives a tour at all within the constraints.](fig_windows.png)
+
+The search finds the window that Flandro found: launches between 1976 and 1979 need less than 1 km/s of help, and the best date is in early September 1977,
+the month Voyager 1 was launched. Outside 1974 to 1979, no tour exists within the constraints for a century in either direction. (This is a beam search over a
+grid, not a proof; but the pattern is clear.)
+
+## The two trajectories
+
+The mission design team chose two paths from about 10,000 candidates. Voyager 1 took the faster "JST" path, Jupiter, Saturn and a close pass of Titan, which
+bent it about 35° north out of the plane of the planets and ended its planetary tour. Voyager 2 took the slower "JSX" path, where X was a choice to be made after
+Voyager 1 had succeeded at Titan: with Titan done, Voyager 2 was aimed at the point near Saturn that would send it on to Uranus, then Neptune. At Neptune it
+passed over the north pole, which bent it south to fly past the moon Triton, out of the plane, and out of the solar system.
+
+## Try it
+
+The explorer below shows a single flyby. The left panel is the planet's frame: a hyperbola, entering and leaving at the same speed. The right panel is the
+Sun's frame: the planet's velocity (grey), the approach velocity relative to the planet (blue) and the departure velocity (orange). The dashed arrows are the
+heliocentric velocities before and after. The presets use the values from the reconstruction above, so "Voyager 2 at Jupiter" reproduces the jump from about
+9.6 to 19.7 km/s (the explorer ignores the small out-of-plane components). "Same, other side of Jupiter" shows what would have happened had Voyager passed in front of Jupiter
+instead of behind it.
+
+```{ojs}
+//| echo: false
+gsView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("slingshot.js", document.baseURI).href);
+  mod.mountSlingshot(host);
+  return host;
+}
+```
+
+## Summary
+
+- In the planet's frame a flyby only turns the velocity, by an angle set by $\sin(\delta/2) = 1/(1 + r_p v_\infty^2/\mu)$.
+- In the Sun's frame, adding the planet's orbital velocity turns that rotation into a change of speed of up to $2v_\infty$; the planet supplies the energy.
+- Voyager 2's tour, rebuilt from its encounter dates with Lambert's problem, requires closest approaches that match the real ones to within 2% at Saturn and
+  Uranus. Jupiter alone lifted it above solar escape speed.
+- The geometry for a four-planet tour recurs about every 175 years. A search of launch dates from 1950 to 2050 finds tours only for launches between 1974 and
+  1979, best in September 1977.
+
+*Code: [`src/voyager`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/voyager): `orbits.py` (ephemeris and Lambert solver), `voyager2.py` (the
+reconstruction), `tour_search.py` (the launch-window search), `figs.py`. The interactive is `slingshot.js` in this post's folder.*
+
+*Previous: [Part 1, the Grand Tour](../voyager-1-grand-tour/index.qmd). Next: [Part 3, power, computers and instruments](../voyager-3-power-and-instruments/index.qmd).
+The [Apollo 11 series](../apollo-11-part-1-launch-to-tli/index.qmd) covers patched conics in the Earth–Moon system.*
+
+## References
+
+- G. A. Flandro, "Fast reconnaissance missions to the outer solar system utilizing energy derived from the gravitational field of Jupiter", *Astronautica Acta* 12, 329 (1966).
+- M. A. Minovitch, "A method for determining interplanetary free-fall reconnaissance trajectories", JPL Technical Memorandum 312-130 (1961).
+- R. R. Bate, D. D. Mueller and J. E. White, *Fundamentals of Astrodynamics* (Dover, 1971), chapters 5 and 8.
+- H. D. Curtis, *Orbital Mechanics for Engineering Students*, 3rd edn (Butterworth-Heinemann, 2014), chapter 5 (Lambert's problem) and chapter 8 (gravity assists).
+- E. M. Standish, "Keplerian elements for approximate positions of the major planets", JPL Solar System Dynamics.
+- C. E. Kohlhase and P. A. Penzo, "Voyager mission description", *Space Science Reviews* 21, 77 (1977).
+- NASA/JPL, Voyager planetary encounter fact sheets (closest-approach distances).

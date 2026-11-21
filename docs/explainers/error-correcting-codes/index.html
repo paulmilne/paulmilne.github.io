@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.7.29">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Paul Milne">
+<meta name="dcterms.date" content="2026-11-20">
+<meta name="description" content="An explainer on error-correcting codes, written to support the Voyager series. The noisy channel and Eb/N0; Hamming distance and what it lets a code detect and correct; the Hamming (7,4) code, parity checks and syndromes; the perfect Golay code; Reed–Solomon codes as polynomials over GF(256) and why they handle bursts; convolutional codes and Viterbi’s dynamic-programming decoder, with hard and soft decisions; concatenated codes and interleaving; and Shannon’s limit. Bit error rates for the codes Voyager used, from simulation, and an interactive that sends a picture through a noisy channel.">
+
+<title>Error-Correcting Codes – math-blog</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-0815c480559380816a4d1ea211a47e91.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-c1fac2584b48ed01fb6e278e36375074.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script type="module" src="../../site_libs/quarto-ojs/quarto-ojs-runtime.js"></script>
+<link href="../../site_libs/quarto-ojs/quarto-ojs.css" rel="stylesheet">
+<script data-goatcounter="https://pmilne.goatcounter.com/count" async="" src="//gc.zgo.at/count.js"></script>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN") {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content="Error-Correcting Codes – math-blog">
+<meta property="og:description" content="An explainer on error-correcting codes, written to support the Voyager series. The noisy channel and Eb/N0; Hamming distance and what it lets a code detect and correct; the Hamming (7,4) code, parity checks and syndromes; the perfect Golay code; Reed–Solomon codes as polynomials over GF(256) and why they handle bursts; convolutional codes and Viterbi’s dynamic-programming decoder, with hard and soft decisions; concatenated codes and interleaving; and Shannon’s limit. Bit error rates for the codes Voyager used, from simulation, and an interactive that sends a picture through a noisy channel.">
+<meta property="og:image" content="https://paulmilne.github.io/explainers/error-correcting-codes/fig_ber.png">
+<meta property="og:site_name" content="math-blog">
+<meta property="og:image:height" content="720">
+<meta property="og:image:width" content="1290">
+<meta name="twitter:title" content="Error-Correcting Codes – math-blog">
+<meta name="twitter:description" content="An explainer on error-correcting codes, written to support the Voyager series. The noisy channel and Eb/N0; Hamming distance and what it lets a code detect and correct; the Hamming (7,4) code, parity checks and syndromes; the perfect Golay code; Reed–Solomon codes as polynomials over GF(256) and why they handle bursts; convolutional codes and Viterbi’s dynamic-programming decoder, with hard and soft decisions; concatenated codes and interleaving; and Shannon’s limit. Bit error rates for the codes Voyager used, from simulation, and an interactive that sends a picture through a noisy channel.">
+<meta name="twitter:image" content="https://paulmilne.github.io/explainers/error-correcting-codes/fig_ber.png">
+<meta name="twitter:image-height" content="720">
+<meta name="twitter:image-width" content="1290">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+
+<body class="nav-fixed quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top quarto-banner">
+    <nav class="navbar navbar-expand-xl " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">math-blog</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../index.html"> 
+<span class="menu-text">Posts</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../explainers/index.html"> 
+<span class="menu-text">Explainers</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../papers/index.html"> 
+<span class="menu-text">Papers</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-maths" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Maths</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-maths">    
+        <li>
+    <a class="dropdown-item" href="../../probability/index.html">
+ <span class="dropdown-text">Probability</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../geb/index.html">
+ <span class="dropdown-text">GEB</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../intelligence/index.html">
+ <span class="dropdown-text">Intelligence</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../complexity/index.html">
+ <span class="dropdown-text">Complexity</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-physics--space" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Physics &amp; Space</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-physics--space">    
+        <li>
+    <a class="dropdown-item" href="../../cosmology/index.html">
+ <span class="dropdown-text">Cosmology</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../astronomy/index.html">
+ <span class="dropdown-text">Astronomy</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../space/index.html">
+ <span class="dropdown-text">Space</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../mechanics/index.html">
+ <span class="dropdown-text">Mechanics</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-engineering" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Engineering</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-engineering">    
+        <li>
+    <a class="dropdown-item" href="../../electronics/index.html">
+ <span class="dropdown-text">Electronics</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../ai/index.html">
+ <span class="dropdown-text">AI</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../../economics/index.html"> 
+<span class="menu-text">Economics</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../sci-fi/index.html"> 
+<span class="menu-text">Sci-Fi</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../about.html"> 
+<span class="menu-text">About</span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://www.linkedin.com/in/paulmilne/"> <i class="bi bi-linkedin" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/paulmilne"> <i class="bi bi-github" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<header id="title-block-header" class="quarto-title-block default page-columns page-full">
+  <div class="quarto-title-banner page-columns page-full">
+    <div class="quarto-title column-body">
+      <h1 class="title">Error-Correcting Codes</h1>
+            <p class="subtitle lead">How adding carefully chosen redundancy lets a receiver correct errors it cannot see: Hamming and Golay codes, Reed–Solomon codes over finite fields, convolutional codes and the Viterbi algorithm, concatenation, and the Shannon limit that bounds them all</p>
+                  <div>
+        <div class="description">
+          An explainer on error-correcting codes, written to support the Voyager series. The noisy channel and Eb/N0; Hamming distance and what it lets a code detect and correct; the Hamming (7,4) code, parity checks and syndromes; the perfect Golay code; Reed–Solomon codes as polynomials over GF(256) and why they handle bursts; convolutional codes and Viterbi’s dynamic-programming decoder, with hard and soft decisions; concatenated codes and interleaving; and Shannon’s limit. Bit error rates for the codes Voyager used, from simulation, and an interactive that sends a picture through a noisy channel.
+        </div>
+      </div>
+                          <div class="quarto-categories">
+                <div class="quarto-category">explainer</div>
+                <div class="quarto-category">information theory</div>
+                <div class="quarto-category">coding theory</div>
+                <div class="quarto-category">voyager</div>
+              </div>
+                  </div>
+  </div>
+    
+  
+  <div class="quarto-title-meta">
+
+      <div>
+      <div class="quarto-title-meta-heading">Author</div>
+      <div class="quarto-title-meta-contents">
+               <p>Paul Milne </p>
+            </div>
+    </div>
+      
+      <div>
+      <div class="quarto-title-meta-heading">Published</div>
+      <div class="quarto-title-meta-contents">
+        <p class="date">November 20, 2026</p>
+      </div>
+    </div>
+    
+      
+    </div>
+    
+  
+  </header><div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#the-channel" id="toc-the-channel" class="nav-link active" data-scroll-target="#the-channel">The channel</a></li>
+  <li><a href="#distance" id="toc-distance" class="nav-link" data-scroll-target="#distance">Distance</a></li>
+  <li><a href="#hamming-codes" id="toc-hamming-codes" class="nav-link" data-scroll-target="#hamming-codes">Hamming codes</a></li>
+  <li><a href="#the-golay-code" id="toc-the-golay-code" class="nav-link" data-scroll-target="#the-golay-code">The Golay code</a></li>
+  <li><a href="#reedsolomon-codes" id="toc-reedsolomon-codes" class="nav-link" data-scroll-target="#reedsolomon-codes">Reed–Solomon codes</a></li>
+  <li><a href="#convolutional-codes-and-the-viterbi-algorithm" id="toc-convolutional-codes-and-the-viterbi-algorithm" class="nav-link" data-scroll-target="#convolutional-codes-and-the-viterbi-algorithm">Convolutional codes and the Viterbi algorithm</a></li>
+  <li><a href="#concatenation-and-interleaving" id="toc-concatenation-and-interleaving" class="nav-link" data-scroll-target="#concatenation-and-interleaving">Concatenation and interleaving</a></li>
+  <li><a href="#shannons-limit" id="toc-shannons-limit" class="nav-link" data-scroll-target="#shannons-limit">Shannon’s limit</a></li>
+  <li><a href="#try-it" id="toc-try-it" class="nav-link" data-scroll-target="#try-it">Try it</a></li>
+  <li><a href="#summary" id="toc-summary" class="nav-link" data-scroll-target="#summary">Summary</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content quarto-banner-title-block" id="quarto-document-content">
+
+
+
+
+
+<style>
+.ec-wrap { display: flex; flex-direction: column; gap: .55rem; margin: 1rem 0; max-width: 760px; }
+.ec-ctl { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: end; font-size: .85rem; }
+.ec-lab { display: flex; flex-direction: column; gap: .1rem; min-width: 14rem; flex: 1; } .ec-lab input { width: 100%; }
+.ec-sel { font-size: .82rem; padding: .15rem; }
+.ec-btn { font-size: .8rem; padding: .2rem .55rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.ec-row { display: flex; flex-wrap: wrap; gap: .6rem; }
+.ec-fig { margin: 0; display: flex; flex-direction: column; align-items: center; gap: .2rem; font-size: .78rem; }
+.ec-canvas { width: 200px; height: 200px; image-rendering: pixelated; border: 1px solid #ddd; border-radius: 4px; }
+.ec-info { font-size: .85rem; }
+</style>
+<p>A signal crossing billions of kilometres arrives buried in noise. Some of the bits it carries will be received wrong, and the receiver cannot tell which. An <strong>error-correcting code</strong> adds redundancy in a structured way so that the receiver can work out which bits are wrong and fix them. This explainer covers the codes that made <a href="../../space/voyager-4-communications/index.html">Voyager’s communications</a> possible, and the theory behind them. It builds on the <a href="../../explainers/entropy-and-information/index.html">entropy and information</a> explainer, which introduces channel capacity.</p>
+<section id="the-channel" class="level2">
+<h2 class="anchored" data-anchor-id="the-channel">The channel</h2>
+<p>A deep-space link sends each bit as a short burst of radio wave whose phase is flipped by 180° for a 1: binary phase-shift keying, or BPSK. The receiver measures a voltage of <span class="math inline">\(+\sqrt{E}\)</span> or <span class="math inline">\(-\sqrt{E}\)</span>, plus Gaussian noise. The quantity that matters is the ratio of the energy per information bit <span class="math inline">\(E_b\)</span> to the noise power per hertz of bandwidth <span class="math inline">\(N_0\)</span>, written <span class="math inline">\(E_b/N_0\)</span> and usually given in decibels. Without coding, the receiver decides by the sign of what it sees, and the probability of a wrong decision is</p>
+<p><span class="math display">\[
+p = Q\left(\sqrt{2E_b/N_0}\right),
+\]</span></p>
+<p>where <span class="math inline">\(Q\)</span> is the tail of the standard normal distribution. To get one error in <span class="math inline">\(10^5\)</span> bits needs <span class="math inline">\(E_b/N_0 = 9.6\)</span> dB, about nine times as much energy per bit as noise per hertz.</p>
+<p>A code with <strong>rate</strong> <span class="math inline">\(R = k/n\)</span> turns <span class="math inline">\(k\)</span> information bits into <span class="math inline">\(n\)</span> transmitted symbols. If the transmitter power is fixed, each symbol gets only <span class="math inline">\(R\)</span> times the energy of an information bit, so each symbol is more likely to be received wrong. A code helps only if it corrects more errors than its extra symbols cause. Good codes do so by a wide margin.</p>
+</section>
+<section id="distance" class="level2">
+<h2 class="anchored" data-anchor-id="distance">Distance</h2>
+<p>The simplest code repeats each bit three times and takes a majority vote. It corrects any single error in a group of three, but at a rate of only ⅓. The reason it works is <strong>distance</strong>. The <strong>Hamming distance</strong> between two strings is the number of positions in which they differ. The two codewords 000 and 111 are at distance 3, so a single error leaves a received word closer to the codeword that was sent than to the other.</p>
+<p>In general, if every pair of codewords is at least distance <span class="math inline">\(d\)</span> apart, a decoder that picks the nearest codeword:</p>
+<ul>
+<li>can <strong>detect</strong> up to <span class="math inline">\(d - 1\)</span> errors, since no error pattern that small turns one codeword into another;</li>
+<li>can <strong>correct</strong> up to <span class="math inline">\(t = \lfloor (d-1)/2 \rfloor\)</span> errors, since balls of radius <span class="math inline">\(t\)</span> round the codewords do not overlap.</li>
+</ul>
+<p>The art is to find codes with large distance, high rate, and a decoder faster than comparing against every codeword.</p>
+</section>
+<section id="hamming-codes" class="level2">
+<h2 class="anchored" data-anchor-id="hamming-codes">Hamming codes</h2>
+<p>In 1950 Richard Hamming, frustrated by a relay computer at Bell Labs that stopped on errors over the weekend, found the first efficient code. The <strong>Hamming (7,4) code</strong> sends 4 data bits <span class="math inline">\(d_1 \ldots d_4\)</span> with 3 parity bits. Draw three overlapping circles, put the data bits in the overlaps and a parity bit in each circle’s own region, and choose each parity bit so that its circle holds an even number of 1s.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="fig_hamming.png" class="img-fluid figure-img"></p>
+<figcaption>The Hamming (7,4) code as three circles. Left: the codeword for 1011. Right: a single error in d₂ makes circles A and C odd and leaves B even. The only position inside A and C but outside B is d₂, so the decoder flips it back.</figcaption>
+</figure>
+</div>
+<p>Any single error makes a unique set of circles odd, which identifies its position. In algebraic terms, the code is the set of 7-bit vectors <span class="math inline">\(\mathbf{c}\)</span> with <span class="math inline">\(H\mathbf{c} = \mathbf{0}\)</span> (mod 2) for a <span class="math inline">\(3 \times 7\)</span> <strong>parity-check matrix</strong> <span class="math inline">\(H\)</span> whose columns are the seven non-zero 3-bit patterns. For a received word <span class="math inline">\(\mathbf{r} = \mathbf{c} + \mathbf{e}\)</span>, the <strong>syndrome</strong> <span class="math inline">\(H\mathbf{r} = H\mathbf{e}\)</span> depends only on the error, and for a single error it equals the column of <span class="math inline">\(H\)</span> at the error’s position. The minimum distance is 3, so it corrects one error per block.</p>
+<p>The Hamming code is <strong>perfect</strong>: the <span class="math inline">\(2^4 = 16\)</span> spheres of radius 1 round the codewords, each containing <span class="math inline">\(1 + 7 = 8\)</span> words, exactly fill all <span class="math inline">\(2^7 = 128\)</span> words of length 7. No word is wasted.</p>
+</section>
+<section id="the-golay-code" class="level2">
+<h2 class="anchored" data-anchor-id="the-golay-code">The Golay code</h2>
+<p>Perfect codes are rare. Apart from the Hamming codes and trivial cases, there is only one binary perfect code that corrects more than one error, found by Marcel Golay in 1949: the <strong>(23,12) Golay code</strong>, with minimum distance 7. Spheres of radius 3 round its <span class="math inline">\(2^{12}\)</span> codewords contain <span class="math inline">\(1 + 23 + 253 + 1771 = 2048 = 2^{11}\)</span> words each, and <span class="math inline">\(2^{12} \times 2^{11} = 2^{23}\)</span>. Adding an overall parity bit gives the <strong>extended Golay code (24,12)</strong>, with distance 8, which corrects any 3 errors in 24 bits and detects 4. It is one of the most remarkable objects in mathematics: its symmetry group is the Mathieu group <span class="math inline">\(M_{24}\)</span>, one of the sporadic simple groups, and it leads to the Leech lattice, the densest packing of spheres in 24 dimensions.</p>
+<p>Voyager used the extended Golay code to protect image data at Jupiter and Saturn, decoded by syndrome lookup: the 4,096 possible syndromes map to the 2,325 error patterns of weight 3 or less, with the rest flagged as uncorrectable.</p>
+</section>
+<section id="reedsolomon-codes" class="level2">
+<h2 class="anchored" data-anchor-id="reedsolomon-codes">Reed–Solomon codes</h2>
+<p>Errors in real channels often come in <strong>bursts</strong>. A code that corrects 3 isolated bit errors can be defeated by 4 adjacent ones. In 1960 Irving Reed and Gustave Solomon described codes that work on <strong>symbols</strong> of several bits rather than single bits, so that a burst of errors within one symbol costs only one symbol error.</p>
+<p>The idea is polynomial interpolation. Treat each 8-bit byte as an element of the <strong>finite field</strong> <span class="math inline">\(\mathrm{GF}(2^8)\)</span>, which has 256 elements and supports addition, multiplication and division. Take <span class="math inline">\(k\)</span> message symbols as the coefficients of a polynomial <span class="math inline">\(m(x)\)</span> of degree less than <span class="math inline">\(k\)</span>, and transmit its values at <span class="math inline">\(n\)</span> distinct points of the field. Any <span class="math inline">\(k\)</span> correct values determine the polynomial, and two different polynomials of degree less than <span class="math inline">\(k\)</span> agree in at most <span class="math inline">\(k - 1\)</span> points, so two codewords differ in at least <span class="math inline">\(n - k + 1\)</span> positions. That is the largest distance any code with these <span class="math inline">\(n\)</span> and <span class="math inline">\(k\)</span> can have (the Singleton bound), so Reed–Solomon codes are <strong>maximum distance separable</strong>.</p>
+<p>The code Voyager adopted for Uranus and Neptune, later standardised for deep-space use, is <strong>RS(255,223)</strong>: 223 data bytes and 32 check bytes. With distance 33, it corrects any 16 wrong bytes in a block of 255, whatever happens to the bits within them. Decoding finds the error positions and values by solving for an error-locator polynomial, efficiently with the Berlekamp–Massey algorithm. The same family of codes protects CDs, DVDs, QR codes and hard disks.</p>
+</section>
+<section id="convolutional-codes-and-the-viterbi-algorithm" class="level2">
+<h2 class="anchored" data-anchor-id="convolutional-codes-and-the-viterbi-algorithm">Convolutional codes and the Viterbi algorithm</h2>
+<p>Block codes treat each block separately. A <strong>convolutional code</strong> instead passes the data through a shift register and, for each input bit, sends the parity of a few fixed patterns of the recent bits. Voyager’s code has constraint length 7 and rate ½: each data bit produces two symbols, computed from the current bit and the previous six, using the generator patterns 171 and 133 (in octal).</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="fig_conv.png" class="img-fluid figure-img"></p>
+<figcaption>The rate-½, constraint-length-7 convolutional encoder used by Voyager and many later missions. Each output is the exclusive-or of the register positions marked by its generator.</figcaption>
+</figure>
+</div>
+<p>The encoder has <span class="math inline">\(2^6 = 64\)</span> states, the previous six bits. Its possible outputs over time form a <strong>trellis</strong>, a graph with 64 nodes at each time step and two branches leaving each, and every possible message is a path through it. Decoding means finding the path whose symbols best match what was received. In 1967 Andrew Viterbi showed that this can be done by <strong>dynamic programming</strong>: at each step, for each state, keep only the best path that reaches it, since any continuation of a worse path into that state would be worse too. The work grows linearly with the length of the message rather than exponentially.</p>
+<p>The Viterbi decoder can use <strong>soft decisions</strong>: rather than first turning each received voltage into a 0 or 1, it uses the voltage itself, so that a symbol received as <span class="math inline">\(+0.05\)</span> counts much less than one received as <span class="math inline">\(+1.2\)</span>. Soft decisions are worth about 2 dB. The result: Voyager’s convolutional code reaches an error rate of <span class="math inline">\(10^{-5}\)</span> at about 4.4 dB, against 9.6 dB uncoded, a coding gain of over 5 dB, or a factor of more than three in data rate for the same link.</p>
+</section>
+<section id="concatenation-and-interleaving" class="level2">
+<h2 class="anchored" data-anchor-id="concatenation-and-interleaving">Concatenation and interleaving</h2>
+<p>When a Viterbi decoder makes a mistake, it follows a wrong path for a while before rejoining the right one, so its output errors come in short bursts. That makes it a natural partner for a Reed–Solomon code, which shrugs off bursts within a byte. In a <strong>concatenated</strong> system, proposed by David Forney in 1966, the data are first encoded with Reed–Solomon (the <strong>outer</strong> code) and then with the convolutional code (the <strong>inner</strong> code). The decoder reverses the order. An <strong>interleaver</strong> between the two spreads the bytes of each Reed–Solomon block apart in the transmitted stream, so that one long burst from the Viterbi decoder lands as single errors in several different blocks.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="fig_ber.png" class="img-fluid figure-img"></p>
+<figcaption>Bit error rate after decoding against Eb/N0 per information bit, simulated here for the codes Voyager used: hard-decision Hamming and Golay codes, the convolutional code with soft-decision Viterbi decoding, and the concatenated Reed–Solomon and convolutional system (assuming ideal interleaving). The Reed–Solomon curve includes its overhead of 255/223. The concatenated system falls from an error rate of about 10⁻³ to below 10⁻⁸ within half a decibel.</figcaption>
+</figure>
+</div>
+<p>The simulation shows why this mattered. Hamming and Golay codes, decoded from hard decisions, buy a decibel or two at useful error rates. The convolutional code buys about five. The concatenated system has an extremely steep curve: below about 2 dB it is useless, and by 2.6 dB it is almost perfect.</p>
+</section>
+<section id="shannons-limit" class="level2">
+<h2 class="anchored" data-anchor-id="shannons-limit">Shannon’s limit</h2>
+<p>How good could a code be? Claude Shannon’s 1948 theorem says that a channel with bandwidth <span class="math inline">\(B\)</span> and signal-to-noise ratio <span class="math inline">\(S/N\)</span> can carry information with arbitrarily small error at any rate below its <strong>capacity</strong>,</p>
+<p><span class="math display">\[
+C = B \log_2\left(1 + \frac{S}{N}\right) \text{ bits per second},
+\]</span></p>
+<p>and at no rate above it. Writing the signal power as <span class="math inline">\(E_b\)</span> times the bit rate and letting the bandwidth grow without limit gives the smallest <span class="math inline">\(E_b/N_0\)</span> at which reliable communication is possible at all:</p>
+<p><span class="math display">\[
+\frac{E_b}{N_0} \ge \ln 2 \approx 0.693, \text{ or } -1.59 \text{ dB}.
+\]</span></p>
+<p>For a code of rate ½ with BPSK, the limit is about 0.19 dB. Voyager’s concatenated system needed about 2.5 dB. For forty years after Shannon, getting much closer seemed out of reach. Then <strong>turbo codes</strong> (Berrou, Glavieux and Thitimajshima, 1993) and the rediscovery of <strong>low-density parity-check codes</strong> (invented by Robert Gallager in 1962, and forgotten because they needed more computing than 1960s hardware could provide) came within a fraction of a decibel of the limit. Both use iterative decoding, passing soft estimates back and forth until they agree. They are used by most deep-space missions launched since the 2000s, and in mobile phones and Wi-Fi.</p>
+</section>
+<section id="try-it" class="level2">
+<h2 class="anchored" data-anchor-id="try-it">Try it</h2>
+<p>Send a picture of a planet through a noisy channel. Each 8-bit pixel becomes 8 bits, transmitted as BPSK with Gaussian noise. The energy per information bit is held fixed, so the coded transmission has to share that energy among more symbols. Compare the uncoded picture with the decoded one as you change <span class="math inline">\(E_b/N_0\)</span>, and compare the codes. At around 3 dB the convolutional code with Viterbi decoding is almost clean while the uncoded picture is speckled; at low values every code fails, and the coded pictures can be worse than uncoded, because the code cannot correct the errors its extra symbols have made more likely.</p>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb1" data-startfrom="168" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 167;"><span id="cb1-168"><a href="#cb1-168" aria-hidden="true" tabindex="-1"></a>eccView <span class="op">=</span> {</span>
+<span id="cb1-169"><a href="#cb1-169" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> host <span class="op">=</span> htl<span class="op">.</span><span class="fu">html</span><span class="vs">`&lt;div&gt;&lt;/div&gt;`</span><span class="op">;</span></span>
+<span id="cb1-170"><a href="#cb1-170" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> mod <span class="op">=</span> <span class="cf">await</span> <span class="im">import</span>(<span class="kw">new</span> <span class="fu">URL</span>(<span class="st">"ecc.js"</span><span class="op">,</span> <span class="bu">document</span><span class="op">.</span><span class="at">baseURI</span>)<span class="op">.</span><span class="at">href</span>)<span class="op">;</span></span>
+<span id="cb1-171"><a href="#cb1-171" aria-hidden="true" tabindex="-1"></a>  mod<span class="op">.</span><span class="fu">mountECC</span>(host)<span class="op">;</span></span>
+<span id="cb1-172"><a href="#cb1-172" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> host<span class="op">;</span></span>
+<span id="cb1-173"><a href="#cb1-173" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div id="ojs-cell-1" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+</section>
+<section id="summary" class="level2">
+<h2 class="anchored" data-anchor-id="summary">Summary</h2>
+<ul>
+<li>A code with minimum distance <span class="math inline">\(d\)</span> corrects <span class="math inline">\(\lfloor (d-1)/2 \rfloor\)</span> errors. Rate is the price: each coded symbol carries less energy.</li>
+<li>Hamming codes correct one error with parity checks and a syndrome; the extended Golay code corrects three in 24 bits, and is one of only a handful of perfect codes.</li>
+<li>Reed–Solomon codes treat bytes as elements of GF(256) and messages as polynomials; RS(255,223) corrects any 16 bad bytes, which makes it robust to bursts.</li>
+<li>Convolutional codes are decoded by the Viterbi algorithm, dynamic programming over a trellis, using soft decisions for about 2 dB extra.</li>
+<li>Concatenating Reed–Solomon outside a convolutional code, with interleaving, took Voyager to within about 2.5 dB of the Shannon limit; turbo and LDPC codes now come within a fraction of a decibel.</li>
+</ul>
+<p><em>Code: <a href="https://github.com/paulmilne/paulmilne.github.io/tree/main/src/voyager"><code>src/voyager/ecc.py</code></a> for the simulations and <code>figs_ecc.py</code> for the diagrams. The interactive is <code>ecc.js</code> in this explainer’s folder.</em></p>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<ul>
+<li>C. E. Shannon, “A mathematical theory of communication”, <em>Bell System Technical Journal</em> 27, 379 and 623 (1948).</li>
+<li>R. W. Hamming, “Error detecting and error correcting codes”, <em>Bell System Technical Journal</em> 29, 147 (1950).</li>
+<li>M. J. E. Golay, “Notes on digital coding”, <em>Proceedings of the IRE</em> 37, 657 (1949).</li>
+<li>I. S. Reed and G. Solomon, “Polynomial codes over certain finite fields”, <em>Journal of SIAM</em> 8, 300 (1960).</li>
+<li>A. J. Viterbi, “Error bounds for convolutional codes and an asymptotically optimum decoding algorithm”, <em>IEEE Transactions on Information Theory</em> 13, 260 (1967).</li>
+<li>G. D. Forney, <em>Concatenated Codes</em> (MIT Press, 1966).</li>
+<li>C. Berrou, A. Glavieux and P. Thitimajshima, “Near Shannon limit error-correcting coding and decoding: turbo-codes”, <em>Proceedings of ICC ’93</em>, 1064 (1993).</li>
+<li>R. G. Gallager, “Low-density parity-check codes”, <em>IRE Transactions on Information Theory</em> 8, 21 (1962).</li>
+<li>F. J. MacWilliams and N. J. A. Sloane, <em>The Theory of Error-Correcting Codes</em> (North-Holland, 1977).</li>
+<li>R. J. McEliece and L. Swanson, “Reed–Solomon codes and the exploration of the solar system”, in <em>Reed–Solomon Codes and Their Applications</em> (IEEE Press, 1994).</li>
+</ul>
+
+
+</section>
+
+</main> <!-- /main -->
+<script type="ojs-module-contents">
+eyJjb250ZW50cyI6W3sibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtMSIsImlubGluZSI6ZmFsc2UsInNvdXJjZSI6ImVjY1ZpZXcgPSB7XG4gIGNvbnN0IGhvc3QgPSBodGwuaHRtbGA8ZGl2PjwvZGl2PmA7XG4gIGNvbnN0IG1vZCA9IGF3YWl0IGltcG9ydChuZXcgVVJMKFwiZWNjLmpzXCIsIGRvY3VtZW50LmJhc2VVUkkpLmhyZWYpO1xuICBtb2QubW91bnRFQ0MoaG9zdCk7XG4gIHJldHVybiBob3N0O1xufVxuIn1dfQ==
+</script>
+<script type="module">
+if (window.location.protocol === "file:") { alert("The OJS runtime does not work with file:// URLs. Please use a web server to view this document."); }
+window._ojs.paths.runtimeToDoc = "../../explainers/error-correcting-codes";
+window._ojs.paths.runtimeToRoot = "../..";
+window._ojs.paths.docToRoot = "../..";
+window._ojs.selfContained = false;
+window._ojs.runtime.interpretFromScriptTags();
+</script>
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+        const codeEl = trigger.previousElementSibling.cloneNode(true);
+        for (const childEl of codeEl.children) {
+          if (isCodeAnnotation(childEl)) {
+            childEl.remove();
+          }
+        }
+        return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/paulmilne\.github\.io");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>
