@@ -1,0 +1,1 @@
+(async () => { const b = await p.$$('.wc-b'); await b[4].click(); await p.waitForTimeout(200); const n = await p.$$('.wc-n'); const bb = await n[0].boundingBox(); await p.mouse.move(bb.x + 5, bb.y + 5); await p.mouse.down(); await p.mouse.move(bb.x + 65, bb.y + 5); await p.mouse.up(); })()

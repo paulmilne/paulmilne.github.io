@@ -1,0 +1,1 @@
+(async () => { const t = await p.$$('.wx-tile'); await t[4].click(); await p.waitForTimeout(200); const ch = await p.$$('.wx-chip'); await ch[2].click(); const c = await p.$$('canvas'); const bb = await c[0].boundingBox(); await p.mouse.move(bb.x + bb.width * 0.7, bb.y + 90); })()

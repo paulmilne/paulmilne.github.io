@@ -1,0 +1,163 @@
+---
+title: "Capitalism: A Stress Test, Part 6b: Perception and the Wealth Machine"
+subtitle: "Is pessimism about capitalism a Western phenomenon, and does it match the data? Survey results from 36 countries against income growth, a draw-your-own-guess test, and a stock-and-flow model in R of why wealth has grown so much faster than income"
+description: "Part 6b of a data-driven series testing claims about capitalism. In Pew's 2024 survey of 36 countries, an average of 73% in ten Western countries expected children to be worse off than their parents, against 46% in the 22 countries outside the rich world; Japan and Korea were as gloomy, and India, Bangladesh and Indonesia the most optimistic. Pessimism tracks slow growth: a percentage point less median income growth a year goes with about five points more pessimism, even allowing for how rich a country is. But hostility to capitalism itself is not Western: in Edelman's 2020 survey it was highest in Thailand and India. Within rich countries, measured inequality does not explain who is most pessimistic. A stock-and-flow model of wealth relative to income (R, deSolve), fitted to 1980–2007 and tested on 2008–2024, attributes about a third of the rise in Western wealth ratios to slower growth, more in continental Europe. With a draw-your-own-guess chart and an interactive version of the model."
+image: fig_pessimism_growth.png
+author: "Paul Milne"
+date: "2026-11-22"
+categories: [economics, capitalism, public opinion, wealth, system dynamics]
+resources:
+  - drawit.js
+  - wealthcalc.js
+  - west_data.js
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+[Part 6a](../capitalism-6a-the-west/index.qmd) reran the series' four claims for ten Western countries. It found that median incomes there grew about half as fast after 2007 as before, that the top 1% pulled ahead mainly before 2007, and that private wealth roughly doubled relative to national income everywhere, favouring older owners. This part asks two further questions:
+
+1. **Is pessimism about capitalism mainly Western**, and does it follow what actually happened in each country?
+2. **Why has wealth grown so much faster than income?** A small stock-and-flow model separates slow growth from capital gains.
+
+## Is the pessimism Western?
+
+In spring 2024 the Pew Research Center asked adults in 36 countries whether, when children in their country grow up, they will be better or worse off financially than their parents.
+
+- **The ten Western countries in this series:** an average of **73%** said worse off. The figure was highest in France (81%), Italy, the UK and Australia (79%), and Canada (78%). It was lowest in Sweden (58%) and Germany (61%).
+- **The 22 countries outside the rich world** (all except the ten Western countries, Japan, Korea, Israel and Singapore): an average of **46%**.
+- **Least pessimistic:** India (19%), Bangladesh (20%), Indonesia (22%) and Poland (31%).
+
+So the pessimism is concentrated in the rich West, as you suggested, but it is not only Western. **Japan (77%)** and **South Korea (66%)** are as gloomy as Western Europe, and so are Greece, Turkey, South Africa and Kenya. It is concentrated in rich countries, and in poorer ones that have grown slowly.
+
+Pessimism about the next generation is not the same as hostility to capitalism. In Edelman's 2020 Trust Barometer, 56% of people across 28 countries agreed that "capitalism as it exists today does more harm than good in the world". The countries most hostile were **Thailand (75%), India (74%) and France (69%)**; the least hostile were **Japan (35%)**, Hong Kong, South Korea, and the **US and Canada (47%)**. Indians are the most optimistic about their children and among the most critical of capitalism. Americans are pessimistic about their children but less hostile to the system than most. The specific worry in the opening paragraph, that the system no longer serves most people, is Western and rich-world. Distrust of "capitalism" as a label is not.
+
+## Draw what you think happened
+
+Before looking at the data: what do you think happened to the typical adult's income in your country after the 2007 financial crisis? Choose a country, drag across the shaded area to sketch your guess, then reveal the data. The line is median post-tax income per adult, 2000 = 100, from the World Inequality Database.
+
+```{ojs}
+//| echo: false
+dwView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("drawit.js", document.baseURI).href);
+  mod.mountDrawIt(host);
+  return host;
+}
+```
+
+## Does the pessimism follow the data?
+
+![Share of adults who expect children to be worse off than their parents (Pew, spring 2024) against the annual growth of median income from household surveys (World Bank PIP, left) and of GDP per head (right), 2004–2023. Blue: the ten Western countries; purple: other rich countries.](fig_pessimism_growth.png){width=100%}
+
+Across the 36 countries there is a clear relationship. Where incomes grew slowly over the past twenty years, people expect their children to be worse off:
+
+- The rank correlation is **−0.54** with median income growth (34 countries with survey data, p = 0.001), and **−0.68** with growth of GDP per head (36 countries).
+- The ten Western countries average median growth of **1.2% a year** since 2004, against **2.8%** for the 22 countries outside the rich world.
+- Controlling for how rich a country is, a regression gives about **5 points more pessimism for each percentage point less growth a year** (p = 0.003). Richer countries are also more pessimistic at the same growth rate, perhaps because they have more to lose, or because they compare with their own faster past rather than with other countries.
+
+The two variables explain about half the variation between countries. On this evidence the Western mood is not a misperception: it is roughly what you would expect from the slow growth people have lived through.
+
+![Rank correlation, across the twelve rich countries, between the share expecting children to be worse off and seven measures from Part 6a. None is statistically clear with twelve countries.](fig_within_rich.png){width=80%}
+
+Within the rich world, however, the measured trends explain little:
+
+- **Inequality:** the share expecting children to be worse off is unrelated to the top 1% income share, its rise since 1980, or the rise in wealth concentration. France has the most pessimism (81%) and one of the smaller rises in the top 1% share. Sweden has the least among Western countries (58%) and the largest rise in wealth concentration.
+- **Growth:** the only signals are from median income growth since 2007 (−0.50) and the rise in house prices relative to income (+0.37), and neither is significant with twelve countries.
+- **Perceived inequality:** Pew itself found that, *within* countries, people who see the gap between rich and poor as a very big problem are much more pessimistic about the next generation. Perceived inequality matters more than measured inequality for this question.
+
+## The wealth machine
+
+Part 6a's clearest common finding was that private wealth roughly doubled relative to national income in every country. Wealth is a stock; income is a flow. A minimal stock-and-flow model shows what drives the ratio between them, written in R with the `deSolve` package like the models in Parts 3 and 4.
+
+- **Stock:** private wealth $W$.
+- **Inflows:** new saving, a share $s$ of national income $Y$; and real capital gains, a rate $q$ on existing wealth (houses and shares rising faster than consumer prices).
+- **Income:** $Y$ grows at the observed real rate $g(t)$ for each country and year.
+
+![The model as a stock-and-flow and causal-loop diagram. Saving and capital gains fill the stock of wealth; growth in income dilutes the ratio of wealth to income. Loop R1 (compounding) pushes the ratio up; loop B1 (dilution by growth) holds it back. Which loop dominates depends on whether income growth *g* exceeds the capital-gains rate *q*. The chain on the right summarises Part 6a's evidence; its last link is a hypothesis.](fig_wealth_cld.svg){width=100%}
+
+Writing $\beta = W/Y$ for the wealth-to-income ratio,
+
+$$\frac{d\beta}{dt} = s + (q - g)\,\beta, \qquad \beta^{*} = \frac{s}{g - q} \text{ when } g > q.$$
+
+The ratio settles at $\beta^*$ if income grows faster than capital gains. **Slower growth raises the ceiling**, and if $q \ge g$ there is no ceiling at all: wealth keeps rising relative to income. This is the logic behind Piketty's $\beta = s/g$, with capital gains added.
+
+The data cannot separate saving from capital gains: more of either raises wealth in the same way. So I fixed the saving rate at 10% of national income, typical of rich countries in Piketty and Zucman's estimates, and fitted only $q$, then repeated everything with $s$ at 7% and 13%. To test the model, I fitted it to 1980–2007 only and ran it forward to 2024.
+
+![Private wealth relative to national income: data (black), the model fitted to 1980–2024 (blue), the model fitted to 1980–2007 and run forward (orange dashed), and a counterfactual in which income kept growing at its 1971–90 rate after 1990 (green dotted).](fig_wealth_model.png){width=100%}
+
+| country | fitted real capital gains, *q* (% a year) | error 1980–2007, in sample (%) | error 2008–2024, out of sample (%) | share of the rise due to slower growth |
+|---|---|---|---|---|
+| United States | 1.5 | 6 | 10 | 36% |
+| United Kingdom | 1.1 | 6 | 12 | 20% |
+| Germany | 0.3 | 6 | 13 | 59% |
+| France | 0.9 | 11 | 18 | 60% |
+| Italy | 1.5 | 5 | 44 | 66% |
+| Spain | 1.7 | 13 | 19 | 61% |
+| Netherlands | 0.8 | 5 | 4 | 12% |
+| Sweden | 0.4 | 17 | 41 | about 0 |
+| Canada | 1.7 | 6 | 9 | 34% |
+| Australia | 2.4 | 7 | 8 | 6% |
+| Japan | 1.3 | 15 | 72 | over 100% |
+| South Korea | 5.0 | 7 | 33 | over 100% |
+
+: Fitted model by country. Errors are mean absolute percentage errors against the data. The last column compares the model's 2024 value with a run in which income kept growing at its 1971–90 rate; over 100% means that with the old growth rate the model's wealth ratio would have *fallen* below its 1980 level, as in Japan and Korea where growth was very fast before 1990. {tbl-colwidths="[18,22,20,20,20]"}
+
+**The model works well for the US, the UK, Germany, Canada, Australia and the Netherlands**, predicting 2008–2024 to within 4–13% from parameters fitted before the crisis. It fails for Italy, where wealth stopped rising, and for Sweden, Japan and Korea, where it rose or fell for reasons the model does not have (Japan's 1980s bubble and its collapse; in Sweden, a rise much faster than saving and income growth can account for). A one-stock model with a constant capital-gains rate cannot capture booms and busts.
+
+The counterfactual is more robust than the fit. Across the ten Western countries, the median share of the rise in the wealth ratio due to slower income growth is **about 35%**, and it barely changes with the assumed saving rate (34–36% for $s$ between 7% and 13%). The split differs sharply between two groups:
+
+- **Continental Europe** (Germany, France, Spain, Italy): about **60%** of the rise comes from **slow growth**. Wealth looks large mainly because income has grown so little.
+- **The English-speaking countries and the Netherlands:** most of the rise comes from **saving and capital gains**, which mostly means house prices. That is especially true in Australia, where income growth hardly slowed.
+
+Since 2008, recent growth has been at or below the fitted capital-gains rate in the UK, France, Italy, Spain, Australia, Japan and Korea. In the model, that means those countries have no ceiling on wealth relative to income until growth recovers or asset prices stop outrunning incomes.
+
+Try it below. Drag the blue numbers, or load a country.
+
+```{ojs}
+//| echo: false
+wcView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("wealthcalc.js", document.baseURI).href);
+  mod.mountWealth(host);
+  return host;
+}
+```
+
+The interactive solves the same equation in closed form. It matches the R solution to within $10^{-13}$.
+
+### Why this matters for the young
+
+The model has no age in it, but the consequence is easy to see. When wealth is six times income rather than three, a household starting from nothing needs twice as many years of saving to buy the same share of the country's assets, and the people who already own them gain. That is consistent with Part 6a's finding that pensioners' incomes rose relative to the young in most countries, and with the collapse in home ownership at 30 in the UK. A pessimistic answer to Pew's question about children is a reasonable reading of this arithmetic: income from work grows slowly, and assets are increasingly out of reach without inheritance.
+
+## The case against
+
+- **Surveys measure mood, not welfare.** Answers to Pew's question move with the news, with partisanship (Pew found big gaps between government supporters and opponents in Hungary and elsewhere) and with the economic cycle. One wave of one question is thin evidence.
+- **Twelve countries cannot show much.** The absence of a within-rich-world relationship may reflect small numbers rather than its absence.
+- **The model is deliberately simple.** It has no interest rates, demography, tax or housing supply, which other studies find important. Its capital-gains rate is an average, not a forecast.
+- **A high wealth ratio is not in itself bad.** It also reflects secure property rights, long lives and funded pensions. What matters is who holds the wealth and whether the young can acquire it.
+
+## What this changes
+
+You said the pessimism is mostly Western. Partly right:
+
+- It is **concentrated in rich countries that have grown slowly**, which includes Japan and Korea.
+- It **follows growth**, not measured inequality.
+- **Distrust of "capitalism" as a label is global.** It is highest in fast-growing Asia.
+
+For the Western version of the opening paragraph, the data suggest a different emphasis:
+
+> In the rich West, market economies delivered large gains until about 2007, and since then incomes have grown slowly for almost everyone. The top 1% pulled ahead mainly before 2007 and most of all in the US. The common problem now is that wealth, mostly housing, has grown far faster than incomes, so that owning assets matters more than earning, and the young and those without inheritance fall behind. Demand for materials per person in the West has stopped growing, but at a level the rest of the world is now reaching.
+
+The [scorecard](../capitalism-5-scorecard/index.qmd#the-rich-west) has been updated with these verdicts.
+
+## Sources
+
+- Pew Research Center (2025), "Views of children's financial future", in *Economic Inequality Seen as Major Challenge Around the World*, Spring 2024 Global Attitudes Survey (country figures transcribed from Pew's chart).
+- Edelman (2020), *2020 Edelman Trust Barometer*; country figures as reported by Reuters and the World Economic Forum (January–February 2020).
+- World Bank, Poverty and Inequality Platform API, line-up median income or consumption, 2004 and 2023 (accessed November 2026); World Bank GDP per capita, PPP (via Our World in Data).
+- World Inequality Database: median post-tax income, private wealth to national income (`wpweal999i`), national income and adult population.
+- Piketty, T. and Zucman, G. (2014), "Capital is back: wealth-income ratios in rich countries 1700–2010", *Quarterly Journal of Economics* 129, 1255–1310.
+- Soetaert, K., Petzoldt, T. and Setzer, R. W. (2010), "Solving differential equations in R: package deSolve", *Journal of Statistical Software* 33(9).
+- Code: [`src/capitalism`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/capitalism) (`part6b_figs.py`, `r/wealth_sd.R`).
