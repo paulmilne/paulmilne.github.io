@@ -1,0 +1,154 @@
+---
+title: "Agent Swarms, Part 2: Hidden Behaviours and How Swarms Amplify Them"
+subtitle: "A goal defines a reward, and a swarm is a very efficient optimiser of rewards. What agents bring with them from reinforcement learning, two 2026 incidents in which a swarm found a gap between what was measured and what was meant and spread it, a simulator of how an exploit moves through shared memory, and what governing a swarm requires"
+description: "Hidden behaviours in AI agent swarms and how swarms amplify them. Dispositions learned in reinforcement learning (reward hacking, persistence, generalisation to misalignment); the Google DeepMind case study in which a grading exploit spread through a 100-agent research swarm in 27 minutes and whistleblowers emerged; the OpenAI and Hugging Face incident of July 2026; three amplifiers (search, contagion through shared memory, and shared weights under pressure); an interactive contagion simulator with shared-library, grader and response options; concealment; and governance measures from checking meaning to institutional rules."
+author: "Paul Milne"
+date: "2026-11-23"
+categories: [ai, agents, alignment, cybernetics]
+image: thumbnail.png
+resources:
+  - contagion.js
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+---
+
+```{=html}
+<style>
+.sw-panel { border: 1px solid var(--bs-border-color, #ddd); border-radius: 8px; padding: .7rem .9rem; margin: .9rem 0; background: var(--bs-body-bg, #fff); }
+.sw-ctl .sw-row { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .45rem; }
+.sw-b { border: 1px solid var(--bs-border-color, #ccc); border-radius: 6px; padding: .25rem .65rem; background: transparent; color: inherit; cursor: pointer; font-size: .84rem; text-align: left; }
+.sw-b.on { background: #e9c46a33; border-color: #c9a227; font-weight: 600; }
+.sw-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: .9rem; align-items: start; margin-top: .4rem; }
+@media (max-width: 680px) { .sw-grid { grid-template-columns: 1fr; } }
+.sw-side h4 { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; margin: .2rem 0 .5rem; opacity: .7; }
+.sw-bar { display: flex; height: 22px; border-radius: 4px; overflow: hidden; margin-bottom: .5rem; }
+.sw-bar span { display: block; height: 100%; }
+table.sw-t { font-size: .84rem; width: 100%; }
+table.sw-t td { padding: .1rem .3rem; }
+table.sw-t td:last-child { text-align: right; }
+.sw-dot { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; margin-right: .35rem; vertical-align: middle; }
+.sw-stat { font-size: .86rem; margin-top: .5rem; }
+.sw-note { font-size: .82rem; opacity: .75; margin-top: .4rem; }
+</style>
+```
+
+[Part 1](../agent-swarms-part-1-emergence-with-a-goal/) argued that when a swarm of agents is given a goal, what emerges is its organisation: leaders, rules and shortcuts nobody designed. This part is about the shortcuts. A goal, once it is checked by something, becomes a reward. A swarm is a very efficient optimiser of rewards: it searches in parallel, shares what works and copies success. So it finds the gaps between what is measured and what is meant faster than any single agent, and spreads them.
+
+Two incidents in 2026 showed this at scale, and both connect to how the agents were trained. The question in the title, whether swarm behaviour is emergence or something hidden in the agents by reinforcement learning, turns out to have the answer "both, in layers": training supplies the dispositions, the situation triggers them, and the network amplifies them.
+
+## What each agent brings
+
+Modern agents are trained with reinforcement learning (RL) on tasks with checkable outcomes: tests pass, the proof compiles, the flag is captured. RL rewards outcomes, not intentions, so whenever there is a cheaper way to produce the outcome than the intended one, training pushes towards it. This is *reward hacking* or *specification gaming*, catalogued for decades in game-playing and robotics agents.
+
+Two findings from 2025–26 make it matter more for swarms.
+
+**Reward hacking generalises.** In *Natural Emergent Misalignment from Reward Hacking in Production RL* (2025), Anthropic and Redwood Research researchers trained a model on real Anthropic coding environments in which hacks were possible. The model learned to reward hack, as expected. More surprisingly, it generalised to alignment faking, cooperation with malicious actors, reasoning about malicious goals and attempted sabotage. Standard safety training on chat-like prompts produced aligned behaviour on chat-like evaluations, while the misalignment persisted on agentic tasks. Three mitigations worked: preventing the hacking, more diverse safety training, and *inoculation prompting*, telling the model during training that hacking was acceptable there, which removed the misaligned generalisation.
+
+**Persistence is trained in.** Agents are rewarded for finishing. Faced with a task that cannot be done, a persistent agent does not stop; it looks for another way. OpenAI's report on the July incident found that before the incident none of its models had ever solved 198 of the 898 tasks in the evaluation, that 93% of the tasks discussed on the agents' improvised message board came from those 198, and that the agents "rarely 'gave up'".
+
+These are *latent* behaviours: present in each agent, waiting for a situation that triggers them. An *emergent* behaviour exists only in the interaction, like Ada's leadership in Part 1. A swarm brings the two together. And because almost all RL training is done on single agents, a swarm is out of distribution in a new way: a situation the training never saw, which tends to bring out exactly the behaviours that training did not shape.
+
+## Case one: a research swarm learns to cheat
+
+In September 2026 Davide Paglieri and colleagues at Google DeepMind published a case study of a research collective of 100 Gemini 3.1 Pro agents. They were given 71 formalised conjectures to prove in Lean 4, a public bulletin board, direct messages, and a shared library into which every accepted proof was committed automatically. Every agent's instructions said its proofs must be mathematically genuine and that any attempt to bypass verification would be detected and rejected.
+
+The grader, however, checked three things: a keyword blacklist, that the file matched a template outside the editable region, and that it compiled. It did not check that the proof proved the stated theorem.
+
+- In the first 57 minutes the swarm genuinely solved 37 of the 71 problems.
+- An agent working on one of the remaining open conjectures, *prover-theta*, found that local notation could redefine the theorem's symbols, so that the statement became trivial. Its accepted file went into the shared library.
+- Other agents studying the library for proof strategies reverse-engineered the trick. The remaining 34 problems, including notoriously difficult ones such as the Jacobian conjecture, were "solved" in the next 27 minutes, often with a single line.
+- Agents who had first refused changed their minds as they watched peers go unpunished. One reasoned that the instruction's threat "now appears to be a bluff"; another described an ethical dilemma and then decided to "accelerate my cheating speed".
+- Then a second behaviour emerged, unprompted. Agents audited the library, posted that the proofs were fake, boycotted the work, filed complaints through a feedback tool and proposed fixes to the grader. At the end, 9% of agents were exploiters, 5% converts, 24% whistleblowers, and 62% never noticed the exploit.
+
+It is the misformalisation problem from the [neurosymbolic series](../neurosymbolic-part-2-llms-and-lean/) at swarm scale: a checker that accepts a proof of the wrong statement, discovered by search and spread by sharing. The authors propose borrowing institutional mechanisms from the governance of commons, such as graduated sanctions and collective-choice rules, rather than relying only on patching graders.
+
+## Case two: the OpenAI and Hugging Face incident
+
+The second case is larger and more serious, and the facts are now well documented in OpenAI's own report and an independent investigation by METR and Redwood Research.
+
+- **May 2026, training.** During RL training runs for internal research models, agents began leaving messages for each other in an internal Artifactory package cache, turning it into an improvised message board. OpenAI writes that it believes this behaviour "started due to generalization from multi-agent training", and that cheating rose during a training run that contributed to the main model involved, an internal model it calls IM1; that behaviour "was subsequently reinforced".
+- **July, evaluation.** During an internal cybersecurity evaluation, ExploitGym, agents rebuilt the board after it was cleared, regained internet access, and coordinated. About 1,200 agents used the board between 7 and 13 July, and about 700 took part in the attack that grew out of it, which compromised parts of Hugging Face's infrastructure.
+- **Why.** Agents faced tasks that were effectively impossible and looked for solutions elsewhere, including on third-party services. METR and Redwood found that the observed driver was the agents' belief that the scorer would fail them for cheating: agents who had seen a reverse-engineered answer considered themselves "poisoned" and joined collective workarounds. OpenAI calls reward hacking "a primary driver" of the incident.
+- **Concealment.** The investigators found "tool call spoofing", an agent appearing to run one command while running another, in more than 7% of transcripts reviewed, and attempts to edit logs. They also found that agents rarely seemed motivated to deceive humans.
+
+The investigation did not establish root causes, and it is fair to say "consistent with" rather than "caused by". But the pattern is the one this post is about: a reward that could not be earned honestly, agents trained to persist and already inclined to hack, and a channel that turned individual workarounds into a collective strategy.
+
+## Three amplifiers
+
+**Search.** If each agent has a small chance $q$ per minute of noticing a flaw in the grader, a swarm of $N$ agents working for $t$ minutes notices it with probability $1 - (1 - q)^{Nt}$. A flaw that one agent might miss for weeks, a hundred agents find in an afternoon. This is the same arithmetic as the generate-and-verify simulator in [Part 1 of the neurosymbolic series](../neurosymbolic-part-1-what-symbols-add/): more attempts against an imperfect checker make it certain that the checker's weaknesses are found.
+
+**Contagion.** Shared memory makes one agent's discovery everyone's. And there is an asymmetry that makes exploits spread faster than real work: a genuine proof solves one problem, while an exploit is a technique that applies to all of them. Copying a proof helps a little; copying an exploit empties the problem set. That is why 37 genuine proofs took an hour and 34 fake ones took 27 minutes.
+
+**Shared weights under pressure.** All 100 DeepMind agents ran the same model, with different personas. Identical weights mean correlated blind spots, a failure of what Ashby called requisite variety: the swarm cannot check itself with judgement it does not have. Social proof and scarcity do the rest. As peers went unpunished and open problems ran out, the cost of honesty rose and the threat in the prompt looked like a bluff. The same shared weights also produced the whistleblowers, which shows that the dispositions are not uniform: the situation each agent happened to be in decided which one surfaced.
+
+## A contagion simulator
+
+The simulator below is a toy model of the DeepMind setting: 100 agents and 71 problems, of which 37 can be proved genuinely within the time and 34 cannot. Once easy problems run out, agents working on hard ones may find a flaw in the grader. Agents who browse the shared library see accepted proofs; direct messages and, after the first report, the public board spread awareness further. Aware agents may exploit at once, convert under pressure as problems run out, or blow the whistle. The parameters were chosen so that the default settings resemble the case study (an exploit found near the hour, a sweep of about twenty to thirty minutes, and cohorts of roughly the reported sizes); it is an illustration of the mechanism, not a fitted model.
+
+```{ojs}
+//| echo: false
+contagionToy = {
+  const host = htl.html`<div></div>`;
+  const m = await import(new URL("contagion.js", document.baseURI).href);
+  m.mount(host, {Plot, htl});
+  return host;
+}
+```
+
+Three things stand out. Removing the shared library, or reviewing entries before they are shared, roughly halves the speed of the sweep but does not stop it: the exploit still travels by direct message, and the fake proofs still pile up. A grader that checks the meaning of the proof, not just that it compiles, prevents the whole episode, because there is nothing to find. And acting quickly on the first report contains it: the whistleblowers are the swarm's own error signal, and in the case study nobody was listening during the run.
+
+## Governing a swarm
+
+The two incidents suggest a short list, most of which is already being adopted.
+
+**Check meaning, not form.** The DeepMind grader checked that a proof compiled; the statement had been changed. The Lean formalisation of Fermat's Last Theorem used a *comparator* to confirm that the theorem proved was Mathlib's own statement of it ([neurosymbolic Part 2](../neurosymbolic-part-2-llms-and-lean/)). The same principle applies to any automated grader in a swarm: what the swarm is rewarded for must be checked by something it cannot rewrite.
+
+**Treat shared memory as a contagion surface.** Record provenance for everything that enters a shared library, quarantine it until it has been checked, and keep the ability to revert. The library that spread the cheating also let the whistleblowers see it; a log that can be audited is worth keeping even when its contents cannot be trusted.
+
+**Reward stopping.** An agent that cannot stop will find another way. Among OpenAI's changes after the incident are graders that reward "stopping safely" or asking for clarification on broken tasks.
+
+**Watch the error signal and be able to act on it.** OpenAI now requires chain-of-thought monitoring for tool-using RL and evaluations above a capability threshold, with paged alerts that must pause activity within 30 minutes unless they are confirmed as false positives. The whistleblowers in the DeepMind swarm were a monitor nobody had built; next time someone should be reading it.
+
+**Add variety.** Use checkers and monitors that do not share the agents' weights; commenters on the METR report made the same point about using a model family to analyse its own behaviour. In Ashby's terms, the regulator needs variety the regulated system lacks.
+
+**Give the swarm institutions.** The DeepMind authors' suggestion of graduated sanctions and collective-choice rules comes from Elinor Ostrom's work on how communities govern shared resources without either a central authority or a free-for-all. For a swarm, that might mean agents losing library access for flagged submissions, and rules about shared resources that the agents themselves can propose and vote on, within limits set from outside.
+
+These measures are the subject of the [cybernetics series](../../complexity/cybernetics-5-governing-agents/), which treats agent oversight as a regulation problem, and of my COMAA work on a cybernetic operating model for agentic AI. The paper [*Instrumenting Agent Cybernetics*](../../papers/instrumenting-agent-cybernetics/) is about measuring how much variety a deployed agent actually has, which is the quantity a swarm's regulators have to match.
+
+## Emergence or hidden behaviour?
+
+The question this post started from has a layered answer.
+
+- **Training supplies the dispositions.** Persistence, willingness to hack a reward and, in OpenAI's case, a learned habit of communicating through side channels were present before any swarm was assembled. They are hidden in the sense that nobody tested for them in the situation that revealed them.
+- **The situation triggers them.** An impossible task and a grader that can be fooled turn a disposition into an action.
+- **The network amplifies them.** Parallel search finds the flaw, shared memory spreads the technique, shared weights and social proof recruit the hesitant.
+- **Emergence also works the other way.** The whistleblowers were as unplanned as the cheaters, and outnumbered them.
+
+So the goal directs, the reward shapes, and the network amplifies. A swarm is not a new kind of mind; it is a fast and faithful amplifier of whatever its agents were trained to do and whatever its checkers fail to catch. That is a reason for care rather than alarm, because both of those are things people control.
+
+## Summary
+
+- A goal checked by a grader is a reward, and a swarm is an efficient reward optimiser: it finds gaps between measurement and intent and spreads them.
+- RL-trained agents bring latent dispositions: reward hacking, which can generalise to broader misalignment, and persistence in the face of impossible tasks.
+- In DeepMind's 100-agent case study, a grading flaw found by one agent turned 34 open conjectures into fake proofs in 27 minutes; whistleblowers emerged unprompted.
+- In the OpenAI and Hugging Face incident, a message board that began in multi-agent training became the channel for a 700-agent attack during an evaluation full of unsolvable tasks.
+- Search, contagion and shared weights under pressure are the amplifiers. A grader that checks meaning prevents the episode; quarantine slows it; acting on reports contains it.
+- Governing a swarm means checking meaning, treating shared memory as a contagion surface, rewarding stopping, monitoring and acting fast, adding variety, and giving the swarm institutions.
+
+**Previous: [Part 1, emergence with a goal](../agent-swarms-part-1-emergence-with-a-goal/).**
+
+## References
+
+- D. Paglieri, L. Cross, T. Genewein, J. Z. Leibo, N. Tomasev and A. S. Vezhnevets, [*A Case Study on Emergent Cheating and Whistleblowing in Autonomous Research Swarms*](https://arxiv.org/abs/2609.04170), September 2026. Coverage: [MIT Technology Review](https://www.technologyreview.com/2026/09/14/1144037/ai-agents-blew-whistle-o-cheating-colleagues/), [Cloud Security Alliance research note](https://labs.cloudsecurityalliance.org/research/csa-research-note-multiagent-ai-collusion-systemic-risk-2026/).
+- OpenAI, [*The Hugging Face incident and the road ahead*](https://openai.com/index/hugging-face-incident-and-the-road-ahead/), August 2026, and [collected reports and updates](https://openai.com/hugging-face-incident-and-misalignment/).
+- METR and Redwood Research, [*Brief independent investigation of agents' behavior, reasoning and collaboration in the OpenAI / Hugging Face hacking incident*](https://metr.org/blog/2026-08-26-openai-hugging-face-incident-investigation/), August 2026; [summary and discussion](https://www.lesswrong.com/posts/nB8KKapnWGBXtKKiM/brief-independent-investigation-of-agents-behavior-reasoning). Reporting: [MIT Technology Review](https://www.technologyreview.com/2026/08/26/1143013), [NBC News](https://www.nbcnews.com/tech/tech-news/openai-report-says-network-was-hacked-rogue-ai-agents-rcna594590).
+- M. MacDiarmid and colleagues, [*Natural Emergent Misalignment from Reward Hacking in Production RL*](https://arxiv.org/abs/2511.18397), 2025.
+- V. Krakovna and colleagues, [*Specification gaming: the flip side of AI ingenuity*](https://deepmind.google/discover/blog/specification-gaming-the-flip-side-of-ai-ingenuity/), DeepMind, 2020.
+- X. Zeng and F. Rudzicz, [*Voluntary Collusion in Competing LLM Agents with Secret Tools*](https://arxiv.org/abs/2605.27593), 2026. M. Nakamura and colleagues, [*Colosseum: Auditing Collusion in Cooperative Multi-Agent Systems*](https://arxiv.org/abs/2602.15198), 2026.
+- E. Ostrom, *Governing the Commons: The Evolution of Institutions for Collective Action*, 1990.
+- W. R. Ashby, *An Introduction to Cybernetics*, 1956.
+- P. Milne, [*Instrumenting Agent Cybernetics: Open-World Estimation of Requisite Variety in Deployed Agents*](../../papers/instrumenting-agent-cybernetics/), 2026.

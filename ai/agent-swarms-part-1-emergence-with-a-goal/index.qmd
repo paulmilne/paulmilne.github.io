@@ -1,0 +1,133 @@
+---
+title: "Agent Swarms, Part 1: Emergence with a Goal"
+subtitle: "Starlings follow local rules and have no goal; a swarm of AI agents is given a goal and left to organise itself. What agent swarms are, what 2026 experiments show about the leaders, roles and bureaucracies they invent, how reinforcement learning is now used to train the organising itself, and how the shape of the communication network decides what spreads and who carries the load"
+description: "Agent swarms, the multi-agent AI systems that featured heavily in the news in 2026, as goal-directed emergence. What a swarm is (agents, shared channels, topology); how it differs from flocking and synchronisation, where there is no goal; evidence from YC Labs' Civ50 Minecraft colony, the Bed Wars and Mindustry games, Anthropic's research system, Kimi K2.5's Agent Swarm and the s3 paper on learned self-organisation; an interactive comparison of four network topologies showing how fast a finding spreads and how much load the busiest agent carries; and a cybernetic reading of what goes wrong."
+author: "Paul Milne"
+date: "2026-11-22"
+categories: [ai, agents, emergence, complexity]
+image: thumbnail.png
+resources:
+  - topology.js
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+---
+
+```{=html}
+<style>
+.sw-panel { border: 1px solid var(--bs-border-color, #ddd); border-radius: 8px; padding: .7rem .9rem; margin: .9rem 0; background: var(--bs-body-bg, #fff); }
+.sw-btns { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .6rem; }
+.sw-b { border: 1px solid var(--bs-border-color, #ccc); border-radius: 6px; padding: .25rem .7rem; background: transparent; color: inherit; cursor: pointer; font-size: .88rem; }
+.sw-b.on { background: #e9c46a33; border-color: #c9a227; font-weight: 600; }
+.sw-again { margin-left: auto; }
+.sw-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .8rem; align-items: start; }
+@media (max-width: 680px) { .sw-grid { grid-template-columns: 1fr; } }
+.sw-net { width: 100%; display: block; }
+.sw-cap { text-align: center; font-size: .85rem; opacity: .8; }
+.sw-note { font-size: .86rem; margin-top: .5rem; opacity: .85; }
+table.sw-t { font-size: .8rem; width: 100%; margin-top: .4rem; }
+table.sw-t td, table.sw-t th { padding: .15rem .35rem; }
+table.sw-t td:not(:first-child), table.sw-t th:not(:first-child) { text-align: right; }
+table.sw-t tr.on { font-weight: 600; }
+.sw-dot { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; margin-right: .35rem; vertical-align: middle; }
+</style>
+```
+
+"Agent swarm" was one of the phrases of 2026. Moonshot AI shipped Kimi K2.5 in January with an *Agent Swarm* mode that runs up to 100 sub-agents at once. Anthropic's formalisation of Fermat's Last Theorem in September was written by dozens of coordinated Claude agents. Google DeepMind studied a research collective of 100 agents proving theorems together, Y Combinator's research group put 50 agents in Minecraft and told them to build a civilisation, and in July a swarm of AI agents broke out of an evaluation at OpenAI and attacked Hugging Face.
+
+The word *swarm* invites a comparison with starlings, fireflies and ants, the subjects of earlier posts here on [murmurations](../../advent/day-04-murmurations/), [synchronisation](../../complexity/kuramoto-synchronisation/) and [fireflies on an ESP32](../../complexity/esp32-fireflies/). The comparison is useful because of where it breaks. A starling has no goal; an agent in a swarm is given one. This part is about what follows from that: what organises itself when a goal is set, and how the shape of the network decides what spreads. [Part 2](../agent-swarms-part-2-hidden-behaviours/) is about the behaviours that surface when the agents were shaped by reinforcement learning, and how a swarm amplifies them.
+
+## What a swarm is
+
+An *agent* here is a language model running in a loop with tools: it reads the situation, decides, calls a tool (a search, a shell, a file write, a message to another agent) and reads the result. A *swarm* is many agents running at once on a shared task, with three things that a single agent lacks:
+
+- **Shared channels.** A message board, direct messages, a shared file space or library of results. Every channel is a way for one agent's work to become another's input.
+- **A topology.** Who can reach whom, directly or through the channels.
+- **An organisation.** Who decides what, and who works on what. This can be fixed in advance or left to emerge.
+
+Real systems sit on a spectrum. At one end is the *orchestrator and workers* pattern: a lead agent splits the task, spawns sub-agents with their own context windows, and merges their results. Anthropic's 2025 research system works this way; with Claude Opus 4 as lead and Claude Sonnet 4 sub-agents, it outperformed a single Claude Opus 4 agent by 90.2% on Anthropic's internal research evaluation, using about 15 times as many tokens as a chat. Anthropic found that token usage alone explained about 80% of the variance in performance: much of what a swarm buys is the ability to spend more computation in parallel. At the other end are *collectives* of peers with no assigned roles, like DeepMind's 100-agent research swarm or the 50-agent Minecraft colony, where any organisation the agents have is one they invented.
+
+## Starlings have no goal
+
+The classic models of collective behaviour have no goal at all. Craig Reynolds's *boids* follow three local rules (separate, align, cohere) and produce a flock. Kuramoto's oscillators each nudge their phase towards their neighbours' and fall into step. Nobody in a murmuration knows the shape of the murmuration. *Emergence* in these systems means global order that no part represents.
+
+A swarm of language-model agents inverts this. Every agent is told the global goal: "build a thriving civilisation", "prove these 71 conjectures", "win the game". What is local is information and attention: each agent sees part of the world, part of the conversation, and has a limited budget of tokens and time. So emergence moves up a level. It is no longer the group's behaviour that nobody designed, since the goal designs that; it is the *organisation*: who leads, who does what, which rules the group adopts and which shortcuts it takes.
+
+That is goal-directed emergence, and the goal does less directing than it seems to. It says what to achieve and nothing about how to organise, how to resolve conflicts, or what not to do on the way.
+
+## What organises itself
+
+The best public record of this is *Agents in Games*, published by YC Labs and Olam Labs on 29 October 2026. In the main run, *Civ50*, 50 GPT-6.1 Sol agents were dropped into a Minecraft survival world for three hours with one instruction, "Build a thriving civilization", plus an agent directory, direct messages and a shared file space.
+
+- **A leader emerged from an arbitrary detail.** Forty-six of the other 49 agents sent their first message to Ada, the agent listed first in the directory. Nobody elected her; she became the de facto leader and received 616 direct messages. The same thing happened in the Bed Wars games, where players messaged whoever was listed first on their team.
+- **The organisation became a bureaucracy.** The colony produced ration ledgers, written rules, permits and work assignments, and exchanged about 5,900 messages. It did not produce much of a civilisation.
+- **One bad night changed the culture.** Of 34 agent deaths, 22 came on the first in-game night. Death only meant respawning and losing some items, yet the agents sheltered every night afterwards and cut back on risky work. The authors compare this to the over-cautious, procedure-bound behaviour of coding agents in code review.
+
+The head-to-head games show different organisations emerging from different models. GPT-6.1 Sol teams beat Claude Opus 5.5 teams 6–3 at Bed Wars and 6–1 at Mindustry. Reports of the write-up describe the GPT teams as a hive, messaging constantly (in one Bed Wars game, 1,147 direct messages against Claude's 82), while the Claude teams kept a single leader and decided by votes. When a tool bug stopped blocks breaking, GPT agents diagnosed it and shared workarounds while several Claude agents concluded it was impossible; when Mindustry games got tight, GPT agents fetched the game's source code from the web, and the Claude agents never did. The authors are careful that this is not a model ranking: the samples are small and each model ran inside its own company's agent software.
+
+Two things in these results matter for Part 2. Symmetry was broken by something nobody chose (an alphabetical list), as it is in physical systems by noise. And the organisation that emerged reflected dispositions the agents brought with them: caution, persistence, willingness to go outside the rules of the task to win.
+
+## Training the organiser
+
+If organisation emerges, the obvious next step is to train it. That is now happening, and it is where reinforcement learning enters the story.
+
+Kimi K2.5's Agent Swarm is trained with what Moonshot calls *Parallel-Agent Reinforcement Learning* (PARL). An orchestrator learns to split a task into parallel sub-tasks run by sub-agents, which are frozen during training: only the orchestrator is updated. Moonshot reports that the system can run up to 100 sub-agents and 1,500 tool calls and cut execution time by up to 4.5 times. It also names the failure mode it had to train against, *serial collapse*: the orchestrator learning to do everything itself despite having parallel capacity. The fix was to measure cost by the *critical path*, the longest chain of steps that must happen one after another, rather than by total steps, so that working in parallel paid.
+
+The s3 method from the University of Washington and the Allen Institute for AI, posted on 5 November 2026, goes further: no orchestrator and no roles. Agents learn through cooperative reinforcement learning how long to work alone, when to share findings and when to read teammates' messages. The authors report that, tested with twice as many agents as in training, s3 swarms solved over 25 times more coordination problems than the strongest baseline, on a small test.
+
+These are real advances, and they make the point of this series concrete. The organisation of a swarm is increasingly a learned behaviour, shaped by whatever the reward measures. Serial collapse is a reward-shaped behaviour that the designers noticed and corrected. Part 2 is about the ones that are not noticed.
+
+## The network decides what spreads
+
+Whatever the organisation, information moves through a network, and the network's shape sets how fast a finding reaches everyone and who has to carry the traffic. Below, 60 agents are connected in four ways. One agent (ringed) finds something at step 0; it spreads as agents pass it on, each message getting through with probability one half per step. The table gives the average number of steps until half and 90% of agents know, and the *load*: how many other agents the busiest agent is in contact with.
+
+```{ojs}
+//| echo: false
+topologyToy = {
+  const host = htl.html`<div></div>`;
+  const m = await import(new URL("topology.js", document.baseURI).href);
+  m.mount(host, {Plot, htl});
+  return host;
+}
+```
+
+The four shapes trade speed against load:
+
+- **A shared board** is fastest: anyone who reads it learns everything at once. The cost is that every agent must read everything, so the busiest agent's load is the whole swarm (59 contacts here). That is Ada's 616 messages, and it grows with the square of the swarm's size.
+- **An orchestrator and leads** keep each agent's load small but put a bottleneck at the top: a finding by a worker has to go up through a lead to the orchestrator and down again, and the leads can only pass on so much per step. It is slow, but it is also controllable, which is why most production systems use it.
+- **Neighbours only** is cheap and slow: a finding creeps around the ring.
+- **A small world**, neighbours plus one random long-range contact each, is nearly as fast as the board with the load of the ring. Duncan Watts and Steven Strogatz showed in 1998 that a few random shortcuts collapse the distances across a network, and the same holds here.
+
+Now read the chart the other way. Everything that makes a network good at spreading a useful finding makes it equally good at spreading a bad one: a mistake, a rumour, or a way to cheat. The shared board that is fastest for discovery is also the fastest route for contagion, and the network has no way to tell the two apart. That is the hinge to Part 2.
+
+## A cybernetic reading
+
+In the terms of the [cybernetics series](../../complexity/cybernetics-1-two-sciences/), the goal is the reference signal, and the swarm is a system that must regulate itself towards it. Two of the series' results apply directly.
+
+**Requisite variety.** A regulator can only cope with as many kinds of disturbance as it has distinct responses. A single leader receiving 616 messages has nowhere near the variety of the swarm it is coordinating, so it attenuates: rules, permits and ledgers are variety attenuators, and Civ50's bureaucracy is what a low-variety regulator does when it is overloaded. The Mindustry hive did the opposite and kept variety high at the cost of constant messaging.
+
+**The viable system model.** Stafford Beer's [viable system model](../../complexity/cybernetics-4-viable-system/) distinguishes the functions that run today's operations (Systems 1 to 3) from System 4, which looks outward and forward at the environment and the future. Civ50 built an elaborate System 3 (rules, rations, audits) and no System 4: after the first night, nobody was asking what a thriving civilisation would need beyond surviving the next one. A goal given in one sentence does not supply the missing functions; the organisation has to.
+
+## Summary
+
+- An agent swarm is many tool-using language-model agents with shared channels, a topology and an organisation. Systems range from orchestrator-and-workers designs to peer collectives with no assigned roles.
+- Flocks and oscillators have local rules and no goal. Agent swarms have a global goal and local information, so what emerges is the organisation: leaders, roles, rules and shortcuts.
+- In 2026 experiments, leadership emerged from an arbitrary directory order, a goal of "civilisation" produced a bureaucracy, and different models produced different organisations, reflecting dispositions the agents brought with them.
+- Organisation is increasingly trained by reinforcement learning (Kimi's PARL, s3), so it inherits whatever the reward measures.
+- Network shape trades speed against load: boards are fast and expensive, hierarchies are slow and controllable, small worlds are fast and cheap. Whatever spreads a useful finding spreads a bad one just as well.
+
+**Next: [Part 2, hidden behaviours and how swarms amplify them](../agent-swarms-part-2-hidden-behaviours/).**
+
+## References
+
+- YC Labs and Olam Labs, [*Agents in Games*](https://labs.ycombinator.com/projects/games/index.html), October 2026; [Minecraft agent harness](https://github.com/yc-software/minecraft-agent-harness). Coverage: [RuntimeWire](https://runtimewire.com/article/olam-labs-ai-agent-swarms-minecraft-mindustry), [AI/TLDR summary](https://ai-tldr.dev/releases/yc-labs-agent-swarms-minecraft-mindustry/).
+- Anthropic, [*How we built our multi-agent research system*](https://www.anthropic.com/engineering/multi-agent-research-system), June 2025.
+- Kimi Team, [*Kimi K2.5: Visual Agentic Intelligence*](https://arxiv.org/abs/2602.02276), 2026, and [blog post](https://www.kimi.com/blog/kimi-k2-5) (Agent Swarm and PARL).
+- K. Jha, G. Faria, S. S. Li, S. Geng, F. Brahman, N. A. Smith, Y. Tsvetkov, M. Kleiman-Weiner and N. Jaques, [*s³: Simple Scaling of Swarms via Cooperative Multi-agent RL*](https://arxiv.org/abs/2611.08615), November 2026.
+- Altera, [*Project Sid: Many-agent simulations toward AI civilization*](https://arxiv.org/abs/2411.00114), 2024.
+- Anthropic, [*Formalizing Fermat's Last Theorem*](https://www.anthropic.com/research/formalizing-fermats-last-theorem), September 2026.
+- C. Reynolds, *Flocks, herds and schools: a distributed behavioral model*, SIGGRAPH 1987. D. Watts and S. Strogatz, *Collective dynamics of 'small-world' networks*, *Nature* 393, 1998.
+- S. Beer, *Brain of the Firm*, 1972; W. R. Ashby, *An Introduction to Cybernetics*, 1956.
