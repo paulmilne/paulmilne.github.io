@@ -25,6 +25,7 @@ export const DAYS = [
   [23, "day-23-bells", "Bells", "Change ringing and permutation groups"],
   [24, "day-24-star-of-bethlehem", "The Star of Bethlehem", "Jupiter and Saturn in 7 BC"],
 ];
+export const BONUS = [26, "day-26-boxing-day-agents", "Boxing Day Bonus: The Agent's Advent", "What the calendar teaches about agentic AI"];
 // A door opens at midnight UK time on its day in December 2026. Add ?preview to any advent URL to open them all.
 export function isOpen(day) {
   try { const q = new URLSearchParams(location.search); if (q.has("preview")) localStorage.setItem("advent-preview", q.get("preview") === "off" ? "" : "1"); if (localStorage.getItem("advent-preview")) return true; } catch (e) {}

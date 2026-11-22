@@ -1,6 +1,6 @@
 // The advent calendar: a snowflake that grows one branch for every door that is open, and 24 doors.
 // Hovering an open door lights up its branch; clicking it opens the day's post.
-import { DAYS, isOpen } from "./days.js";
+import { DAYS, BONUS, isOpen } from "./days.js";
 import { C, el, rng } from "./toylib.js";
 const ORDER = [7, 15, 2, 21, 11, 18, 4, 24, 13, 9, 1, 20, 16, 6, 23, 10, 3, 17, 22, 14, 8, 19, 5, 12]; // doors are shuffled, as on a real calendar
 export function mountCalendar(host) {
@@ -14,6 +14,8 @@ export function mountCalendar(host) {
   .ac-door.shut .ac-face{background:rgba(255,255,255,.05);border:1px dashed rgba(207,230,255,.28);color:rgba(207,230,255,.55)}
   .ac-door.open .ac-face{background:linear-gradient(160deg,#b8323a,#8e1f2a);border:1px solid #f1b44c;color:#fff;box-shadow:0 3px 10px rgba(0,0,0,.35)}
   .ac-door.seen .ac-face{background:linear-gradient(160deg,#1f6f55,#155440)}
+  .ac-bonus{grid-column:3/5}.ac-door.bonus.open .ac-face{background:linear-gradient(160deg,#c9a227,#8a6a12);border-color:#fff3c4}.ac-door.bonus.shut .ac-face{border-color:rgba(255,207,90,.45);color:rgba(255,223,150,.75)}
+  @media(max-width:640px){.ac-bonus{grid-column:2/4}}
   .ac-n{font:700 26px/1 Georgia,serif}.ac-t{font-size:11px;line-height:1.2;margin-top:4px}.ac-s{font-size:10.5px;opacity:.85}
   .ac-head{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px;margin:2px 4px 0}.ac-head b{font:600 15px Georgia,serif;color:#ffe3a3}.ac-head span{font-size:12px;color:${C.ice}}`);
   const wrap = el("div", "ac"), head = el("div", "ac-head"), cv = el("canvas"), grid = el("div", "ac-grid");
@@ -59,5 +61,8 @@ export function mountCalendar(host) {
     if (o) { door.onmouseenter = () => (hover = d); door.onmouseleave = () => (hover = 0); door.onfocus = () => (hover = d); door.tabIndex = 0;
       const go = () => { try { seen[d] = 1; localStorage.setItem("advent-seen", JSON.stringify(seen)); } catch (e) {} location.href = `${slug}/index.html${location.search.includes("preview") ? "?preview" : ""}`; };
       door.onclick = go; door.onkeydown = (e) => { if (e.key === "Enter") go(); }; } });
+  { const [d, slug, title] = BONUS, o = isOpen(d), door = el("div", "ac-door bonus ac-bonus " + (o ? "open" : "shut") + (seen[d] ? " seen" : "")), inn = el("div", "ac-in"), face = el("div", "ac-face");
+    face.innerHTML = o ? `<div class="ac-n">★ ${d}</div><div class="ac-t">${title}</div>` : `<div class="ac-n">★</div><div class="ac-s">Boxing Day bonus · opens ${d} Dec</div>`; inn.append(face); door.append(inn); grid.append(door);
+    if (o) { door.tabIndex = 0; const go = () => { try { seen[d] = 1; localStorage.setItem("advent-seen", JSON.stringify(seen)); } catch (e) {} location.href = `${slug}/index.html${location.search.includes("preview") ? "?preview" : ""}`; }; door.onclick = go; door.onkeydown = (e) => { if (e.key === "Enter") go(); }; } }
   let last = performance.now(); const tick = (tt) => { draw(Math.max(0, Math.min(0.05, (tt - last) / 1000))); last = tt; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
 }

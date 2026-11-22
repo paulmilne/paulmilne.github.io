@@ -5,14 +5,15 @@ export function mount(host) {
   let ready = false;
   const w = shell(host), p = el("p"); p.style.cssText = "font-size:15px;line-height:1.9"; w.append(p);
   const st = stage(w, 0.56, () => ready && draw()), b = bar(w), o = out(w); hint(w, "Drag the arrival rate. Changing any setting restarts all three shops, which always see exactly the same customers with exactly the same shopping.");
-  const S = 4; let left = 0, swCost = 0.25, lastSample = 0, lam = 3.4, mu = 1, cv2 = 1, t = 0, R = rng(9), shops, nextArr = 0, speed = 1;
+  const S = 4; let agents = false, left = 0, swCost = 0.25, lastSample = 0, lam = 3.4, mu = 1, cv2 = 1, t = 0, R = rng(9), shops, nextArr = 0, speed = 1;
   p.innerHTML = `Customers arrive at <span id="l"></span> a minute; each till serves one customer in 1 minute on average.`;
   scrub(p.querySelector("#l"), { value: lam, min: 1, max: 5, step: 0.05, px: 6, fmt: (v) => v.toFixed(2), onchange: (v) => { lam = v; reset(); } });
   const bv = bar(w); bv.append(el("span", null, "How much the time at the till varies:&nbsp;"));
   choice(bv, [[0.1, "A little"], [1, "A lot"], [3, "Wildly"]], 1, (v) => { cv2 = v; reset(); });
-  const bs = bar(w); bs.append(el("span", null, "Time to walk to another queue:&nbsp;"));
+  const bs = bar(w); bs.append(el("span", null, "Time to switch queues (a walk, or a context handover between agents):&nbsp;"));
   choice(bs, [[0, "None"], [0.25, "15 s"], [0.5, "30 s"], [1, "1 min"]], 0.25, (v) => { swCost = v; reset(); });
-  w.insertBefore(bv, o); w.insertBefore(bs, o);
+  const bl = bar(w); bl.append(el("span", null, "Show as:&nbsp;")); choice(bl, [[false, "Shoppers and tills"], [true, "Tasks and AI agents"]], false, (v) => (agents = v));
+  w.insertBefore(bv, o); w.insertBefore(bs, o); w.insertBefore(bl, o);
   choice(b, [[0, "Left shop: stay in your queue"], [1, "Left shop: switch to a shorter queue"]], 0, (v) => (left = v));
   button(b, "Restart", () => reset()); const fb = button(b, "Speed ×10", () => { speed = speed === 1 ? 10 : 1; fb.textContent = speed === 1 ? "Speed ×10" : "Normal speed"; });
   // service time: gamma distribution with mean 1 and squared coefficient of variation cv2
@@ -42,8 +43,8 @@ export function mount(host) {
       if (!till.busy) { const src = si < 2 ? till.q : sh.line, j = src.findIndex((cu) => !(cu.ready > t)); if (j >= 0) { const c = src.splice(j, 1)[0]; c.done = t + c.s; till.busy = c; sh.waits.push(t - c.arr); if (sh.waits.length > 3000) sh.waits.shift(); if (si === 1) { const L = c.sw ? sh.wSw : sh.wStay; L.push(t - c.arr); if (L.length > 3000) L.shift(); } } } } }
   function draw() {
     const c = st.ctx, W = st.W, H = st.H; c.fillStyle = C.night; c.fillRect(0, 0, W, H);
-    [shops[left], shops[2]].forEach((sh, si) => { const x0 = si ? W * 0.53 : 20, ww = W * 0.45, tw = ww / S; c.fillStyle = C.ice; c.font = "600 13px system-ui,sans-serif"; c.fillText(si ? "One shared queue" : left ? `Queue per till, switching (${sh.switches} switches)` : "Queue per till, staying put", x0, 22);
-      sh.tills.forEach((till, i) => { const tx = x0 + tw * i + tw / 2 - 16; c.fillStyle = "#2b3d5c"; c.fillRect(tx, 36, 32, 20); c.fillStyle = "#cfe6ff"; c.font = "10px system-ui"; c.fillText("till " + (i + 1), tx + 3, 50);
+    [shops[left], shops[2]].forEach((sh, si) => { const x0 = si ? W * 0.53 : 20, ww = W * 0.45, tw = ww / S; c.fillStyle = C.ice; c.font = "600 13px system-ui,sans-serif"; c.fillText(si ? (agents ? "One shared task pool" : "One shared queue") : left ? `${agents ? "Queue per agent, work stealing" : "Queue per till, switching"} (${sh.switches} ${agents ? "handovers" : "switches"})` : agents ? "Queue per agent, no stealing" : "Queue per till, staying put", x0, 22);
+      sh.tills.forEach((till, i) => { const tx = x0 + tw * i + tw / 2 - 16; c.fillStyle = "#2b3d5c"; c.fillRect(tx, 36, 32, 20); c.fillStyle = "#cfe6ff"; c.font = "10px system-ui"; c.fillText((agents ? "agent " : "till ") + (i + 1), tx + 3, 50);
         if (till.busy) { c.fillStyle = `hsl(${till.busy.hue},70%,60%)`; c.beginPath(); c.arc(tx + 16, 68, 6, 0, 7); c.fill(); }
         const maxQ = Math.max(1, Math.floor((H - 236) / 13)); if (!si) { till.q.slice(0, maxQ).forEach((cu, k) => { c.fillStyle = `hsl(${cu.hue},70%,60%)`; c.beginPath(); c.arc(tx + 16, 86 + k * 13, 5, 0, 7); c.fill(); });
           if (till.q.length > maxQ) { c.fillStyle = C.ice; c.font = "11px system-ui"; c.fillText(`+${till.q.length - maxQ}`, tx + 6, 86 + maxQ * 13 + 4); } } });
@@ -52,7 +53,7 @@ export function mount(host) {
       // number waiting over the last five simulated hours
       const gy0 = H - 118, gh = 52, tr = sh.trace, top = Math.max(10, ...both()); c.strokeStyle = "rgba(255,255,255,.2)"; c.strokeRect(x0, gy0, ww, gh);
       c.strokeStyle = si ? "#7fd3ff" : "#ffa96b"; c.lineWidth = 1.6; c.beginPath(); tr.forEach((v, k) => { const x = x0 + ww * k / 599, y = gy0 + gh * (1 - v / top); k ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke();
-      c.fillStyle = C.ice; c.font = "10.5px system-ui"; c.fillText(`people waiting (scale 0–${top})`, x0 + 4, gy0 + 11);
+      c.fillStyle = C.ice; c.font = "10.5px system-ui"; c.fillText(`${agents ? "tasks" : "people"} waiting (scale 0–${top})`, x0 + 4, gy0 + 11);
       const ws = sh.waits, n = ws.length, mean = n ? ws.reduce((a, b2) => a + b2, 0) / n : 0, sd = n ? Math.sqrt(ws.reduce((a, b2) => a + (b2 - mean) ** 2, 0) / n) : 0, p95 = n ? [...ws].sort((a, b2) => a - b2)[Math.floor(0.95 * (n - 1))] : 0;
       c.fillStyle = C.gold; c.font = "13px system-ui,sans-serif"; c.fillText(`average wait ${mean.toFixed(1)} min`, x0, H - 44); c.fillStyle = C.ice; c.fillText(`spread ±${sd.toFixed(1)} min · 1 in 20 wait over ${p95.toFixed(1)} min`, x0, H - 24); });
     st.hud.textContent = ""; o.innerHTML = (lam < S ? `Each till is busy <b>${(100 * lam / S).toFixed(1)}%</b> of the time.` : `Customers arrive at <b>${(100 * lam / S).toFixed(0)}%</b> of what the tills can serve: the queues can only grow, without limit.`) + ` ${shops[2].served} customers served so far.<br>` + (() => { const m = (a) => a.length ? (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1) : "–", sd = (a) => { if (!a.length) return "–"; const mu = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - mu) ** 2, 0) / a.length).toFixed(1); };

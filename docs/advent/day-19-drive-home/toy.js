@@ -6,15 +6,22 @@ export function mount(host) {
   let ready = false;
   const w = shell(host), p = el("p"), st = stage(w, 0.55, () => ready && draw()), b = bar(w); w.append(p); const o = out(w);
   hint(w, "Click the road to make a driver brake hard. Then watch where the jam goes.");
-  const L = 200, VMAX = 5; let cars = [], hist = [], pr = 0.15, density = 0.18, acc = 0, flow = [];
+  const L = 200, VMAX = 5; let cars = [], hist = [], pr = 0.15, density = 0.18, acc = 0, flow = [], look = false;
   p.innerHTML = `Chance that a driver dawdles (slows for no reason) each second: <span id="p"></span>.`;
   scrub(p.querySelector("#p"), { value: pr, min: 0, max: 0.5, step: 0.01, px: 5, fmt: (v) => (100 * v).toFixed(0) + "%", onchange: (v) => (pr = v) });
   choice(b, [[0.08, "Quiet road"], [0.18, "Busy"], [0.3, "Rush hour"], [0.5, "Gridlock"]], 0.18, (v) => { density = v; reset(); });
+  const b2 = bar(w); b2.append(el("span", null, "Drivers watch:&nbsp;"));
+  choice(b2, [[false, "Only the car in front"], [true, "Two cars ahead (anticipation)"]], false, (v) => (look = v));
+  w.insertBefore(b2, o);
   function reset() { const n = Math.round(L * density); cars = []; const used = new Set(); while (cars.length < n) { const x = (Math.random() * L) | 0; if (!used.has(x)) { used.add(x); cars.push({ x, v: 0, brake: 0 }); } } cars.sort((a, b2) => a.x - b2.x); hist = []; flow = []; }
   function step() {
     const n = cars.length; let moved = 0;
     for (let i = 0; i < n; i++) { const c = cars[i], nx = cars[(i + 1) % n], gap = (nx.x - c.x - 1 + L) % L;
-      c.v = Math.min(c.v + 1, VMAX); c.v = Math.min(c.v, gap); if (c.brake > 0) { c.v = 0; c.brake--; } else if (Math.random() < pr && c.v > 0) c.v--; }
+      // with anticipation a driver also counts the distance the car in front is sure to cover this second
+      // anticipation: the car ahead is sure to move at least min(its speed + 1, the limit, its own gap) − 1 this second
+      // (it can dawdle by one at most), unless its driver is braking hard
+      let eff = gap; if (look && !nx.brake) { const nn = cars[(i + 2) % n], gap2 = (nn.x - nx.x - 1 + L) % L; eff += Math.max(0, Math.min(gap2, nx.v + 1, VMAX) - 1); }
+      c.v = Math.min(c.v + 1, VMAX); c.v = Math.min(c.v, eff); if (c.brake > 0) { c.v = 0; c.brake--; } else if (Math.random() < pr && c.v > 0) c.v--; }
     for (const c of cars) { c.x = (c.x + c.v) % L; moved += c.v; }
     cars.sort((a, b2) => a.x - b2.x);
     const row = new Int8Array(L).fill(-1); for (const c of cars) row[c.x] = c.v; hist.push(row); if (hist.length > 160) hist.shift();
