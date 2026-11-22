@@ -1,0 +1,180 @@
+---
+title: "The Riemann Hypothesis and Its Symmetries"
+subtitle: "In November 2026 a proof of the Generalized Riemann Hypothesis appeared as 17 million lines of Lean, checked by machine and not yet understood by anyone. Where symmetry groups enter the story: the Frobenius symmetry that settles the analogue for curves, the random-matrix symmetry visible in the zeros, and the automorphic forms on groups and theta lifts at the centre of the new proof"
+description: "The Riemann Hypothesis and the Generalized Riemann Hypothesis explained through symmetry. The analogue for curves over finite fields (Hasse, Weil, Deligne) and Stepanov's elementary method, with an interactive Sato–Tate explorer counting points on elliptic curves; the random-matrix statistics of the zeta zeros (Montgomery, Dyson, Odlyzko, Katz–Sarnak) with an interactive spacing histogram from computed zeros; automorphic forms, the Langlands programme and the theta correspondence; the November 2026 Lean proof by Levent Alpöge with Claude, which reportedly replaces Stepanov's derivatives with a chain of theta lifts between unitary groups; what the Lean and Mathlib certification establishes and what remains to be understood."
+author: "Paul Milne"
+date: "2026-11-22"
+categories: [maths, number-theory, symmetry, lean]
+image: thumbnail.png
+resources:
+  - satotate.js
+  - spacings.js
+  - zeros.json
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+---
+
+```{=html}
+<style>
+.rh-panel { border: 1px solid var(--bs-border-color, #ddd); border-radius: 8px; padding: .7rem .9rem; margin: .9rem 0; background: var(--bs-body-bg, #fff); }
+.rh-panel h4 { font-size: .76rem; text-transform: uppercase; letter-spacing: .06em; margin: .1rem 0 .4rem; opacity: .7; }
+.rh-btns { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .55rem; }
+.rh-b1 { border: 1px solid var(--bs-border-color, #ccc); border-radius: 6px; padding: .22rem .65rem; background: transparent; color: inherit; cursor: pointer; font-size: .86rem; }
+.rh-b1.on { background: #e9c46a33; border-color: #c9a227; font-weight: 600; }
+.rh-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .9rem; align-items: start; }
+@media (max-width: 680px) { .rh-grid { grid-template-columns: 1fr; } }
+.rh-note { font-size: .85rem; margin-top: .45rem; opacity: .85; }
+.rh-stat { font-size: .86rem; margin-top: .3rem; }
+</style>
+```
+
+On 20 November 2026 Levent Alpöge, a number theorist at Anthropic, posted a four-page note on his website beginning "I believe I have, working with Claude, discovered a proof of the Riemann Hypothesis." The proof was not a paper. It was a Lean project of 175,187 files, about 17 million lines, which the note says also proves the Generalized Riemann Hypothesis (GRH) for Dirichlet L-functions. The next day the Lean and Mathlib communities issued a joint statement: "We hereby certify that both the statement and the proof of the Riemann Hypothesis are correct."
+
+So, as of this writing, a computer has checked a proof of the most famous open problem in mathematics, and no human yet understands it. The [neurosymbolic series](../../ai/neurosymbolic-part-2-llms-and-lean/) described this possibility in the abstract; it has now happened.
+
+This post is about the mathematics around the claim, and in particular about symmetry, which runs through the problem at three levels. Over finite fields, where the analogue of the hypothesis was proved in the 20th century, the key is the symmetry of a curve called Frobenius. The zeros of the zeta function behave statistically like the eigenvalues of random matrices from a symmetry group. And the new proof reportedly works with *automorphic forms*, functions on symmetry groups, moving them between groups with *theta lifts*. The [Monster series](../monster-1-periodic-table/) was about finite symmetry groups; this is about the continuous ones, and it meets the Monster at the modular forms of [moonshine](../monster-3-moonshine/).
+
+## The hypothesis and its generalisation
+
+The Riemann zeta function starts life as a sum and a product over primes, for real part of $s$ greater than 1:
+$$\zeta(s) = \sum_{n=1}^{\infty} \frac{1}{n^s} = \prod_{p \text{ prime}} \frac{1}{1 - p^{-s}}.$$
+The product, Euler's, is the reason zeta knows about primes. Riemann showed in 1859 that $\zeta$ extends to the whole complex plane (with a pole at $s = 1$) and has a symmetry: the completed function $\xi(s) = \tfrac12 s(s-1)\pi^{-s/2}\Gamma(s/2)\zeta(s)$ satisfies $\xi(s) = \xi(1-s)$. Apart from the *trivial* zeros at $-2, -4, -6, \dots$, every zero lies in the *critical strip* $0 < \operatorname{Re}(s) < 1$, symmetrically about the line $\operatorname{Re}(s) = \tfrac12$.
+
+**The Riemann Hypothesis** says that every non-trivial zero lies on that line. Through the *explicit formula*, each zero $\rho$ contributes a wave $x^\rho/\rho$ to the count of primes, and a zero with real part $\beta$ produces an error of size about $x^\beta$. The hypothesis is equivalent to the primes being as regular as they could possibly be: von Koch showed in 1901 that it holds exactly when
+$$\psi(x) = \sum_{p^k \le x} \log p = x + O\!\left(\sqrt{x}\,\log^2 x\right).$$
+
+**The Generalized Riemann Hypothesis** makes the same claim for Dirichlet L-functions. A Dirichlet character $\chi$ modulo $q$ is a function on whole numbers that repeats with period $q$ and respects multiplication; it is how one picks out primes in a given residue class, such as primes ending in 7. Its L-function $L(s,\chi) = \sum \chi(n) n^{-s}$ has its own functional equation and critical strip, and GRH says its non-trivial zeros also lie on $\operatorname{Re}(s) = \tfrac12$. (Names vary: some authors call this the Extended Riemann Hypothesis, a name others reserve for the zeta functions of number fields. Alpöge's note claims the Dirichlet case and expects the number-field case to follow.)
+
+Thousands of published theorems begin "assuming GRH". Two examples: under GRH the smallest quadratic non-residue modulo a prime $p$ is less than $2(\log p)^2$, and Miller's 1976 primality test becomes deterministic, since Eric Bach showed in 1990 that a composite $n$ always fails it for some base below $2(\ln n)^2$.
+
+## Where it is already true: curves over finite fields
+
+The hypothesis has a twin that has been a theorem for decades. Take a curve defined by polynomial equations, such as the elliptic curve $y^2 = x^3 + x + 1$, and count its solutions modulo a prime $p$, or more generally over the finite field with $q$ elements. Write $N_q$ for the number of points, including a point at infinity. The counts over $\mathbb{F}_q, \mathbb{F}_{q^2}, \mathbb{F}_{q^3}, \dots$ fit into a zeta function, and for a curve of genus $g$ it turns out to be a rational function whose numerator is a polynomial of degree $2g$ with roots $1/\alpha_1, \dots, 1/\alpha_{2g}$. The point counts are
+$$N_{q^k} = q^k + 1 - \sum_{i=1}^{2g} \alpha_i^k.$$
+The Riemann Hypothesis for the curve says that every $|\alpha_i| = \sqrt q$, which is the same as saying that the zeros of its zeta function lie on the line of real part $\tfrac12$. In terms of counting, it says
+$$\big|N_q - (q+1)\big| \le 2g\sqrt q.$$
+Helmut Hasse proved this for elliptic curves ($g = 1$) in 1933, André Weil for all curves in the 1940s, and Pierre Deligne proved the higher-dimensional version, the last of the Weil conjectures, in 1974.
+
+**Where symmetry comes in.** The map $F(x, y) = (x^q, y^q)$, the *Frobenius*, is a symmetry of the curve over the algebraic closure of $\mathbb{F}_q$, and its fixed points are exactly the points with coordinates in $\mathbb{F}_q$. The numbers $\alpha_i$ are the eigenvalues of Frobenius acting on the curve's cohomology. Weil's proof uses the geometry of the curve times itself; Deligne's uses a vast cohomology theory. In both, the hypothesis is a statement about the size of the eigenvalues of a symmetry.
+
+For an elliptic curve, write $a(p) = p + 1 - N_p$. Hasse's theorem says $|a(p)| \le 2\sqrt p$, so $a(p) = 2\sqrt p \cos\theta_p$ for an angle $\theta_p$. How are these angles distributed as $p$ varies? The *Sato–Tate conjecture*, proved between 2008 and 2011 by Laurent Clozel, Michael Harris, Nicholas Shepherd-Barron, Richard Taylor and others, says that for a curve without extra symmetries the angles are distributed like the rotation angles of a random element of the group $SU(2)$: the density of $a(p)/2\sqrt p$ is the semicircle $\tfrac{2}{\pi}\sqrt{1-x^2}$. A curve with *complex multiplication*, extra symmetry from an imaginary quadratic field, has a different and smaller symmetry group and a different law.
+
+The explorer below counts points by brute force, in your browser, for every prime up to the limit you choose.
+
+```{ojs}
+//| echo: false
+satoTate = {
+  const host = htl.html`<div></div>`;
+  const m = await import(new URL("satotate.js", document.baseURI).href);
+  m.mount(host, {Plot, htl});
+  return host;
+}
+```
+
+Every point stays inside the bound, as the theorem requires, and the histogram fills out the shape the symmetry group predicts.
+
+**Stepanov's method.** In 1969 Sergei Stepanov found an elementary proof of the bound for hyperelliptic curves, and Enrico Bombieri extended it to all curves in 1973. It avoids cohomology. The idea is to build an auxiliary polynomial that vanishes at every point of the curve over $\mathbb{F}_q$ to high order $m$, using the fact that those points are exactly the fixed points of Frobenius, $x^q = x$. A polynomial of controlled degree cannot have too many zeros counted with multiplicity, so the number of points is at most about $\text{degree}/m$; choosing $m$ around $\sqrt q$ balances the two and gives $N_q \le q + O(g\sqrt q)$.
+
+The vanishing to order $m$ is checked with derivatives (Hasse derivatives, which work in characteristic $p$). That is what has never transferred to the integers. Over a finite field, the curve is made of polynomials and Frobenius is algebraic, so one can differentiate; there is no derivative of a whole number, and no Frobenius acting on $\mathbb{Z}$. This gap, how to get multiplicity without derivatives, is exactly where the new proof is said to make its move.
+
+## Symmetry in the zeros
+
+The second appearance of symmetry is statistical, and was found over afternoon tea. In 1972 Hugh Montgomery was studying how the zeros of zeta on the critical line are spaced, and had found a formula for their *pair correlation*. At the Institute for Advanced Study, Freeman Dyson recognised it at once: it is the pair correlation of the eigenvalues of a large random Hermitian matrix, the *Gaussian Unitary Ensemble* (GUE) of nuclear physics, whose distribution is invariant under the unitary group. Andrew Odlyzko's computations from the 1980s onwards, eventually around the $10^{20}$th zero, confirmed the match to remarkable precision.
+
+Below are the gaps between consecutive zeros (all 2,478 zeros up to height 3,009, computed for this page with mpmath and checked against an exact count of zeros), scaled so the average gap is 1, and compared with the GUE prediction and with random points that do not interact.
+
+```{ojs}
+//| echo: false
+spacings = {
+  const host = htl.html`<div></div>`;
+  const m = await import(new URL("spacings.js", document.baseURI).href);
+  await m.mount(host, {Plot, htl, url: new URL("zeros.json", document.baseURI).href});
+  return host;
+}
+```
+
+The zeros repel each other: small gaps are rare, as for eigenvalues, where random points clump. Even the first couple of thousand zeros show it; the agreement improves with height.
+
+None of this proves anything about where the zeros are, but there has been steady progress on how many are known to be on the line. Brian Conrey proved in 1989 that at least two-fifths are; in August 2026 an unreleased Claude model raised the proven proportion from 41.6% to 67.2%, with a Lean-checked proof.
+
+### From uranium to the primes
+
+The phrase "of nuclear physics" hides a story about the strong force. In the 1950s nobody could calculate the energy levels of a heavy nucleus such as uranium-238: they are set by the strong nuclear force acting among more than 200 protons and neutrons, a many-body problem far beyond any calculation. What experiments did provide, by firing slow neutrons at heavy nuclei and recording the resonances, were long lists of levels. Eugene Wigner proposed giving up on the Hamiltonian altogether: model it as a large *random* symmetric matrix and predict only the statistics of its eigenvalues. His "surmise" for the distribution of gaps between neighbouring levels had them repelling each other, and it matched the data.
+
+In 1962 Dyson asked which random matrices are physically allowed, and answered by symmetry. What matters is how the system behaves under *time reversal*, and there are exactly three possibilities, each named after a symmetry group:
+
+- **Orthogonal (GOE):** systems with time-reversal symmetry, such as ordinary nuclei. Small gaps are suppressed in proportion to the gap $s$: the gap density starts like $s$.
+- **Unitary (GUE):** systems without time-reversal symmetry, such as electrons in a magnetic field. The density starts like $s^2$.
+- **Symplectic (GSE):** time-reversal symmetric systems with half-integer spin. The density starts like $s^4$.
+
+Dyson called this the *threefold way*, and he also introduced the *circular ensembles*, random matrices drawn from the compact groups themselves. It is why, ten years later, he could recognise Montgomery's formula $1 - \left(\frac{\sin \pi u}{\pi u}
+ight)^2$ at once: it was the unitary pair correlation he had worked out for energy levels.
+
+The explorer above now also shows the orthogonal curve, and the difference is visible: the zeta zeros follow the unitary curve's flatter start, not the orthogonal one. Nuclear levels, governed by a force that respects time reversal, are orthogonal; when Rahman Haq, Akhilesh Pandey and Oriol Bohigas pooled neutron-resonance data from many nuclei in 1982, they matched GOE closely. The primes are unitary. If the Riemann zeros are the energy levels of some quantum system, as the Hilbert–Pólya idea hopes, that system is chaotic and has no time-reversal symmetry.
+
+That clue has shaped the modern search. Bohigas, Marie-Joya Giannoni and Charles Schmit conjectured in 1984 that quantum systems whose classical counterparts are chaotic have random-matrix level statistics. Michael Berry argued from the mid-1980s that the zeta zeros look like the levels of such a system, with the primes playing the role of its periodic orbits, and with Jon Keating he showed how the small deviations from GUE at finite height are predicted by the primes. In 1999 Berry and Keating proposed that the hidden operator is a quantised version of the simple Hamiltonian $H = xp$, which breaks time reversal in the right way. Nobody has made it rigorous, and the November 2026 proof does not use it; but the idea that the primes behave like a chaotic quantum system without time reversal remains one of the most suggestive facts in mathematics.
+
+Nicholas Katz and Peter Sarnak turned this into a theory in 1999. Over function fields, where zeros really are eigenvalues of Frobenius, they proved that the zeros of a family of L-functions follow the statistics of a classical symmetry group (unitary, symplectic or orthogonal) determined by the family's *monodromy*. For number fields this is a conjecture, strongly supported by numerics: Dirichlet L-functions as a family look unitary, quadratic characters symplectic, and so on.
+
+This suggests the oldest symmetry-based strategy, attributed to David Hilbert and George Pólya: find a self-adjoint operator whose eigenvalues are the imaginary parts of the zeros. Its eigenvalues would be real, and the hypothesis would follow. No such operator has been found, and the new proof reportedly does not go this way.
+
+## Automorphic forms: functions on symmetry groups
+
+The third appearance is the one the new proof uses, and it reaches the Monster series. The modular $j$-function of moonshine is a *modular form*: a function on the upper half-plane with a symmetry under the group $SL_2(\mathbb{Z})$ of $2 \times 2$ integer matrices of determinant 1. Equivalently, it is a function on the continuous group $SL_2(\mathbb{R})$ that is unchanged by the discrete subgroup $SL_2(\mathbb{Z})$.
+
+*Automorphic forms* generalise this to other groups $G$: general linear groups $GL_n$, and the classical groups that preserve a form, which are the orthogonal, symplectic and unitary groups. An automorphic form is a function on $G$ (over the real and $p$-adic numbers together) that is invariant under a discrete arithmetic subgroup and satisfies growth and differential conditions. Each one comes with L-functions built from its local data at each prime.
+
+The Langlands programme predicts that essentially every L-function in number theory, from Dirichlet's to those of elliptic curves and Galois representations, comes from an automorphic form on some $GL_n$. Dirichlet L-functions are the simplest case, $n = 1$. This is why any argument that works at the level of automorphic forms tends to prove a family of results at once, and why a proof of the Riemann Hypothesis by these methods would naturally be a proof of GRH.
+
+**Theta lifts.** Automorphic forms on different groups can be related. In 1964 Weil constructed a representation of the symplectic group, the *Weil representation*, and in 1979 Roger Howe showed that it pairs groups that commute inside it, *dual pairs* such as an orthogonal group with a symplectic group, or two unitary groups. A *theta kernel* $\theta(g, h)$ built from the Weil representation is a function of both groups, and integrating an automorphic form on one group against it gives an automorphic form on the other. This is the *theta lift*, or theta correspondence. Classical examples are Shimura's correspondence between forms of half-integral and integral weight, the Siegel–Weil formula, and the Saito–Kurokawa lift to Siegel modular forms. Theta lifts are also linked to special values of L-functions through *periods*, integrals of automorphic forms over subgroups, which the Gan–Gross–Prasad conjectures relate to central L-values (Bessel periods are one case), and which are studied with Jacquet's *relative trace formula*.
+
+## What the new proof is said to do
+
+The proof itself has so far been read only by machine. What follows comes from Alpöge's note and from first readings of the Lean source, and should be treated as provisional.
+
+- **It descends from Stepanov.** The note presents the argument as a version of Stepanov's method for the integers. The missing ingredient, multiplicity without derivatives, is supplied by a long chain of theta lifts, each of which, in the note's words, mimics multiplicity: every lift in the chain contributes one more order of vanishing.
+- **The chain has the right length.** The number of lifts is about the square root of the size of the primes involved, the same $\sqrt q$ scale at which Stepanov chooses his multiplicity over a finite field.
+- **Unitary groups over a CM field.** A reader on Terence Tao's blog who went through the Lean source with AI assistance describes chains of maps between lattices over a CM field, which he reads as theta lifts between totally definite unitary groups, and an overall shape that is "classical in method", ending in an analytic argument about sums over zeros and a version of Landau's theorem on Dirichlet series. He stresses that this is a first pass and that he has not checked the proofs.
+- **The rest of the toolkit.** The argument reportedly also uses relative trace formulas, Iwasawa theory, Bessel periods and a weakened form of the Vandiver conjecture, a classical statement about cyclotomic fields. Tao's own first impression is that it "appears to use the full power of modern developments on the Langlands program and arithmetic geometry".
+
+If this reading is right, the proof unites two of the three symmetries above. The structure is Stepanov's, borrowed from the curve case where Frobenius supplies everything; the substitute for Frobenius and its derivatives is a chain of moves between symmetry groups, made possible by the theta correspondence. It is the kind of idea mathematicians had tried to find for half a century, which is one reason for both the excitement and the caution.
+
+## What has been checked, and what has not
+
+The Lean and Mathlib communities followed the checks that Kevin Buzzard had proposed for AI-generated Lean only days earlier, and each of them maps onto a question from the [neurosymbolic series](../../ai/neurosymbolic-part-2-llms-and-lean/):
+
+- **Is the statement right?** The theorem proved is Mathlib's own statement of the Riemann Hypothesis, which was written and reviewed by people long before the proof existed. Two independent tools confirmed that the statement in the proof is identical to it. This rules out the misformalisation that a proof can otherwise hide.
+- **Does the code compile?** Dozens of people, including the MIT number theorist Andrew Sutherland, compiled it independently.
+- **Is the proof valid?** It passed Lean's kernel and independently written proof checkers, including the nanoda kernel.
+- **What does it assume?** Only Lean's three standard axioms.
+
+What the certification does not provide is understanding. There is no human-readable proof yet; Alpöge has promised one and says he has little command of automorphic forms on higher-rank groups. Andrew Granville called the released note "garbled". Tao expects that digesting the argument "will take some time". A separate, entirely human proof of GRH by Alessandro Masullo, posted the same week after twelve years' work, is a draft that has not been formalised and has not yet been checked.
+
+This is the situation described in the last part of the Monster series, ["a proof no one has read"](../monster-4-impact/), taken to its limit. The classification of finite simple groups was too long for any one person to check but was written by people who understood their parts. The Lean proof of GRH has been checked completely, by machine, and is understood by no one. The work now is to extract from 17 million lines the ideas that make it work, which is a mathematical problem in its own right and may take years.
+
+## Summary
+
+- The Riemann Hypothesis puts the non-trivial zeros of $\zeta$ on the line $\operatorname{Re}(s) = \tfrac12$, equivalently makes the primes as regular as possible. GRH says the same for Dirichlet L-functions.
+- For curves over finite fields the analogue is a theorem (Hasse, Weil, Deligne): the zeros are eigenvalues of the Frobenius symmetry and have the right size. Point counts on elliptic curves obey the Hasse bound and follow the Sato–Tate law of the group $SU(2)$.
+- Stepanov's elementary proof for curves builds a polynomial vanishing to order about $\sqrt q$, using derivatives that have no analogue over the integers.
+- Random matrices were invented for nuclei bound by the strong force, which follow the orthogonal ensemble. The zeta zeros follow the unitary one: they repel like the levels of a chaotic quantum system without time-reversal symmetry. Katz and Sarnak tied families of L-functions to classical symmetry groups.
+- Automorphic forms are functions on symmetry groups, and theta lifts move them between groups. The new proof reportedly replaces Stepanov's derivatives with a chain of about $\sqrt X$ theta lifts between unitary groups.
+- The Lean proof has been certified, statement and proof, under standard axioms. Understanding it is the next problem.
+
+## References
+
+- L. Alpöge, *Remark*, note on [alpo.ge](https://alpo.ge), 20 November 2026. Lean and Mathlib communities, joint statement, 21 November 2026; reported by [Scientific American](https://www.scientificamerican.com/article/the-ai-riemann-hypothesis-proof-is-almost-certainly-true-independent-mathematicians-attest/) and [MLQ](https://mlq.ai/news/lean-and-mathlib-communities-certify-levent-alpoges-claude-assisted-proof-of-the-riemann-hypothesis/). Coverage: [Nature](https://www.nature.com/articles/d41586-026-03812-7), [TechCrunch](https://techcrunch.com/2026/11/20/ai-claimed-a-solution-to-the-167-year-old-riemann-hypothesis-and-a-human-did-too/), [Quantum Zeitgeist](https://quantumzeitgeist.com/riemann-hypothesis-proof-claim-anthropic-claude/).
+- T. Tao, [*Unforced Euler singularity, unforced Navier–Stokes singularity, and the Generalized Riemann Hypothesis*](https://terrytao.wordpress.com/2026/11/20/unforced-euler-singularity-unforced-navier-stokes-singularity-and-the-generalized-riemann-hypothesis/), blog post and comments, 20 November 2026.
+- B. Riemann, *Ueber die Anzahl der Primzahlen unter einer gegebenen Grösse*, 1859. H. von Koch, *Sur la distribution des nombres premiers*, Acta Math. 24, 1901.
+- E. Bach, *Explicit bounds for primality testing and related problems*, Math. Comp. 55, 1990. G. Miller, *Riemann's hypothesis and tests for primality*, J. Comput. Syst. Sci. 13, 1976.
+- A. Weil, *Sur les courbes algébriques et les variétés qui s'en déduisent*, 1948. P. Deligne, *La conjecture de Weil I*, Publ. Math. IHÉS 43, 1974.
+- S. A. Stepanov, *On the number of points of a hyperelliptic curve over a finite prime field*, Izv. Akad. Nauk SSSR 33, 1969. E. Bombieri, *Counting points on curves over finite fields (d'après S. A. Stepanov)*, Séminaire Bourbaki 430, 1973.
+- L. Clozel, M. Harris and R. Taylor, *Automorphy for some l-adic lifts of automorphic mod l Galois representations*, Publ. Math. IHÉS 108, 2008; T. Barnet-Lamb, D. Geraghty, M. Harris and R. Taylor, *A family of Calabi–Yau varieties and potential automorphy II*, Publ. RIMS 47, 2011 (Sato–Tate).
+- H. Montgomery, *The pair correlation of zeros of the zeta function*, Proc. Symp. Pure Math. 24, 1973. A. Odlyzko, *On the distribution of spacings between zeros of the zeta function*, Math. Comp. 48, 1987. N. Katz and P. Sarnak, *Random Matrices, Frobenius Eigenvalues, and Monodromy*, AMS, 1999.
+- E. Wigner, *Characteristic vectors of bordered matrices with infinite dimensions*, Ann. Math. 62, 1955. F. Dyson, *Statistical theory of the energy levels of complex systems I–III*, J. Math. Phys. 3, 1962, and *The threefold way*, J. Math. Phys. 3, 1962. R. Haq, A. Pandey and O. Bohigas, *Fluctuation properties of nuclear energy levels: do theory and experiment agree?*, Phys. Rev. Lett. 48, 1982. O. Bohigas, M.-J. Giannoni and C. Schmit, *Characterization of chaotic quantum spectra and universality of level fluctuation laws*, Phys. Rev. Lett. 52, 1984. M. Berry and J. Keating, *The Riemann zeros and eigenvalue asymptotics*, SIAM Review 41, 1999.
+- A. Weil, *Sur certains groupes d'opérateurs unitaires*, Acta Math. 111, 1964. R. Howe, *θ-series and invariant theory*, Proc. Symp. Pure Math. 33, 1979. W. T. Gan, B. Gross and D. Prasad, *Symplectic local root numbers, central critical L-values, and restriction problems in the representation theory of classical groups*, Astérisque 346, 2012.
+- Anthropic, [*Learning more about Claude's mathematical capabilities*](https://www.anthropic.com/research/riemann-zeta), August 2026 (the proportion of zeros on the critical line raised from 41.6% to 67.2%).
