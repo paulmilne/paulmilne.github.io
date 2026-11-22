@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.7.29">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Paul Milne">
+<meta name="dcterms.date" content="2026-11-21">
+<meta name="description" content="How large language models work with the Lean 4 proof assistant. A first proof by induction with real Lean code and real error messages; the three jobs Lean does for an AI (search space, reward signal and referee) in AlphaProof, Seed-Prover, Aristotle and AxiomProver; autoformalisation and misformalisation, with a game in which three Lean statements claim to say the same thing; the trusted base of a Lean proof; the formalisation of Fermat’s Last Theorem by Claude agents in 2026; and natural-language versus formal proof in research mathematics.">
+
+<title>Neurosymbolic AI, Part 2: Large Language Models and Lean – math-blog</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-0815c480559380816a4d1ea211a47e91.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-c1fac2584b48ed01fb6e278e36375074.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script type="module" src="../../site_libs/quarto-ojs/quarto-ojs-runtime.js"></script>
+<link href="../../site_libs/quarto-ojs/quarto-ojs.css" rel="stylesheet">
+<script data-goatcounter="https://pmilne.goatcounter.com/count" async="" src="//gc.zgo.at/count.js"></script>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN") {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content="Neurosymbolic AI, Part 2: Large Language Models and Lean – math-blog">
+<meta property="og:description" content="How large language models work with the Lean 4 proof assistant. A first proof by induction with real Lean code and real error messages; the three jobs Lean does for an AI (search space, reward signal and referee) in AlphaProof, Seed-Prover, Aristotle and AxiomProver; autoformalisation and misformalisation, with a game in which three Lean statements claim to say the same thing; the trusted base of a Lean proof; the formalisation of Fermat’s Last Theorem by Claude agents in 2026; and natural-language versus formal proof in research mathematics.">
+<meta property="og:image" content="https://paulmilne.github.io/ai/neurosymbolic-part-2-llms-and-lean/thumbnail.png">
+<meta property="og:site_name" content="math-blog">
+<meta property="og:image:height" content="500">
+<meta property="og:image:width" content="800">
+<meta name="twitter:title" content="Neurosymbolic AI, Part 2: Large Language Models and Lean – math-blog">
+<meta name="twitter:description" content="How large language models work with the Lean 4 proof assistant. A first proof by induction with real Lean code and real error messages; the three jobs Lean does for an AI (search space, reward signal and referee) in AlphaProof, Seed-Prover, Aristotle and AxiomProver; autoformalisation and misformalisation, with a game in which three Lean statements claim to say the same thing; the trusted base of a Lean proof; the formalisation of Fermat’s Last Theorem by Claude agents in 2026; and natural-language versus formal proof in research mathematics.">
+<meta name="twitter:image" content="https://paulmilne.github.io/ai/neurosymbolic-part-2-llms-and-lean/thumbnail.png">
+<meta name="twitter:image-height" content="500">
+<meta name="twitter:image-width" content="800">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+
+<body class="nav-fixed quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top quarto-banner">
+    <nav class="navbar navbar-expand-xl " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">math-blog</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../index.html"> 
+<span class="menu-text">Posts</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../explainers/index.html"> 
+<span class="menu-text">Explainers</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../papers/index.html"> 
+<span class="menu-text">Papers</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-maths" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Maths</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-maths">    
+        <li>
+    <a class="dropdown-item" href="../../maths/index.html">
+ <span class="dropdown-text">Group Theory</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../probability/index.html">
+ <span class="dropdown-text">Probability</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../geb/index.html">
+ <span class="dropdown-text">GEB</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../intelligence/index.html">
+ <span class="dropdown-text">Intelligence</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../complexity/index.html">
+ <span class="dropdown-text">Complexity</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-physics--space" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Physics &amp; Space</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-physics--space">    
+        <li>
+    <a class="dropdown-item" href="../../cosmology/index.html">
+ <span class="dropdown-text">Cosmology</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../astronomy/index.html">
+ <span class="dropdown-text">Astronomy</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../space/index.html">
+ <span class="dropdown-text">Space</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../mechanics/index.html">
+ <span class="dropdown-text">Mechanics</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-engineering" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Engineering</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-engineering">    
+        <li>
+    <a class="dropdown-item" href="../../electronics/index.html">
+ <span class="dropdown-text">Electronics</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../ai/index.html">
+ <span class="dropdown-text">AI</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../../economics/index.html"> 
+<span class="menu-text">Economics</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../sci-fi/index.html"> 
+<span class="menu-text">Sci-Fi</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../advent/index.html"> 
+<span class="menu-text">Advent</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../about.html"> 
+<span class="menu-text">About</span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://www.linkedin.com/in/paulmilne/"> <i class="bi bi-linkedin" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/paulmilne"> <i class="bi bi-github" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<header id="title-block-header" class="quarto-title-block default page-columns page-full">
+  <div class="quarto-title-banner page-columns page-full">
+    <div class="quarto-title column-body">
+      <h1 class="title">Neurosymbolic AI, Part 2: Large Language Models and Lean</h1>
+            <p class="subtitle lead">Lean is a programming language in which a proof is a program and a small kernel checks it. How language models write Lean, read its error messages and learn from its verdicts; why the weak link is the translation from English into Lean; what a machine-checked proof guarantees and what it leaves open; and what changed when AI agents formalised Fermat’s Last Theorem</p>
+                  <div>
+        <div class="description">
+          How large language models work with the Lean 4 proof assistant. A first proof by induction with real Lean code and real error messages; the three jobs Lean does for an AI (search space, reward signal and referee) in AlphaProof, Seed-Prover, Aristotle and AxiomProver; autoformalisation and misformalisation, with a game in which three Lean statements claim to say the same thing; the trusted base of a Lean proof; the formalisation of Fermat’s Last Theorem by Claude agents in 2026; and natural-language versus formal proof in research mathematics.
+        </div>
+      </div>
+                          <div class="quarto-categories">
+                <div class="quarto-category">ai</div>
+                <div class="quarto-category">neurosymbolic</div>
+                <div class="quarto-category">formal-methods</div>
+                <div class="quarto-category">lean</div>
+              </div>
+                  </div>
+  </div>
+    
+  
+  <div class="quarto-title-meta">
+
+      <div>
+      <div class="quarto-title-meta-heading">Author</div>
+      <div class="quarto-title-meta-contents">
+               <p>Paul Milne </p>
+            </div>
+    </div>
+      
+      <div>
+      <div class="quarto-title-meta-heading">Published</div>
+      <div class="quarto-title-meta-contents">
+        <p class="date">November 21, 2026</p>
+      </div>
+    </div>
+    
+      
+    </div>
+    
+  
+  </header><div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#what-lean-is" id="toc-what-lean-is" class="nav-link active" data-scroll-target="#what-lean-is">What Lean is</a></li>
+  <li><a href="#a-first-proof" id="toc-a-first-proof" class="nav-link" data-scroll-target="#a-first-proof">A first proof</a></li>
+  <li><a href="#talking-to-lean" id="toc-talking-to-lean" class="nav-link" data-scroll-target="#talking-to-lean">Talking to Lean</a></li>
+  <li><a href="#three-jobs-for-lean" id="toc-three-jobs-for-lean" class="nav-link" data-scroll-target="#three-jobs-for-lean">Three jobs for Lean</a></li>
+  <li><a href="#the-weak-link-saying-the-right-thing" id="toc-the-weak-link-saying-the-right-thing" class="nav-link" data-scroll-target="#the-weak-link-saying-the-right-thing">The weak link: saying the right thing</a></li>
+  <li><a href="#what-a-checked-proof-guarantees" id="toc-what-a-checked-proof-guarantees" class="nav-link" data-scroll-target="#what-a-checked-proof-guarantees">What a checked proof guarantees</a></li>
+  <li><a href="#english-or-lean-for-research-mathematics" id="toc-english-or-lean-for-research-mathematics" class="nav-link" data-scroll-target="#english-or-lean-for-research-mathematics">English or Lean for research mathematics?</a></li>
+  <li><a href="#summary" id="toc-summary" class="nav-link" data-scroll-target="#summary">Summary</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content quarto-banner-title-block" id="quarto-document-content">
+
+
+
+
+
+<style>
+.ns-panel { border: 1px solid var(--bs-border-color, #ddd); border-radius: 8px; padding: .7rem .9rem; margin: .9rem 0; background: var(--bs-body-bg, #fff); }
+.ns-panel h4 { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; margin: .1rem 0 .55rem; opacity: .7; }
+.ns-q { font-size: 1.05rem; margin: .2rem 0 .7rem; }
+.ns-opt { display: block; width: 100%; text-align: left; border: 1px solid var(--bs-border-color, #ccc); border-radius: 6px; padding: .45rem .65rem; margin: 0 0 .45rem; background: transparent; color: inherit; cursor: pointer; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .86rem; white-space: pre-wrap; }
+.ns-opt:hover { border-color: #c9a227; }
+.ns-opt.good { background: #2a9d8f22; border-color: #2a9d8f; }
+.ns-opt.bad { background: #e76f5118; border-color: #e76f51; }
+.ns-opt .why { display: block; font-family: system-ui, sans-serif; font-size: .84rem; margin-top: .35rem; opacity: .9; white-space: normal; }
+.ns-nav { display: flex; gap: .5rem; align-items: center; margin-top: .4rem; font-size: .88rem; }
+.ns-nav button { border: 1px solid var(--bs-border-color, #ccc); border-radius: 6px; padding: .2rem .7rem; background: transparent; color: inherit; cursor: pointer; }
+.ns-note { font-size: .82rem; opacity: .75; }
+</style>
+<p><a href="../neurosymbolic-part-1-what-symbols-add/">Part 1</a> argued that the symbolic side of a neurosymbolic system matters most as a checker: something that can say with certainty whether an answer is right. For mathematics, the checker of choice has become Lean. Nearly every Olympiad result from a formal system in the last three years was written in Lean (geometry, which Lean’s library handles poorly, is the exception), and so was the largest formal proof ever produced, the 2026 formalisation of Fermat’s Last Theorem by AI agents. This part looks at how a language model and Lean work together, and where the guarantee stops.</p>
+<p>All the Lean on this page is real and compiles with Lean 4.24 without any libraries. The files are <a href="lean/Gauss.lean"><code>Gauss.lean</code></a> and <a href="lean/Misformalisation.lean"><code>Misformalisation.lean</code></a>.</p>
+<section id="what-lean-is" class="level2">
+<h2 class="anchored" data-anchor-id="what-lean-is">What Lean is</h2>
+<p>Lean is a functional programming language and a proof assistant, started by Leonardo de Moura at Microsoft Research in 2013 and now developed by the Lean Focused Research Organization. Its fourth version, Lean 4, is what everyone uses. It rests on an old idea, the <em>Curry–Howard correspondence</em>: a mathematical statement is a type, and a proof of the statement is a program of that type. Checking a proof is type-checking a program.</p>
+<p>The checking is done by the <em>kernel</em>, a small program that knows only the rules of Lean’s logic, the calculus of inductive constructions. Everything else, including the <em>tactics</em> that help write proofs and any AI that calls them, produces a proof term that the kernel then checks. If a tactic has a bug, or an AI writes nonsense, the kernel rejects the result. This is what logicians call the <em>de Bruijn criterion</em>: the trusted part of the system is small and independent of the clever part. Lean’s kernel has also been reimplemented independently, so a proof can be checked by two unrelated programs.</p>
+<p>On top of the kernel sits <em>Mathlib</em>, the community library of formalised mathematics: more than 200,000 theorems and 100,000 definitions, from basic algebra to manifolds and number fields, built by several hundred contributors since 2017. A modern AI prover is less a solver than a Mathlib user: most of its work is finding and combining the right existing lemmas.</p>
+</section>
+<section id="a-first-proof" class="level2">
+<h2 class="anchored" data-anchor-id="a-first-proof">A first proof</h2>
+<p>Here is Gauss’s formula <span class="math inline">\(0 + 1 + \dots + n = n(n+1)/2\)</span>, stated without division:</p>
+<pre class="lean"><code>-- The sum 0 + 1 + ... + n, defined by recursion
+def sumTo : Nat → Nat
+  | 0     =&gt; 0
+  | n + 1 =&gt; sumTo n + (n + 1)
+
+-- Gauss's formula, written without division
+theorem gauss (n : Nat) : 2 * sumTo n = n * (n + 1) := by
+  induction n with
+  | zero =&gt; rfl
+  | succ k ih =&gt;
+    simp only [sumTo, Nat.mul_add, Nat.add_mul, ih]
+    omega</code></pre>
+<p>The definition is a program: <code>#eval sumTo 100</code> returns 5050. The theorem’s statement, <code>2 * sumTo n = n * (n + 1)</code>, is a type. Everything after <code>by</code> is a tactic script that builds a proof of it. <code>induction</code> splits the goal into the case <span class="math inline">\(n = 0\)</span>, which holds by computation (<code>rfl</code>), and the step from <span class="math inline">\(k\)</span> to <span class="math inline">\(k + 1\)</span>, where <code>ih</code> is the induction hypothesis. <code>simp only</code> unfolds <code>sumTo</code> one step, multiplies out the brackets and substitutes <code>ih</code>; <code>omega</code>, a decision procedure for linear arithmetic, finishes the job.</p>
+<p>Asking Lean what the proof depends on gives:</p>
+<pre><code>'gauss' depends on axioms: [propext, Quot.sound]</code></pre>
+<p>Two of Lean’s three standard axioms (the third, <code>Classical.choice</code>, is not needed here). No <code>sorry</code>, the keyword that marks a gap, and nothing assumed beyond the logic.</p>
+</section>
+<section id="talking-to-lean" class="level2">
+<h2 class="anchored" data-anchor-id="talking-to-lean">Talking to Lean</h2>
+<p>A language model does not usually get a proof right first time. What makes Lean useful to it is that every failure comes with a precise reason. Here are two attempts a model might make before the one above, with Lean’s actual replies.</p>
+<p>The first tries to finish in one step with <code>omega</code>:</p>
+<pre class="lean"><code>theorem gauss (n : Nat) : 2 * sumTo n = n * (n + 1) := by
+  omega</code></pre>
+<pre><code>error: omega could not prove the goal:
+a possible counterexample may satisfy the constraints
+  b ≥ 0
+  a ≥ 0
+  a - 2*b ≥ 1
+where
+ a := ↑n * ↑(n + 1)
+ b := ↑(sumTo n)</code></pre>
+<p><code>omega</code> only does linear arithmetic, so it treats <code>n * (n + 1)</code> and <code>sumTo n</code> as unknown numbers <code>a</code> and <code>b</code>, and with nothing linking them it can find a counterexample. The message says what is missing: a fact relating <code>sumTo n</code> to <code>n</code>. The second attempt uses induction but only unfolds the definition:</p>
+<pre class="lean"><code>  induction n with
+  | zero =&gt; rfl
+  | succ k ih =&gt;
+    simp only [sumTo]
+    omega</code></pre>
+<pre><code>error: omega could not prove the goal:
+a possible counterexample may satisfy the constraints
+  c ≥ 0
+  b ≥ 0
+  a ≥ 0
+  a ≥ 0
+  a + c ≥ -1
+  2*a - b + 2*c ≤ -3
+where
+ a := ↑(sumTo k)
+ b := ↑(k + 1) * ↑(k + 1 + 1)
+ c := ↑k</code></pre>
+<p>The base case went through; the remaining goal contains the product <code>(k + 1) * (k + 2)</code> as an opaque term <code>b</code>, and the induction hypothesis was never used. Multiplying out and substituting <code>ih</code>, as in the version that works, fixes both.</p>
+<p>This loop of attempt, error, repair is what the provers automate. ByteDance’s Seed-Prover is described as a model that “can iteratively refine its proof based on Lean feedback, proved lemmas, and self-summarization”. For a language model, a Lean error message is the most informative feedback it will ever get: exact, local and impossible to talk round.</p>
+</section>
+<section id="three-jobs-for-lean" class="level2">
+<h2 class="anchored" data-anchor-id="three-jobs-for-lean">Three jobs for Lean</h2>
+<p><strong>A search space.</strong> At any point in a tactic proof, Lean shows the <em>proof state</em>: the hypotheses available and the goal remaining. Each tactic transforms one state into others. That turns proving into search through a tree, which is how AlphaProof (Google DeepMind, 2024) works: an AlphaZero-style search over proof steps, with a network proposing tactics and estimating how promising each state is. In Kautz’s taxonomy from Part 1 that is type 2, a symbolic search calling a network.</p>
+<p><strong>A reward signal.</strong> Every finished proof attempt gets a verdict that cannot be gamed by fluent writing. AlphaProof was trained by reinforcement learning on millions of problems that a Gemini model had translated into Lean; the DeepSeek-Prover, Kimina, Goedel-Prover and Seed-Prover families did the same with open models. Harmonic, whose Aristotle reached gold-medal standard at the 2025 Olympiad, counts a problem as solved only if the system “produces a complete proof using the Lean 4 proof language and its mathematical library Mathlib”. That is type 4 in Kautz’s taxonomy: a symbolic system training a network.</p>
+<p><strong>A referee.</strong> Once a proof compiles, nobody needs to trust whoever wrote it. That matters more as AI writes more mathematics than people can read:</p>
+<ul>
+<li>At the 2026 Olympiad, Axiom Math’s AxiomProver solved all six problems. Its repository contains, for each problem, the formal statement and the proof, both generated autonomously, and anyone with Lean can check them.</li>
+<li>Harmonic’s Aristotle and AxiomProver have both formalised solutions to open Erdős problems in Lean.</li>
+<li>In September 2026 Anthropic published the first complete computer-checked proof of Fermat’s Last Theorem. Dozens of Claude agents worked largely autonomously for about eleven days, with occasional high-level direction from a researcher, following a simplified exposition of Wiles’s proof and reusing parts of Kevin Buzzard’s Imperial College project. The result is about 13 million lines of Lean, more than five times the size of Mathlib, with 30,300 intermediate theorems. The proof uses only Lean’s three standard axioms.</li>
+</ul>
+<p>A 13-million-line proof is a good illustration of the referee’s value. No one will read it, and the authors say it is probably much longer than it needs to be. It does not need to be read: it needs to be checked, and the kernel did that.</p>
+</section>
+<section id="the-weak-link-saying-the-right-thing" class="level2">
+<h2 class="anchored" data-anchor-id="the-weak-link-saying-the-right-thing">The weak link: saying the right thing</h2>
+<p>The kernel checks that the proof proves the statement. It cannot check that the statement says what you meant. Translating mathematics from English into Lean is called <em>autoformalisation</em> when a machine does it, and getting it wrong is <em>misformalisation</em>. A misformalised theorem can be proved perfectly, and the proof is worthless.</p>
+<p>Try it. Each round gives a statement in English and three Lean versions. Only one says the same thing. All three are accepted by Lean as well-formed statements; the explanations say which ones Lean can prove, and how.</p>
+<div class="cell hidden">
+<div class="sourceCode cell-code hidden" id="cb7" data-startfrom="148" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 147;"><span id="cb7-148"><a href="#cb7-148" aria-hidden="true" tabindex="-1"></a>rounds <span class="op">=</span> [</span>
+<span id="cb7-149"><a href="#cb7-149" aria-hidden="true" tabindex="-1"></a>  {<span class="dt">q</span><span class="op">:</span> <span class="st">"Every whole number greater than 1 has a prime factor."</span><span class="op">,</span></span>
+<span id="cb7-150"><a href="#cb7-150" aria-hidden="true" tabindex="-1"></a>   <span class="dt">pre</span><span class="op">:</span> <span class="st">"def IsPrime (p : Nat) : Prop := 2 ≤ p ∧ ∀ d, d ∣ p → d = 1 ∨ d = p"</span><span class="op">,</span></span>
+<span id="cb7-151"><a href="#cb7-151" aria-hidden="true" tabindex="-1"></a>   <span class="dt">opts</span><span class="op">:</span> [</span>
+<span id="cb7-152"><a href="#cb7-152" aria-hidden="true" tabindex="-1"></a>    {<span class="dt">code</span><span class="op">:</span> <span class="st">"∀ n, ∃ p, IsPrime p ∧ p ∣ n"</span><span class="op">,</span> <span class="dt">ok</span><span class="op">:</span> <span class="kw">false</span><span class="op">,</span> <span class="dt">why</span><span class="op">:</span> <span class="st">"Too strong: it drops the condition n &gt; 1. It is false, because 1 has no prime factor, and Lean proves it false in four lines. A failed proof attempt would expose this one."</span>}<span class="op">,</span></span>
+<span id="cb7-153"><a href="#cb7-153" aria-hidden="true" tabindex="-1"></a>    {<span class="dt">code</span><span class="op">:</span> <span class="st">"∀ n, 1 &lt; n → ∃ p, p ∣ n ∧ ∀ d, d ∣ p → d = 1 ∨ d = p"</span><span class="op">,</span> <span class="dt">ok</span><span class="op">:</span> <span class="kw">false</span><span class="op">,</span> <span class="dt">why</span><span class="op">:</span> <span class="st">"Dangerous: it spells out </span><span class="sc">\"</span><span class="st">prime</span><span class="sc">\"</span><span class="st"> by hand and forgets 2 ≤ p. Then p = 1 qualifies, since 1 divides everything and its only divisor is 1. Lean proves this version in two lines, and the proof says nothing about primes."</span>}<span class="op">,</span></span>
+<span id="cb7-154"><a href="#cb7-154" aria-hidden="true" tabindex="-1"></a>    {<span class="dt">code</span><span class="op">:</span> <span class="st">"∀ n, 1 &lt; n → ∃ p, IsPrime p ∧ p ∣ n"</span><span class="op">,</span> <span class="dt">ok</span><span class="op">:</span> <span class="kw">true</span><span class="op">,</span> <span class="dt">why</span><span class="op">:</span> <span class="st">"It is true, and proving it takes real work: strong induction on n, or Mathlib's Nat.exists_prime_and_dvd."</span>}</span>
+<span id="cb7-155"><a href="#cb7-155" aria-hidden="true" tabindex="-1"></a>   ]}<span class="op">,</span></span>
+<span id="cb7-156"><a href="#cb7-156" aria-hidden="true" tabindex="-1"></a>  {<span class="dt">q</span><span class="op">:</span> <span class="st">"If n² is even, then n is even."</span><span class="op">,</span></span>
+<span id="cb7-157"><a href="#cb7-157" aria-hidden="true" tabindex="-1"></a>   <span class="dt">pre</span><span class="op">:</span> <span class="st">"-- n ranges over the natural numbers"</span><span class="op">,</span></span>
+<span id="cb7-158"><a href="#cb7-158" aria-hidden="true" tabindex="-1"></a>   <span class="dt">opts</span><span class="op">:</span> [</span>
+<span id="cb7-159"><a href="#cb7-159" aria-hidden="true" tabindex="-1"></a>    {<span class="dt">code</span><span class="op">:</span> <span class="st">"∀ n : Nat, 2 ∣ n * n → 2 ∣ n"</span><span class="op">,</span> <span class="dt">ok</span><span class="op">:</span> <span class="kw">true</span><span class="op">,</span> <span class="dt">why</span><span class="op">:</span> <span class="st">"Lean accepts a short proof by cases on n mod 2: if n were odd, n·n would be odd too."</span>}<span class="op">,</span></span>
+<span id="cb7-160"><a href="#cb7-160" aria-hidden="true" tabindex="-1"></a>    {<span class="dt">code</span><span class="op">:</span> <span class="st">"∀ n : Nat, 2 ∣ n → 2 ∣ n * n"</span><span class="op">,</span> <span class="dt">ok</span><span class="op">:</span> <span class="kw">false</span><span class="op">,</span> <span class="dt">why</span><span class="op">:</span> <span class="st">"The converse: if n is even then n² is even. True and easy, so a prover will happily prove it, but it is a different theorem."</span>}<span class="op">,</span></span>
+<span id="cb7-161"><a href="#cb7-161" aria-hidden="true" tabindex="-1"></a>    {<span class="dt">code</span><span class="op">:</span> <span class="st">"∃ n : Nat, 2 ∣ n * n → 2 ∣ n"</span><span class="op">,</span> <span class="dt">ok</span><span class="op">:</span> <span class="kw">false</span><span class="op">,</span> <span class="dt">why</span><span class="op">:</span> <span class="st">"Wrong quantifier: </span><span class="sc">\"</span><span class="st">there is some n for which the implication holds</span><span class="sc">\"</span><span class="st">. n = 0 works, and Lean proves it in one line."</span>}</span>
+<span id="cb7-162"><a href="#cb7-162" aria-hidden="true" tabindex="-1"></a>   ]}<span class="op">,</span></span>
+<span id="cb7-163"><a href="#cb7-163" aria-hidden="true" tabindex="-1"></a>  {<span class="dt">q</span><span class="op">:</span> <span class="st">"A positive whole number divided by itself is 1."</span><span class="op">,</span></span>
+<span id="cb7-164"><a href="#cb7-164" aria-hidden="true" tabindex="-1"></a>   <span class="dt">pre</span><span class="op">:</span> <span class="st">"-- Lean defines n / 0 = 0 for natural numbers"</span><span class="op">,</span></span>
+<span id="cb7-165"><a href="#cb7-165" aria-hidden="true" tabindex="-1"></a>   <span class="dt">opts</span><span class="op">:</span> [</span>
+<span id="cb7-166"><a href="#cb7-166" aria-hidden="true" tabindex="-1"></a>    {<span class="dt">code</span><span class="op">:</span> <span class="st">"∀ n : Nat, n / n = 1"</span><span class="op">,</span> <span class="dt">ok</span><span class="op">:</span> <span class="kw">false</span><span class="op">,</span> <span class="dt">why</span><span class="op">:</span> <span class="st">"Missing the guard: at n = 0, Lean's division gives 0 / 0 = 0, so this is false, and Lean proves it false by computing. Division by zero being 0 is a convention, not a bug, but it catches formalisers out."</span>}<span class="op">,</span></span>
+<span id="cb7-167"><a href="#cb7-167" aria-hidden="true" tabindex="-1"></a>    {<span class="dt">code</span><span class="op">:</span> <span class="st">"∀ n : Nat, n / n ≤ 1"</span><span class="op">,</span> <span class="dt">ok</span><span class="op">:</span> <span class="kw">false</span><span class="op">,</span> <span class="dt">why</span><span class="op">:</span> <span class="st">"True, provable, and weaker than the claim: it would also hold if n / n were always 0."</span>}<span class="op">,</span></span>
+<span id="cb7-168"><a href="#cb7-168" aria-hidden="true" tabindex="-1"></a>    {<span class="dt">code</span><span class="op">:</span> <span class="st">"∀ n : Nat, 0 &lt; n → n / n = 1"</span><span class="op">,</span> <span class="dt">ok</span><span class="op">:</span> <span class="kw">true</span><span class="op">,</span> <span class="dt">why</span><span class="op">:</span> <span class="st">"Proved by the library lemma Nat.div_self."</span>}</span>
+<span id="cb7-169"><a href="#cb7-169" aria-hidden="true" tabindex="-1"></a>   ]}</span>
+<span id="cb7-170"><a href="#cb7-170" aria-hidden="true" tabindex="-1"></a>]</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display hidden">
+<div id="ojs-cell-1" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb8" data-startfrom="174" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 173;"><span id="cb8-174"><a href="#cb8-174" aria-hidden="true" tabindex="-1"></a>misGame <span class="op">=</span> {</span>
+<span id="cb8-175"><a href="#cb8-175" aria-hidden="true" tabindex="-1"></a>  <span class="kw">let</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
+<span id="cb8-176"><a href="#cb8-176" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> <span class="bu">root</span> <span class="op">=</span> htl<span class="op">.</span><span class="fu">html</span><span class="vs">`&lt;div class="ns-panel"&gt;&lt;h4&gt;Which Lean statement says the same thing?&lt;/h4&gt;&lt;div class="body"&gt;&lt;/div&gt;&lt;div class="ns-nav"&gt;&lt;button class="prev"&gt;← Previous&lt;/button&gt;&lt;button class="next"&gt;Next →&lt;/button&gt;&lt;span class="pos"&gt;&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;`</span><span class="op">;</span></span>
+<span id="cb8-177"><a href="#cb8-177" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> body <span class="op">=</span> <span class="bu">root</span><span class="op">.</span><span class="fu">querySelector</span>(<span class="st">".body"</span>)<span class="op">,</span> pos <span class="op">=</span> <span class="bu">root</span><span class="op">.</span><span class="fu">querySelector</span>(<span class="st">".pos"</span>)<span class="op">;</span></span>
+<span id="cb8-178"><a href="#cb8-178" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> show <span class="op">=</span> () <span class="kw">=&gt;</span> {</span>
+<span id="cb8-179"><a href="#cb8-179" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> r <span class="op">=</span> rounds[i]<span class="op">;</span> body<span class="op">.</span><span class="at">innerHTML</span> <span class="op">=</span> <span class="st">""</span><span class="op">;</span></span>
+<span id="cb8-180"><a href="#cb8-180" aria-hidden="true" tabindex="-1"></a>    body<span class="op">.</span><span class="fu">append</span>(htl<span class="op">.</span><span class="fu">html</span><span class="vs">`&lt;div class="ns-q"&gt;“</span><span class="sc">${</span>r<span class="op">.</span><span class="at">q</span><span class="sc">}</span><span class="vs">”&lt;/div&gt;&lt;div class="ns-note" style="font-family:ui-monospace,Menlo,monospace;margin-bottom:.5rem"&gt;</span><span class="sc">${</span>r<span class="op">.</span><span class="at">pre</span><span class="sc">}</span><span class="vs">&lt;/div&gt;`</span>)<span class="op">;</span></span>
+<span id="cb8-181"><a href="#cb8-181" aria-hidden="true" tabindex="-1"></a>    r<span class="op">.</span><span class="at">opts</span><span class="op">.</span><span class="fu">forEach</span>(o <span class="kw">=&gt;</span> {</span>
+<span id="cb8-182"><a href="#cb8-182" aria-hidden="true" tabindex="-1"></a>      <span class="kw">const</span> b <span class="op">=</span> htl<span class="op">.</span><span class="fu">html</span><span class="vs">`&lt;button class="ns-opt"&gt;</span><span class="sc">${</span>o<span class="op">.</span><span class="at">code</span><span class="sc">}</span><span class="vs">&lt;/button&gt;`</span><span class="op">;</span></span>
+<span id="cb8-183"><a href="#cb8-183" aria-hidden="true" tabindex="-1"></a>      b<span class="op">.</span><span class="at">onclick</span> <span class="op">=</span> () <span class="kw">=&gt;</span> { <span class="cf">if</span> (b<span class="op">.</span><span class="fu">querySelector</span>(<span class="st">".why"</span>)) <span class="cf">return</span><span class="op">;</span> b<span class="op">.</span><span class="at">classList</span><span class="op">.</span><span class="fu">add</span>(o<span class="op">.</span><span class="at">ok</span> <span class="op">?</span> <span class="st">"good"</span> <span class="op">:</span> <span class="st">"bad"</span>)<span class="op">;</span> b<span class="op">.</span><span class="fu">append</span>(htl<span class="op">.</span><span class="fu">html</span><span class="vs">`&lt;span class="why"&gt;&lt;b&gt;</span><span class="sc">${</span>o<span class="op">.</span><span class="at">ok</span> <span class="op">?</span> <span class="st">"Faithful."</span> <span class="op">:</span> <span class="st">"Not faithful."</span><span class="sc">}</span><span class="vs">&lt;/b&gt; </span><span class="sc">${</span>o<span class="op">.</span><span class="at">why</span><span class="sc">}</span><span class="vs">&lt;/span&gt;`</span>)<span class="op">;</span> }<span class="op">;</span></span>
+<span id="cb8-184"><a href="#cb8-184" aria-hidden="true" tabindex="-1"></a>      body<span class="op">.</span><span class="fu">append</span>(b)<span class="op">;</span></span>
+<span id="cb8-185"><a href="#cb8-185" aria-hidden="true" tabindex="-1"></a>    })<span class="op">;</span></span>
+<span id="cb8-186"><a href="#cb8-186" aria-hidden="true" tabindex="-1"></a>    pos<span class="op">.</span><span class="at">textContent</span> <span class="op">=</span> <span class="vs">`Round </span><span class="sc">${</span>i <span class="op">+</span> <span class="dv">1</span><span class="sc">}</span><span class="vs"> of </span><span class="sc">${</span>rounds<span class="op">.</span><span class="at">length</span><span class="sc">}</span><span class="vs">`</span><span class="op">;</span></span>
+<span id="cb8-187"><a href="#cb8-187" aria-hidden="true" tabindex="-1"></a>  }<span class="op">;</span></span>
+<span id="cb8-188"><a href="#cb8-188" aria-hidden="true" tabindex="-1"></a>  <span class="bu">root</span><span class="op">.</span><span class="fu">querySelector</span>(<span class="st">".prev"</span>)<span class="op">.</span><span class="at">onclick</span> <span class="op">=</span> () <span class="kw">=&gt;</span> { i <span class="op">=</span> (i <span class="op">+</span> rounds<span class="op">.</span><span class="at">length</span> <span class="op">-</span> <span class="dv">1</span>) <span class="op">%</span> rounds<span class="op">.</span><span class="at">length</span><span class="op">;</span> <span class="fu">show</span>()<span class="op">;</span> }<span class="op">;</span></span>
+<span id="cb8-189"><a href="#cb8-189" aria-hidden="true" tabindex="-1"></a>  <span class="bu">root</span><span class="op">.</span><span class="fu">querySelector</span>(<span class="st">".next"</span>)<span class="op">.</span><span class="at">onclick</span> <span class="op">=</span> () <span class="kw">=&gt;</span> { i <span class="op">=</span> (i <span class="op">+</span> <span class="dv">1</span>) <span class="op">%</span> rounds<span class="op">.</span><span class="at">length</span><span class="op">;</span> <span class="fu">show</span>()<span class="op">;</span> }<span class="op">;</span></span>
+<span id="cb8-190"><a href="#cb8-190" aria-hidden="true" tabindex="-1"></a>  <span class="fu">show</span>()<span class="op">;</span></span>
+<span id="cb8-191"><a href="#cb8-191" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> <span class="bu">root</span><span class="op">;</span></span>
+<span id="cb8-192"><a href="#cb8-192" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div id="ojs-cell-2" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<p>The second option in round 1 is the dangerous kind. It looks right, it type-checks, and it has a short, valid proof:</p>
+<pre class="lean"><code>def r1_vacuous : Prop := ∀ n, 1 &lt; n → ∃ p, p ∣ n ∧ ∀ d, d ∣ p → d = 1 ∨ d = p
+
+theorem r1_vacuous_holds : r1_vacuous := by
+  intro n _
+  exact ⟨1, Nat.one_dvd n, fun d h =&gt; Or.inl (Nat.dvd_one.mp h)⟩</code></pre>
+<p>A prover rewarded for closing goals will find proofs like this, because they are cheap. This is reward hacking in its purest form, and Lean cannot see it: from the kernel’s point of view nothing is wrong. Statements that are false fail loudly, since no proof will be found; statements that are true for the wrong reason pass silently.</p>
+<p>The field has handled this in three ways, in roughly historical order:</p>
+<ol type="1">
+<li><strong>People write the statements.</strong> For the 2024 Olympiad, humans translated the problems into Lean for AlphaProof. Aristotle and Seed-Prover at the 2025 Olympiad also had their top-level statements formalised by hand, while the many lemmas inside their proofs were autoformalised.</li>
+<li><strong>Machines write the statements and people check them.</strong> AxiomProver and Pramaana’s system at the 2026 Olympiad autoformalised the problems themselves. The statements are short enough for a reader to compare against the English, which is still a human check, just a much smaller one.</li>
+<li><strong>Compare against a statement that already exists.</strong> For Fermat’s Last Theorem, a tool called <em>comparator</em> confirmed that the theorem Claude proved is literally Mathlib’s own statement of the theorem, written by people before the project began. Anthropic used the same tool for a Lean formalisation of a new result, an improved lower bound on the proportion of zeros of the Riemann zeta function that lie on the critical line.</li>
+</ol>
+<p>The third approach is the one that scales. Mathlib’s statements are reviewed by people once and then reused forever, so every new proof of a Mathlib statement inherits that review. It also points to where human effort will go: less into proofs, more into definitions and statements.</p>
+</section>
+<section id="what-a-checked-proof-guarantees" class="level2">
+<h2 class="anchored" data-anchor-id="what-a-checked-proof-guarantees">What a checked proof guarantees</h2>
+<p>A Lean proof that compiles guarantees that the statement follows from the definitions it uses and from Lean’s axioms, provided the kernel is correct. Each part of that sentence is a place where trust is still needed.</p>
+<ul>
+<li><strong>The statement</strong> must mean what the reader thinks it means, as above.</li>
+<li><strong>The definitions</strong> must be right. A theorem about <code>IsPrime</code> is only about primes if <code>IsPrime</code> defines primes. Mathlib’s definitions are reviewed; an AI’s private definitions need checking like statements.</li>
+<li><strong>The axioms.</strong> <code>#print axioms</code> lists them. Lean’s standard three are uncontroversial. A proof that uses <code>sorry</code>, or a new <code>axiom</code> declaration, shows it in that list.</li>
+<li><strong>Extra trusted code.</strong> Some tactics, such as <code>native_decide</code>, ask the compiled program rather than the kernel to evaluate a computation. That is faster but adds the compiler to what must be trusted, and it also shows in the axiom list.</li>
+<li><strong>The kernel, and the machine running it.</strong> This is the smallest part, and checking the same proof with an independent reimplementation of the kernel makes it smaller still.</li>
+</ul>
+<p>The list is short, explicit and checkable, which is the point. Compare it with what has to be trusted in a natural-language proof graded by a panel: the graders’ attention, the proof’s unstated steps, and the absence of a subtle error nobody spotted.</p>
+</section>
+<section id="english-or-lean-for-research-mathematics" class="level2">
+<h2 class="anchored" data-anchor-id="english-or-lean-for-research-mathematics">English or Lean for research mathematics?</h2>
+<p>The 2026 results show both routes working for competition mathematics. For research the picture is more mixed. DeepMind’s Aletheia agent works in natural language and has resolved open Erdős problems and generated a research paper, with human mathematicians checking the results. The formal systems have formalised solutions to Erdős problems too, but formal proof still costs more: Lean lacks parts of mathematics that research needs (the Seed-Prover team built a separate geometry engine to make up for the lack of geometry support in Lean), formal proofs are long, and formalising a new definition well is skilled work.</p>
+<p>Two developments are closing the gap. The cost of formalisation is falling quickly: Anthropic reports that a later Claude model repeated the Fermat formalisation in 30 hours rather than eleven days, and a follow-up formalised Vinogradov’s three-primes theorem in three days on consumer subscriptions. And Kevin Buzzard, who leads the human Fermat project, predicts that publishing a formal proof alongside a paper will become common. If that happens, the division of labour in Part 1 becomes the normal way of doing mathematics: language models generate ideas and proofs in whatever form is fastest, and Lean decides.</p>
+</section>
+<section id="summary" class="level2">
+<h2 class="anchored" data-anchor-id="summary">Summary</h2>
+<ul>
+<li>Lean turns proofs into programs and checking into type-checking by a small, independently reimplemented kernel. Mathlib supplies the mathematics.</li>
+<li>For a language model, Lean is a search space (proof states and tactics), a reward signal that cannot be gamed by fluent text, and a referee whose verdict does not depend on trusting the author.</li>
+<li>Error messages are exact enough to guide repair, which is how the provers iterate.</li>
+<li>The weak link is the statement. A misformalised theorem can have a short, valid and meaningless proof, and Lean cannot notice. Comparing against reviewed statements in Mathlib is the approach that scales.</li>
+<li>The trusted base of a Lean proof is short and explicit: statement, definitions, axioms, any extra trusted code, and the kernel.</li>
+</ul>
+<p><strong>Previous: <a href="../neurosymbolic-part-1-what-symbols-add/">Part 1, what symbols add</a>. Next: <a href="../neurosymbolic-part-3-beyond-mathematics/">Part 3, beyond mathematics</a>.</strong></p>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<ul>
+<li>L. de Moura and S. Ullrich, <a href="https://doi.org/10.1007/978-3-030-79876-5_37"><em>The Lean 4 Theorem Prover and Programming Language</em></a>, CADE 2021. The mathlib Community, <a href="https://arxiv.org/abs/1910.09336"><em>The Lean Mathematical Library</em></a>, CPP 2020; <a href="https://leanprover-community.github.io/mathlib_stats.html">Mathlib statistics</a>.</li>
+<li>T. Hubert and colleagues, <a href="https://research.google/pubs/olympiad-level-formal-mathematical-reasoning-with-reinforcement-learning/"><em>Olympiad-level formal mathematical reasoning with reinforcement learning</em></a>, <em>Nature</em>, 2025 (AlphaProof).</li>
+<li>ByteDance Seed, <a href="https://arxiv.org/abs/2507.23726"><em>Seed-Prover: Deep and Broad Reasoning for Automated Theorem Proving</em></a>, 2025.</li>
+<li>Harmonic, <a href="https://arxiv.org/abs/2510.01346"><em>Aristotle: IMO-level Automated Theorem Proving</em></a>, 2025.</li>
+<li>Axiom Math, <a href="https://github.com/AxiomMath/IMO2026">AxiomProver at IMO 2026</a>; Pramaana Labs, <a href="https://github.com/pramaana-labs/imo2026-lean">IMO 2026 Lean solutions</a>.</li>
+<li><a href="https://arxiv.org/abs/2604.03789"><em>Automated Conjecture Resolution with Formal Verification</em></a>, 2026 (survey of Lean agents and Erdős formalisations).</li>
+<li>Anthropic, <a href="https://www.anthropic.com/research/formalizing-fermats-last-theorem"><em>Formalizing Fermat’s Last Theorem</em></a>, September 2026; <a href="https://www.anthropic.com/research/riemann-zeta"><em>Claude has improved on a longstanding lower bound for the fraction of zeros of the Riemann zeta function that satisfy the Riemann hypothesis</em></a>, 2026; <a href="https://www.anthropic.com/claude-fable-and-mythos-5-2"><em>Introducing Claude Fable 5.2 and Claude Mythos 5.2</em></a>.</li>
+<li>T. Feng and colleagues, <a href="https://arxiv.org/abs/2602.10177"><em>Towards Autonomous Mathematics Research</em></a>, 2026 (Aletheia).</li>
+<li>S. Kong, <a href="https://pldi25.sigplan.org/details/pldi-2025-pldi-events/3/AI-Lean-NeuroSymbolic-AI"><em>AI Lean NeuroSymbolic AI</em></a>, PLDI 2025 talk (Lean as a verifier for reinforcement learning).</li>
+</ul>
+
+
+</section>
+
+</main> <!-- /main -->
+<script type="ojs-module-contents">
+eyJjb250ZW50cyI6W3sibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtMSIsImlubGluZSI6ZmFsc2UsInNvdXJjZSI6InJvdW5kcyA9IFtcbiAge3E6IFwiRXZlcnkgd2hvbGUgbnVtYmVyIGdyZWF0ZXIgdGhhbiAxIGhhcyBhIHByaW1lIGZhY3Rvci5cIixcbiAgIHByZTogXCJkZWYgSXNQcmltZSAocCA6IE5hdCkgOiBQcm9wIDo9IDIg4omkIHAg4oinIOKIgCBkLCBkIOKIoyBwIOKGkiBkID0gMSDiiKggZCA9IHBcIixcbiAgIG9wdHM6IFtcbiAgICB7Y29kZTogXCLiiIAgbiwg4oiDIHAsIElzUHJpbWUgcCDiiKcgcCDiiKMgblwiLCBvazogZmFsc2UsIHdoeTogXCJUb28gc3Ryb25nOiBpdCBkcm9wcyB0aGUgY29uZGl0aW9uIG4gPiAxLiBJdCBpcyBmYWxzZSwgYmVjYXVzZSAxIGhhcyBubyBwcmltZSBmYWN0b3IsIGFuZCBMZWFuIHByb3ZlcyBpdCBmYWxzZSBpbiBmb3VyIGxpbmVzLiBBIGZhaWxlZCBwcm9vZiBhdHRlbXB0IHdvdWxkIGV4cG9zZSB0aGlzIG9uZS5cIn0sXG4gICAge2NvZGU6IFwi4oiAIG4sIDEgPCBuIOKGkiDiiIMgcCwgcCDiiKMgbiDiiKcg4oiAIGQsIGQg4oijIHAg4oaSIGQgPSAxIOKIqCBkID0gcFwiLCBvazogZmFsc2UsIHdoeTogXCJEYW5nZXJvdXM6IGl0IHNwZWxscyBvdXQgXFxcInByaW1lXFxcIiBieSBoYW5kIGFuZCBmb3JnZXRzIDIg4omkIHAuIFRoZW4gcCA9IDEgcXVhbGlmaWVzLCBzaW5jZSAxIGRpdmlkZXMgZXZlcnl0aGluZyBhbmQgaXRzIG9ubHkgZGl2aXNvciBpcyAxLiBMZWFuIHByb3ZlcyB0aGlzIHZlcnNpb24gaW4gdHdvIGxpbmVzLCBhbmQgdGhlIHByb29mIHNheXMgbm90aGluZyBhYm91dCBwcmltZXMuXCJ9LFxuICAgIHtjb2RlOiBcIuKIgCBuLCAxIDwgbiDihpIg4oiDIHAsIElzUHJpbWUgcCDiiKcgcCDiiKMgblwiLCBvazogdHJ1ZSwgd2h5OiBcIkl0IGlzIHRydWUsIGFuZCBwcm92aW5nIGl0IHRha2VzIHJlYWwgd29yazogc3Ryb25nIGluZHVjdGlvbiBvbiBuLCBvciBNYXRobGliJ3MgTmF0LmV4aXN0c19wcmltZV9hbmRfZHZkLlwifVxuICAgXX0sXG4gIHtxOiBcIklmIG7CsiBpcyBldmVuLCB0aGVuIG4gaXMgZXZlbi5cIixcbiAgIHByZTogXCItLSBuIHJhbmdlcyBvdmVyIHRoZSBuYXR1cmFsIG51bWJlcnNcIixcbiAgIG9wdHM6IFtcbiAgICB7Y29kZTogXCLiiIAgbiA6IE5hdCwgMiDiiKMgbiAqIG4g4oaSIDIg4oijIG5cIiwgb2s6IHRydWUsIHdoeTogXCJMZWFuIGFjY2VwdHMgYSBzaG9ydCBwcm9vZiBieSBjYXNlcyBvbiBuIG1vZCAyOiBpZiBuIHdlcmUgb2RkLCBuwrduIHdvdWxkIGJlIG9kZCB0b28uXCJ9LFxuICAgIHtjb2RlOiBcIuKIgCBuIDogTmF0LCAyIOKIoyBuIOKGkiAyIOKIoyBuICogblwiLCBvazogZmFsc2UsIHdoeTogXCJUaGUgY29udmVyc2U6IGlmIG4gaXMgZXZlbiB0aGVuIG7CsiBpcyBldmVuLiBUcnVlIGFuZCBlYXN5LCBzbyBhIHByb3ZlciB3aWxsIGhhcHBpbHkgcHJvdmUgaXQsIGJ1dCBpdCBpcyBhIGRpZmZlcmVudCB0aGVvcmVtLlwifSxcbiAgICB7Y29kZTogXCLiiIMgbiA6IE5hdCwgMiDiiKMgbiAqIG4g4oaSIDIg4oijIG5cIiwgb2s6IGZhbHNlLCB3aHk6IFwiV3JvbmcgcXVhbnRpZmllcjogXFxcInRoZXJlIGlzIHNvbWUgbiBmb3Igd2hpY2ggdGhlIGltcGxpY2F0aW9uIGhvbGRzXFxcIi4gbiA9IDAgd29ya3MsIGFuZCBMZWFuIHByb3ZlcyBpdCBpbiBvbmUgbGluZS5cIn1cbiAgIF19LFxuICB7cTogXCJBIHBvc2l0aXZlIHdob2xlIG51bWJlciBkaXZpZGVkIGJ5IGl0c2VsZiBpcyAxLlwiLFxuICAgcHJlOiBcIi0tIExlYW4gZGVmaW5lcyBuIC8gMCA9IDAgZm9yIG5hdHVyYWwgbnVtYmVyc1wiLFxuICAgb3B0czogW1xuICAgIHtjb2RlOiBcIuKIgCBuIDogTmF0LCBuIC8gbiA9IDFcIiwgb2s6IGZhbHNlLCB3aHk6IFwiTWlzc2luZyB0aGUgZ3VhcmQ6IGF0IG4gPSAwLCBMZWFuJ3MgZGl2aXNpb24gZ2l2ZXMgMCAvIDAgPSAwLCBzbyB0aGlzIGlzIGZhbHNlLCBhbmQgTGVhbiBwcm92ZXMgaXQgZmFsc2UgYnkgY29tcHV0aW5nLiBEaXZpc2lvbiBieSB6ZXJvIGJlaW5nIDAgaXMgYSBjb252ZW50aW9uLCBub3QgYSBidWcsIGJ1dCBpdCBjYXRjaGVzIGZvcm1hbGlzZXJzIG91dC5cIn0sXG4gICAge2NvZGU6IFwi4oiAIG4gOiBOYXQsIG4gLyBuIOKJpCAxXCIsIG9rOiBmYWxzZSwgd2h5OiBcIlRydWUsIHByb3ZhYmxlLCBhbmQgd2Vha2VyIHRoYW4gdGhlIGNsYWltOiBpdCB3b3VsZCBhbHNvIGhvbGQgaWYgbiAvIG4gd2VyZSBhbHdheXMgMC5cIn0sXG4gICAge2NvZGU6IFwi4oiAIG4gOiBOYXQsIDAgPCBuIOKGkiBuIC8gbiA9IDFcIiwgb2s6IHRydWUsIHdoeTogXCJQcm92ZWQgYnkgdGhlIGxpYnJhcnkgbGVtbWEgTmF0LmRpdl9zZWxmLlwifVxuICAgXX1cbl1cbiJ9LHsibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtMiIsImlubGluZSI6ZmFsc2UsInNvdXJjZSI6Im1pc0dhbWUgPSB7XG4gIGxldCBpID0gMDtcbiAgY29uc3Qgcm9vdCA9IGh0bC5odG1sYDxkaXYgY2xhc3M9XCJucy1wYW5lbFwiPjxoND5XaGljaCBMZWFuIHN0YXRlbWVudCBzYXlzIHRoZSBzYW1lIHRoaW5nPzwvaDQ+PGRpdiBjbGFzcz1cImJvZHlcIj48L2Rpdj48ZGl2IGNsYXNzPVwibnMtbmF2XCI+PGJ1dHRvbiBjbGFzcz1cInByZXZcIj7ihpAgUHJldmlvdXM8L2J1dHRvbj48YnV0dG9uIGNsYXNzPVwibmV4dFwiPk5leHQg4oaSPC9idXR0b24+PHNwYW4gY2xhc3M9XCJwb3NcIj48L3NwYW4+PC9kaXY+PC9kaXY+YDtcbiAgY29uc3QgYm9keSA9IHJvb3QucXVlcnlTZWxlY3RvcihcIi5ib2R5XCIpLCBwb3MgPSByb290LnF1ZXJ5U2VsZWN0b3IoXCIucG9zXCIpO1xuICBjb25zdCBzaG93ID0gKCkgPT4ge1xuICAgIGNvbnN0IHIgPSByb3VuZHNbaV07IGJvZHkuaW5uZXJIVE1MID0gXCJcIjtcbiAgICBib2R5LmFwcGVuZChodGwuaHRtbGA8ZGl2IGNsYXNzPVwibnMtcVwiPuKAnCR7ci5xfeKAnTwvZGl2PjxkaXYgY2xhc3M9XCJucy1ub3RlXCIgc3R5bGU9XCJmb250LWZhbWlseTp1aS1tb25vc3BhY2UsTWVubG8sbW9ub3NwYWNlO21hcmdpbi1ib3R0b206LjVyZW1cIj4ke3IucHJlfTwvZGl2PmApO1xuICAgIHIub3B0cy5mb3JFYWNoKG8gPT4ge1xuICAgICAgY29uc3QgYiA9IGh0bC5odG1sYDxidXR0b24gY2xhc3M9XCJucy1vcHRcIj4ke28uY29kZX08L2J1dHRvbj5gO1xuICAgICAgYi5vbmNsaWNrID0gKCkgPT4geyBpZiAoYi5xdWVyeVNlbGVjdG9yKFwiLndoeVwiKSkgcmV0dXJuOyBiLmNsYXNzTGlzdC5hZGQoby5vayA/IFwiZ29vZFwiIDogXCJiYWRcIik7IGIuYXBwZW5kKGh0bC5odG1sYDxzcGFuIGNsYXNzPVwid2h5XCI+PGI+JHtvLm9rID8gXCJGYWl0aGZ1bC5cIiA6IFwiTm90IGZhaXRoZnVsLlwifTwvYj4gJHtvLndoeX08L3NwYW4+YCk7IH07XG4gICAgICBib2R5LmFwcGVuZChiKTtcbiAgICB9KTtcbiAgICBwb3MudGV4dENvbnRlbnQgPSBgUm91bmQgJHtpICsgMX0gb2YgJHtyb3VuZHMubGVuZ3RofWA7XG4gIH07XG4gIHJvb3QucXVlcnlTZWxlY3RvcihcIi5wcmV2XCIpLm9uY2xpY2sgPSAoKSA9PiB7IGkgPSAoaSArIHJvdW5kcy5sZW5ndGggLSAxKSAlIHJvdW5kcy5sZW5ndGg7IHNob3coKTsgfTtcbiAgcm9vdC5xdWVyeVNlbGVjdG9yKFwiLm5leHRcIikub25jbGljayA9ICgpID0+IHsgaSA9IChpICsgMSkgJSByb3VuZHMubGVuZ3RoOyBzaG93KCk7IH07XG4gIHNob3coKTtcbiAgcmV0dXJuIHJvb3Q7XG59XG4ifV19
+</script>
+<script type="module">
+if (window.location.protocol === "file:") { alert("The OJS runtime does not work with file:// URLs. Please use a web server to view this document."); }
+window._ojs.paths.runtimeToDoc = "../../ai/neurosymbolic-part-2-llms-and-lean";
+window._ojs.paths.runtimeToRoot = "../..";
+window._ojs.paths.docToRoot = "../..";
+window._ojs.selfContained = false;
+window._ojs.runtime.interpretFromScriptTags();
+</script>
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+        const codeEl = trigger.previousElementSibling.cloneNode(true);
+        for (const childEl of codeEl.children) {
+          if (isCodeAnnotation(childEl)) {
+            childEl.remove();
+          }
+        }
+        return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/paulmilne\.github\.io");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

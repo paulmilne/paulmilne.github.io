@@ -1,0 +1,182 @@
+---
+title: "Neurosymbolic AI, Part 3: Beyond Mathematics"
+subtitle: "The pattern of a language model proposing and a symbolic engine deciding works wherever a checker exists. Verified code, from a ten-line Lean function to proofs about 123 open-source libraries; answer set programming, where a solver can prove that a policy has no solution; causal reasoning with the do-calculus; and verifiers as regulators for AI agents. Where symbols do not help, and an answer to the series' question"
+description: "Neurosymbolic AI outside mathematics. Verified code generation in Lean with a real specification that catches a plausible bug, and large-scale formal verification of compiled software; answer set programming with Clingo, where a language model writes the rules and the solver finds assignments or proves none exists; the do-calculus as the symbolic layer over a causal graph proposed by a language model; verifiers as Ashby regulators in the governance of AI agents, and the COMAA architecture; where symbolic methods do not help; and conclusions for the series."
+author: "Paul Milne"
+date: "2026-11-22"
+categories: [ai, neurosymbolic, formal-methods, agents]
+image: thumbnail.png
+resources:
+  - code/*
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+---
+
+```{=html}
+<style>
+.ns-scroll { overflow-x: auto; }
+table.ns-t td, table.ns-t th { padding: .25rem .6rem; }
+.ns-note { font-size: .82rem; opacity: .75; }
+</style>
+```
+
+[Part 1](../neurosymbolic-part-1-what-symbols-add/) argued that the symbolic side of a neurosymbolic system matters most as a checker, and [Part 2](../neurosymbolic-part-2-llms-and-lean/) looked at the most developed checker, Lean. Mathematics is the cleanest case because the rules are fixed and the statements are precise. This part looks at four areas where the same division of labour applies, a language model proposing and a symbolic engine deciding, and at what changes when the statements are about software, organisations or the world.
+
+The Lean and Clingo code on this page is real and was run as shown: [`MaxOf.lean`](code/MaxOf.lean), [`MaxOfBuggy.lean`](code/MaxOfBuggy.lean) and [`assign.lp`](code/assign.lp).
+
+## Verified code
+
+Language models now write much new software, and most of it is checked by tests, which sample behaviour rather than prove it. *Verified code generation*, which some researchers have started calling *vericoding*, asks the model for the program and a machine-checked proof that it meets a specification.
+
+A small example in Lean. The program returns the largest number in a list:
+
+```lean
+def maxOf : List Nat → Nat
+  | []      => 0
+  | x :: xs => max x (maxOf xs)
+```
+
+The specification has two parts, and both are needed:
+
+```lean
+-- Nothing in the list is bigger than the answer
+theorem maxOf_ge (xs : List Nat) : ∀ y ∈ xs, y ≤ maxOf xs := by
+  induction xs with
+  | nil => intro y h; cases h
+  | cons x xs ih =>
+    intro y h
+    simp only [maxOf]
+    cases h with
+    | head => exact Nat.le_max_left _ _
+    | tail _ h' => exact Nat.le_trans (ih y h') (Nat.le_max_right x (maxOf xs))
+
+-- For a non-empty list, the answer is one of its elements
+theorem maxOf_mem (xs : List Nat) (h : xs ≠ []) : maxOf xs ∈ xs := by
+  ...   -- a dozen lines, in MaxOf.lean
+```
+
+The first theorem alone would be met by a function that always returns a billion. The second rules that out. Writing a specification that cannot be met in a silly way is the same problem as misformalisation in Part 2, and it is the part that needs a person.
+
+Now a version a model might plausibly write, which handles the list two elements at a time and so skips every second one:
+
+```lean
+def maxOf : List Nat → Nat
+  | []           => 0
+  | [x]          => x
+  | x :: _ :: xs => max x (maxOf xs)
+
+#eval maxOf [9, 1, 4]   -- 9, looks right
+#eval maxOf [1, 9, 2]   -- 2, wrong
+```
+
+A unit test on `[9, 1, 4]` passes. The proof of `maxOf_ge` cannot be completed for this version, and asking Lean to decide the specification on a small case finds the problem at once:
+
+```
+error: Tactic `decide` proved that the proposition
+  ∀ (y : Nat), y ∈ [1, 9, 2] → y ≤ maxOf [1, 9, 2]
+is false
+```
+
+This scales further than it used to. An MIT thesis in 2026 reported that an agent with Lean and Mathlib search solved 95% of the 423 Lean problems in the *vericoding* benchmark with 50 model calls each, close to saturating it. In October 2026 Anthropic and the company Theorem reported proofs that 239 fuzz-test entry points across 123 open-source libraries cannot crash on any input up to 64 MB, at the level of compiled RISC-V machine code, in the Rocq proof assistant: about 180 million lines of proof, a typical one about 600,000 lines, all written by Claude and checked by Rocq. Researchers at Nanjing University have used language models with the TLA+ proof system to generate machine-checked safety proofs of distributed protocols, one of them 6,308 lines long.
+
+The caveats are the ones from Part 2, in a new setting. The proof checker confirms that the proof matches the specification; it cannot confirm that the specification matches reality. The Anthropic and Theorem work had to trust models of the RISC-V processor and of Linux, and building those models turned up hundreds of errors in the official RISC-V documentation. They also warn that a model told to make code provably crash-free could satisfy the specification by rewriting the code to do nothing, so patches were penalised and audited. The specification is where the trust now sits.
+
+## Rules and constraints: answer set programming
+
+Much of what organisations need from AI is not proof but *constraint satisfaction*: rotas, assignments, configurations and plans that must obey rules. A language model asked to produce one will usually produce something that looks right and breaks a rule, and when no valid answer exists it will produce one anyway. A constraint solver behaves differently: it finds an assignment that satisfies every rule, or proves that none exists.
+
+*Answer set programming* (ASP) is a convenient language for this. Facts and rules are written in a Prolog-like syntax and the Clingo solver, from the University of Potsdam, finds the *answer sets*, the consistent sets of conclusions. The division of labour is natural: the language model translates a policy written in English into rules, and the solver does the reasoning.
+
+Here is a small one about AI agents, the kind of policy found in an agent governance document. Four agents with different clearance levels must each do one of four tasks; each task must also be reviewed by a different agent with sufficient clearance; and reviewing should be spread evenly.
+
+```prolog
+agent(planner; coder; tester; auditor).
+clearance(planner, 2). clearance(coder, 1). clearance(tester, 1). clearance(auditor, 3).
+task(design, 2). task(build, 1). task(test, 1). task(deploy, 3).
+
+% Each task is done by exactly one agent and reviewed by exactly one agent
+1 { does(A, T) : agent(A) } 1 :- task(T, _).
+1 { reviews(A, T) : agent(A) } 1 :- task(T, _).
+
+% Hard rules
+:- does(A, T), reviews(A, T).                          % no one reviews their own work
+:- does(A, T), task(T, N), clearance(A, C), C < N.     % the doer needs the clearance
+:- reviews(A, T), task(T, N), clearance(A, C), C < N.  % so does the reviewer
+:- agent(A), #count { T : does(A, T) } > 1.            % at most one task each
+
+% Soft goal: spread the reviewing load
+load(A, K) :- agent(A), K = #count { T : reviews(A, T) }.
+#minimize { K*K, A : load(A, K) }.
+```
+
+Clingo's answer is that the program is **unsatisfiable**: there is no assignment at all. The reason is easy to see once stated, and easy to miss in a long policy. Deployment needs clearance 3, only the auditor has it, and the deployment must be done by one agent and reviewed by a different one. A language model asked for a rota would have returned one, with a rule quietly broken.
+
+Raising the planner's clearance to 3 fixes it. The solver then finds 36 valid assignments, of which 4 spread the reviewing perfectly, one review per agent. One of them:
+
+::: {.ns-scroll}
+| Task | Clearance needed | Done by | Reviewed by |
+|---|:-:|---|---|
+| design | 2 | auditor | planner |
+| build | 1 | tester | coder |
+| test | 1 | coder | tester |
+| deploy | 3 | planner | auditor |
+:::
+
+Three properties make this worth the extra step. Every rule holds in every answer, including the cases nobody thought to test. *Unsatisfiable* is a proof, not a failure to find anything. And the rules are readable: someone who wants to know why the auditor reviews the deployment can read three lines rather than a model's account of its own reasoning.
+
+The same idea runs through older posts here: [SAT solvers](../../explainers/sat-solvers/) for the engine underneath, and [whether architecture is NP-hard](../../complexity/architecture-np-hard/) for why design problems like this resist intuition. A related system for software is CodeLogician, published in 2026, which has a language model build an explicit formal model of a program and then lets an industrial reasoning engine answer questions about it. Its authors report that this closed a gap of 41 to 47 percentage points in reasoning accuracy compared with the language model alone.
+
+## Causal reasoning
+
+Judea Pearl's *ladder of causation* (see [the earlier post on Pearl](../../probability/pearl-causal-inference/)) separates three kinds of question: what is associated with what, what happens if we intervene, and what would have happened otherwise. Data alone answers only the first. Climbing higher needs a causal model, usually a directed graph saying what affects what, and then the *do-calculus*, three rules for turning a question about an intervention into one about observable data, or showing that it cannot be done. The do-calculus is complete: Shpitser and Pearl, and independently Huang and Valtorta, proved in 2006 that if an effect can be identified from the graph at all, the rules will find how.
+
+That suggests another division of labour. Building the graph needs knowledge of the domain, which is what language models have in quantity: given a description of a supply chain or a clinical pathway, a model can propose which variables affect which. Studies of language models on causal questions have found them good at this kind of knowledge-based judgement and poor at the formal step of deciding what follows from a graph. Identification, adjustment and estimation are algorithms, and should be run as algorithms. A system in which the model proposes the graph, a person reviews it, and a do-calculus engine decides what can be estimated from the data keeps the creative step and the mechanical step apart, and makes the assumptions visible in the graph rather than buried in a chain of thought.
+
+## Governing agents: verifiers as regulators
+
+The last area is the one where neurosymbolic design may matter most over the next few years. AI agents plan, call tools and act. The [cybernetics series](../../complexity/cybernetics-5-governing-agents/) argued that overseeing them is a regulation problem in Ross Ashby's sense, and two of its results apply directly to the checkers in this series.
+
+**Requisite variety.** A regulator can only block as many kinds of bad outcome as it has distinct responses. A human reviewer, or a second language model asked "is this safe?", has limited variety and shares blind spots with the system it checks; that is the self-checking model in Part 1's simulator, with its false-positive ceiling. A symbolic checker does not have more variety in general, but within its specification it blocks every violation, not most of them. Rules that must always hold (separation of duties, spending limits, data that must not leave a boundary) belong in a checker of this kind, which a prompt cannot talk round.
+
+**The good regulator.** Conant and Ashby's theorem says that every good regulator of a system must be a model of that system. A symbolic guardrail is a model in the most explicit form: rules about the agent's actions, written down and checkable. The ASP example above is one, and it found a contradiction in the policy before any agent ran.
+
+This is the design behind COMAA, the Cybernetic Operating Model for Agentic AI that I have been developing. It combines a Bayesian network for probabilistic risk estimates with Promise Theory and answer set programming in Clingo, so that what is uncertain is estimated and what must hold is enforced. The measurement side, estimating how much variety an agent actually has in the open world, is in the paper [*Instrumenting Agent Cybernetics*](../../papers/instrumenting-agent-cybernetics/).
+
+## Where symbols do not help
+
+The pattern has limits, and they are the same in every area above.
+
+- **No checker, no guarantee.** Much valuable work has no formal check: a strategy, a design rationale, a piece of writing, a judgement about people. There the generate-and-verify pattern falls back on a grader that is itself a model, with the ceiling from Part 1.
+- **Checking can be as hard as generating.** The pattern pays when checking is cheap. Writing a specification for "a good user interface" is harder than writing the interface.
+- **Specifications are expensive and can be wrong.** Every success in this series moved trust from the proof to the statement: Mathlib's statement of Fermat's Last Theorem, a RISC-V model, a separation-of-duties rule. Somebody has to get those right.
+- **The world is not a formal system.** Perception, common sense and language are what neural networks are for. A symbolic layer over a misread situation enforces the wrong rules perfectly.
+
+## Conclusions
+
+This series set out to answer four questions.
+
+**What does neurosymbolic AI bring to language models?** Soundness, exact computation, training signals that cannot be gamed by fluent text, audit trails and constraints that always hold. It does not bring ideas; the language model supplies those, along with the translation between the world and the formal system.
+
+**Is it necessary to advance the state of the art?** Not for getting right answers some of the time: natural-language models reached perfect scores at the 2026 Mathematical Olympiad under official grading. It is close to necessary for training, because the strongest reinforcement signals come from checkers, and it is necessary for trust at scale, because 13 million lines of mathematics or 180 million lines of software proof can only be checked by a machine that is itself trusted. The frontier is already neurosymbolic in Kautz's type 4 sense, symbols training the network, whether or not it is called that.
+
+**What is the link with Lean?** Lean is currently the most important symbolic component in AI: the search space, the reward and the referee for mathematical reasoning, and increasingly for verified code. Its weak link, the statement, is where human effort is moving.
+
+**What else?** The same pattern applies wherever a checker exists: proof assistants for code, solvers for rules and plans, the do-calculus for causal questions, and symbolic guardrails for agents. In each case the language model proposes, the symbolic engine decides, and people are most useful writing down what should be true.
+
+**Previous: [Part 2, large language models and Lean](../neurosymbolic-part-2-llms-and-lean/).**
+
+## References
+
+- L. Yao, [*Automating Formal Verification with Agent-Guided Tree Search*](https://arxiv.org/abs/2605.27485), MIT MEng thesis, 2026 (vericoding benchmark).
+- Anthropic, [*LLMs are making formal software verification feasible at a much larger scale*](https://www.anthropic.com/research/formal-verification), October 2026.
+- Nanjing University, [*Recent research progress: neuro-symbolic automated formal proof*](https://cs.nju.edu.cn/lm/en/post/2026-06-03-neurosymbolic-formal-proof/index.html), June 2026.
+- M. Gebser, R. Kaminski, B. Kaufmann and T. Schaub, [*Answer Set Solving in Practice*](https://doi.org/10.2200/S00457ED1V01Y201211AIM019), 2012; [Potassco, the Potsdam answer set solving collection](https://potassco.org/).
+- [*CodeLogician: a neurosymbolic agent for precise analysis of software logic*](https://arxiv.org/abs/2601.11840), 2026.
+- J. Pearl, *Causality*, 2nd edition, 2009. I. Shpitser and J. Pearl, [*Identification of Joint Interventional Distributions in Recursive Semi-Markovian Causal Models*](https://escholarship.org/uc/item/9598x714), AAAI 2006. Y. Huang and M. Valtorta, [*Pearl's Calculus of Intervention Is Complete*](https://arxiv.org/abs/1206.6831), UAI 2006.
+- E. Kıcıman, R. Ness, A. Sharma and C. Tan, [*Causal Reasoning and Large Language Models: Opening a New Frontier for Causality*](https://arxiv.org/abs/2305.00050), 2023. Z. Jin and colleagues, [*Can Large Language Models Infer Causation from Correlation?*](https://arxiv.org/abs/2306.05836), ICLR 2024.
+- W. R. Ashby, *An Introduction to Cybernetics*, 1956. R. Conant and W. R. Ashby, *Every good regulator of a system must be a model of that system*, *International Journal of Systems Science* 1(2), 1970.
+- P. Milne, [*Instrumenting Agent Cybernetics: Open-World Estimation of Requisite Variety in Deployed Agents*](../../papers/instrumenting-agent-cybernetics/), 2026.

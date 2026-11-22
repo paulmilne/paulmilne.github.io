@@ -1,0 +1,254 @@
+---
+title: "Neurosymbolic AI, Part 2: Large Language Models and Lean"
+subtitle: "Lean is a programming language in which a proof is a program and a small kernel checks it. How language models write Lean, read its error messages and learn from its verdicts; why the weak link is the translation from English into Lean; what a machine-checked proof guarantees and what it leaves open; and what changed when AI agents formalised Fermat's Last Theorem"
+description: "How large language models work with the Lean 4 proof assistant. A first proof by induction with real Lean code and real error messages; the three jobs Lean does for an AI (search space, reward signal and referee) in AlphaProof, Seed-Prover, Aristotle and AxiomProver; autoformalisation and misformalisation, with a game in which three Lean statements claim to say the same thing; the trusted base of a Lean proof; the formalisation of Fermat's Last Theorem by Claude agents in 2026; and natural-language versus formal proof in research mathematics."
+author: "Paul Milne"
+date: "2026-11-21"
+categories: [ai, neurosymbolic, formal-methods, lean]
+image: thumbnail.png
+resources:
+  - lean/*.lean
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+---
+
+```{=html}
+<style>
+.ns-panel { border: 1px solid var(--bs-border-color, #ddd); border-radius: 8px; padding: .7rem .9rem; margin: .9rem 0; background: var(--bs-body-bg, #fff); }
+.ns-panel h4 { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; margin: .1rem 0 .55rem; opacity: .7; }
+.ns-q { font-size: 1.05rem; margin: .2rem 0 .7rem; }
+.ns-opt { display: block; width: 100%; text-align: left; border: 1px solid var(--bs-border-color, #ccc); border-radius: 6px; padding: .45rem .65rem; margin: 0 0 .45rem; background: transparent; color: inherit; cursor: pointer; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .86rem; white-space: pre-wrap; }
+.ns-opt:hover { border-color: #c9a227; }
+.ns-opt.good { background: #2a9d8f22; border-color: #2a9d8f; }
+.ns-opt.bad { background: #e76f5118; border-color: #e76f51; }
+.ns-opt .why { display: block; font-family: system-ui, sans-serif; font-size: .84rem; margin-top: .35rem; opacity: .9; white-space: normal; }
+.ns-nav { display: flex; gap: .5rem; align-items: center; margin-top: .4rem; font-size: .88rem; }
+.ns-nav button { border: 1px solid var(--bs-border-color, #ccc); border-radius: 6px; padding: .2rem .7rem; background: transparent; color: inherit; cursor: pointer; }
+.ns-note { font-size: .82rem; opacity: .75; }
+</style>
+```
+
+[Part 1](../neurosymbolic-part-1-what-symbols-add/) argued that the symbolic side of a neurosymbolic system matters most as a checker: something that can say with certainty whether an answer is right. For mathematics, the checker of choice has become Lean. Nearly every Olympiad result from a formal system in the last three years was written in Lean (geometry, which Lean's library handles poorly, is the exception), and so was the largest formal proof ever produced, the 2026 formalisation of Fermat's Last Theorem by AI agents. This part looks at how a language model and Lean work together, and where the guarantee stops.
+
+All the Lean on this page is real and compiles with Lean 4.24 without any libraries. The files are [`Gauss.lean`](lean/Gauss.lean) and [`Misformalisation.lean`](lean/Misformalisation.lean).
+
+## What Lean is
+
+Lean is a functional programming language and a proof assistant, started by Leonardo de Moura at Microsoft Research in 2013 and now developed by the Lean Focused Research Organization. Its fourth version, Lean 4, is what everyone uses. It rests on an old idea, the *Curry–Howard correspondence*: a mathematical statement is a type, and a proof of the statement is a program of that type. Checking a proof is type-checking a program.
+
+The checking is done by the *kernel*, a small program that knows only the rules of Lean's logic, the calculus of inductive constructions. Everything else, including the *tactics* that help write proofs and any AI that calls them, produces a proof term that the kernel then checks. If a tactic has a bug, or an AI writes nonsense, the kernel rejects the result. This is what logicians call the *de Bruijn criterion*: the trusted part of the system is small and independent of the clever part. Lean's kernel has also been reimplemented independently, so a proof can be checked by two unrelated programs.
+
+On top of the kernel sits *Mathlib*, the community library of formalised mathematics: more than 200,000 theorems and 100,000 definitions, from basic algebra to manifolds and number fields, built by several hundred contributors since 2017. A modern AI prover is less a solver than a Mathlib user: most of its work is finding and combining the right existing lemmas.
+
+## A first proof
+
+Here is Gauss's formula $0 + 1 + \dots + n = n(n+1)/2$, stated without division:
+
+```lean
+-- The sum 0 + 1 + ... + n, defined by recursion
+def sumTo : Nat → Nat
+  | 0     => 0
+  | n + 1 => sumTo n + (n + 1)
+
+-- Gauss's formula, written without division
+theorem gauss (n : Nat) : 2 * sumTo n = n * (n + 1) := by
+  induction n with
+  | zero => rfl
+  | succ k ih =>
+    simp only [sumTo, Nat.mul_add, Nat.add_mul, ih]
+    omega
+```
+
+The definition is a program: `#eval sumTo 100` returns 5050. The theorem's statement, `2 * sumTo n = n * (n + 1)`, is a type. Everything after `by` is a tactic script that builds a proof of it. `induction` splits the goal into the case $n = 0$, which holds by computation (`rfl`), and the step from $k$ to $k + 1$, where `ih` is the induction hypothesis. `simp only` unfolds `sumTo` one step, multiplies out the brackets and substitutes `ih`; `omega`, a decision procedure for linear arithmetic, finishes the job.
+
+Asking Lean what the proof depends on gives:
+
+```
+'gauss' depends on axioms: [propext, Quot.sound]
+```
+
+Two of Lean's three standard axioms (the third, `Classical.choice`, is not needed here). No `sorry`, the keyword that marks a gap, and nothing assumed beyond the logic.
+
+## Talking to Lean
+
+A language model does not usually get a proof right first time. What makes Lean useful to it is that every failure comes with a precise reason. Here are two attempts a model might make before the one above, with Lean's actual replies.
+
+The first tries to finish in one step with `omega`:
+
+```lean
+theorem gauss (n : Nat) : 2 * sumTo n = n * (n + 1) := by
+  omega
+```
+
+```
+error: omega could not prove the goal:
+a possible counterexample may satisfy the constraints
+  b ≥ 0
+  a ≥ 0
+  a - 2*b ≥ 1
+where
+ a := ↑n * ↑(n + 1)
+ b := ↑(sumTo n)
+```
+
+`omega` only does linear arithmetic, so it treats `n * (n + 1)` and `sumTo n` as unknown numbers `a` and `b`, and with nothing linking them it can find a counterexample. The message says what is missing: a fact relating `sumTo n` to `n`. The second attempt uses induction but only unfolds the definition:
+
+```lean
+  induction n with
+  | zero => rfl
+  | succ k ih =>
+    simp only [sumTo]
+    omega
+```
+
+```
+error: omega could not prove the goal:
+a possible counterexample may satisfy the constraints
+  c ≥ 0
+  b ≥ 0
+  a ≥ 0
+  a ≥ 0
+  a + c ≥ -1
+  2*a - b + 2*c ≤ -3
+where
+ a := ↑(sumTo k)
+ b := ↑(k + 1) * ↑(k + 1 + 1)
+ c := ↑k
+```
+
+The base case went through; the remaining goal contains the product `(k + 1) * (k + 2)` as an opaque term `b`, and the induction hypothesis was never used. Multiplying out and substituting `ih`, as in the version that works, fixes both.
+
+This loop of attempt, error, repair is what the provers automate. ByteDance's Seed-Prover is described as a model that "can iteratively refine its proof based on Lean feedback, proved lemmas, and self-summarization". For a language model, a Lean error message is the most informative feedback it will ever get: exact, local and impossible to talk round.
+
+## Three jobs for Lean
+
+**A search space.** At any point in a tactic proof, Lean shows the *proof state*: the hypotheses available and the goal remaining. Each tactic transforms one state into others. That turns proving into search through a tree, which is how AlphaProof (Google DeepMind, 2024) works: an AlphaZero-style search over proof steps, with a network proposing tactics and estimating how promising each state is. In Kautz's taxonomy from Part 1 that is type 2, a symbolic search calling a network.
+
+**A reward signal.** Every finished proof attempt gets a verdict that cannot be gamed by fluent writing. AlphaProof was trained by reinforcement learning on millions of problems that a Gemini model had translated into Lean; the DeepSeek-Prover, Kimina, Goedel-Prover and Seed-Prover families did the same with open models. Harmonic, whose Aristotle reached gold-medal standard at the 2025 Olympiad, counts a problem as solved only if the system "produces a complete proof using the Lean 4 proof language and its mathematical library Mathlib". That is type 4 in Kautz's taxonomy: a symbolic system training a network.
+
+**A referee.** Once a proof compiles, nobody needs to trust whoever wrote it. That matters more as AI writes more mathematics than people can read:
+
+- At the 2026 Olympiad, Axiom Math's AxiomProver solved all six problems. Its repository contains, for each problem, the formal statement and the proof, both generated autonomously, and anyone with Lean can check them.
+- Harmonic's Aristotle and AxiomProver have both formalised solutions to open Erdős problems in Lean.
+- In September 2026 Anthropic published the first complete computer-checked proof of Fermat's Last Theorem. Dozens of Claude agents worked largely autonomously for about eleven days, with occasional high-level direction from a researcher, following a simplified exposition of Wiles's proof and reusing parts of Kevin Buzzard's Imperial College project. The result is about 13 million lines of Lean, more than five times the size of Mathlib, with 30,300 intermediate theorems. The proof uses only Lean's three standard axioms.
+
+A 13-million-line proof is a good illustration of the referee's value. No one will read it, and the authors say it is probably much longer than it needs to be. It does not need to be read: it needs to be checked, and the kernel did that.
+
+## The weak link: saying the right thing
+
+The kernel checks that the proof proves the statement. It cannot check that the statement says what you meant. Translating mathematics from English into Lean is called *autoformalisation* when a machine does it, and getting it wrong is *misformalisation*. A misformalised theorem can be proved perfectly, and the proof is worthless.
+
+Try it. Each round gives a statement in English and three Lean versions. Only one says the same thing. All three are accepted by Lean as well-formed statements; the explanations say which ones Lean can prove, and how.
+
+```{ojs}
+//| output: false
+rounds = [
+  {q: "Every whole number greater than 1 has a prime factor.",
+   pre: "def IsPrime (p : Nat) : Prop := 2 ≤ p ∧ ∀ d, d ∣ p → d = 1 ∨ d = p",
+   opts: [
+    {code: "∀ n, ∃ p, IsPrime p ∧ p ∣ n", ok: false, why: "Too strong: it drops the condition n > 1. It is false, because 1 has no prime factor, and Lean proves it false in four lines. A failed proof attempt would expose this one."},
+    {code: "∀ n, 1 < n → ∃ p, p ∣ n ∧ ∀ d, d ∣ p → d = 1 ∨ d = p", ok: false, why: "Dangerous: it spells out \"prime\" by hand and forgets 2 ≤ p. Then p = 1 qualifies, since 1 divides everything and its only divisor is 1. Lean proves this version in two lines, and the proof says nothing about primes."},
+    {code: "∀ n, 1 < n → ∃ p, IsPrime p ∧ p ∣ n", ok: true, why: "It is true, and proving it takes real work: strong induction on n, or Mathlib's Nat.exists_prime_and_dvd."}
+   ]},
+  {q: "If n² is even, then n is even.",
+   pre: "-- n ranges over the natural numbers",
+   opts: [
+    {code: "∀ n : Nat, 2 ∣ n * n → 2 ∣ n", ok: true, why: "Lean accepts a short proof by cases on n mod 2: if n were odd, n·n would be odd too."},
+    {code: "∀ n : Nat, 2 ∣ n → 2 ∣ n * n", ok: false, why: "The converse: if n is even then n² is even. True and easy, so a prover will happily prove it, but it is a different theorem."},
+    {code: "∃ n : Nat, 2 ∣ n * n → 2 ∣ n", ok: false, why: "Wrong quantifier: \"there is some n for which the implication holds\". n = 0 works, and Lean proves it in one line."}
+   ]},
+  {q: "A positive whole number divided by itself is 1.",
+   pre: "-- Lean defines n / 0 = 0 for natural numbers",
+   opts: [
+    {code: "∀ n : Nat, n / n = 1", ok: false, why: "Missing the guard: at n = 0, Lean's division gives 0 / 0 = 0, so this is false, and Lean proves it false by computing. Division by zero being 0 is a convention, not a bug, but it catches formalisers out."},
+    {code: "∀ n : Nat, n / n ≤ 1", ok: false, why: "True, provable, and weaker than the claim: it would also hold if n / n were always 0."},
+    {code: "∀ n : Nat, 0 < n → n / n = 1", ok: true, why: "Proved by the library lemma Nat.div_self."}
+   ]}
+]
+```
+
+```{ojs}
+misGame = {
+  let i = 0;
+  const root = htl.html`<div class="ns-panel"><h4>Which Lean statement says the same thing?</h4><div class="body"></div><div class="ns-nav"><button class="prev">← Previous</button><button class="next">Next →</button><span class="pos"></span></div></div>`;
+  const body = root.querySelector(".body"), pos = root.querySelector(".pos");
+  const show = () => {
+    const r = rounds[i]; body.innerHTML = "";
+    body.append(htl.html`<div class="ns-q">“${r.q}”</div><div class="ns-note" style="font-family:ui-monospace,Menlo,monospace;margin-bottom:.5rem">${r.pre}</div>`);
+    r.opts.forEach(o => {
+      const b = htl.html`<button class="ns-opt">${o.code}</button>`;
+      b.onclick = () => { if (b.querySelector(".why")) return; b.classList.add(o.ok ? "good" : "bad"); b.append(htl.html`<span class="why"><b>${o.ok ? "Faithful." : "Not faithful."}</b> ${o.why}</span>`); };
+      body.append(b);
+    });
+    pos.textContent = `Round ${i + 1} of ${rounds.length}`;
+  };
+  root.querySelector(".prev").onclick = () => { i = (i + rounds.length - 1) % rounds.length; show(); };
+  root.querySelector(".next").onclick = () => { i = (i + 1) % rounds.length; show(); };
+  show();
+  return root;
+}
+```
+
+The second option in round 1 is the dangerous kind. It looks right, it type-checks, and it has a short, valid proof:
+
+```lean
+def r1_vacuous : Prop := ∀ n, 1 < n → ∃ p, p ∣ n ∧ ∀ d, d ∣ p → d = 1 ∨ d = p
+
+theorem r1_vacuous_holds : r1_vacuous := by
+  intro n _
+  exact ⟨1, Nat.one_dvd n, fun d h => Or.inl (Nat.dvd_one.mp h)⟩
+```
+
+A prover rewarded for closing goals will find proofs like this, because they are cheap. This is reward hacking in its purest form, and Lean cannot see it: from the kernel's point of view nothing is wrong. Statements that are false fail loudly, since no proof will be found; statements that are true for the wrong reason pass silently.
+
+The field has handled this in three ways, in roughly historical order:
+
+1. **People write the statements.** For the 2024 Olympiad, humans translated the problems into Lean for AlphaProof. Aristotle and Seed-Prover at the 2025 Olympiad also had their top-level statements formalised by hand, while the many lemmas inside their proofs were autoformalised.
+2. **Machines write the statements and people check them.** AxiomProver and Pramaana's system at the 2026 Olympiad autoformalised the problems themselves. The statements are short enough for a reader to compare against the English, which is still a human check, just a much smaller one.
+3. **Compare against a statement that already exists.** For Fermat's Last Theorem, a tool called *comparator* confirmed that the theorem Claude proved is literally Mathlib's own statement of the theorem, written by people before the project began. Anthropic used the same tool for a Lean formalisation of a new result, an improved lower bound on the proportion of zeros of the Riemann zeta function that lie on the critical line.
+
+The third approach is the one that scales. Mathlib's statements are reviewed by people once and then reused forever, so every new proof of a Mathlib statement inherits that review. It also points to where human effort will go: less into proofs, more into definitions and statements.
+
+## What a checked proof guarantees
+
+A Lean proof that compiles guarantees that the statement follows from the definitions it uses and from Lean's axioms, provided the kernel is correct. Each part of that sentence is a place where trust is still needed.
+
+- **The statement** must mean what the reader thinks it means, as above.
+- **The definitions** must be right. A theorem about `IsPrime` is only about primes if `IsPrime` defines primes. Mathlib's definitions are reviewed; an AI's private definitions need checking like statements.
+- **The axioms.** `#print axioms` lists them. Lean's standard three are uncontroversial. A proof that uses `sorry`, or a new `axiom` declaration, shows it in that list.
+- **Extra trusted code.** Some tactics, such as `native_decide`, ask the compiled program rather than the kernel to evaluate a computation. That is faster but adds the compiler to what must be trusted, and it also shows in the axiom list.
+- **The kernel, and the machine running it.** This is the smallest part, and checking the same proof with an independent reimplementation of the kernel makes it smaller still.
+
+The list is short, explicit and checkable, which is the point. Compare it with what has to be trusted in a natural-language proof graded by a panel: the graders' attention, the proof's unstated steps, and the absence of a subtle error nobody spotted.
+
+## English or Lean for research mathematics?
+
+The 2026 results show both routes working for competition mathematics. For research the picture is more mixed. DeepMind's Aletheia agent works in natural language and has resolved open Erdős problems and generated a research paper, with human mathematicians checking the results. The formal systems have formalised solutions to Erdős problems too, but formal proof still costs more: Lean lacks parts of mathematics that research needs (the Seed-Prover team built a separate geometry engine to make up for the lack of geometry support in Lean), formal proofs are long, and formalising a new definition well is skilled work.
+
+Two developments are closing the gap. The cost of formalisation is falling quickly: Anthropic reports that a later Claude model repeated the Fermat formalisation in 30 hours rather than eleven days, and a follow-up formalised Vinogradov's three-primes theorem in three days on consumer subscriptions. And Kevin Buzzard, who leads the human Fermat project, predicts that publishing a formal proof alongside a paper will become common. If that happens, the division of labour in Part 1 becomes the normal way of doing mathematics: language models generate ideas and proofs in whatever form is fastest, and Lean decides.
+
+## Summary
+
+- Lean turns proofs into programs and checking into type-checking by a small, independently reimplemented kernel. Mathlib supplies the mathematics.
+- For a language model, Lean is a search space (proof states and tactics), a reward signal that cannot be gamed by fluent text, and a referee whose verdict does not depend on trusting the author.
+- Error messages are exact enough to guide repair, which is how the provers iterate.
+- The weak link is the statement. A misformalised theorem can have a short, valid and meaningless proof, and Lean cannot notice. Comparing against reviewed statements in Mathlib is the approach that scales.
+- The trusted base of a Lean proof is short and explicit: statement, definitions, axioms, any extra trusted code, and the kernel.
+
+**Previous: [Part 1, what symbols add](../neurosymbolic-part-1-what-symbols-add/). Next: [Part 3, beyond mathematics](../neurosymbolic-part-3-beyond-mathematics/).**
+
+## References
+
+- L. de Moura and S. Ullrich, [*The Lean 4 Theorem Prover and Programming Language*](https://doi.org/10.1007/978-3-030-79876-5_37), CADE 2021. The mathlib Community, [*The Lean Mathematical Library*](https://arxiv.org/abs/1910.09336), CPP 2020; [Mathlib statistics](https://leanprover-community.github.io/mathlib_stats.html).
+- T. Hubert and colleagues, [*Olympiad-level formal mathematical reasoning with reinforcement learning*](https://research.google/pubs/olympiad-level-formal-mathematical-reasoning-with-reinforcement-learning/), *Nature*, 2025 (AlphaProof).
+- ByteDance Seed, [*Seed-Prover: Deep and Broad Reasoning for Automated Theorem Proving*](https://arxiv.org/abs/2507.23726), 2025.
+- Harmonic, [*Aristotle: IMO-level Automated Theorem Proving*](https://arxiv.org/abs/2510.01346), 2025.
+- Axiom Math, [AxiomProver at IMO 2026](https://github.com/AxiomMath/IMO2026); Pramaana Labs, [IMO 2026 Lean solutions](https://github.com/pramaana-labs/imo2026-lean).
+- [*Automated Conjecture Resolution with Formal Verification*](https://arxiv.org/abs/2604.03789), 2026 (survey of Lean agents and Erdős formalisations).
+- Anthropic, [*Formalizing Fermat's Last Theorem*](https://www.anthropic.com/research/formalizing-fermats-last-theorem), September 2026; [*Claude has improved on a longstanding lower bound for the fraction of zeros of the Riemann zeta function that satisfy the Riemann hypothesis*](https://www.anthropic.com/research/riemann-zeta), 2026; [*Introducing Claude Fable 5.2 and Claude Mythos 5.2*](https://www.anthropic.com/claude-fable-and-mythos-5-2).
+- T. Feng and colleagues, [*Towards Autonomous Mathematics Research*](https://arxiv.org/abs/2602.10177), 2026 (Aletheia).
+- S. Kong, [*AI Lean NeuroSymbolic AI*](https://pldi25.sigplan.org/details/pldi-2025-pldi-events/3/AI-Lean-NeuroSymbolic-AI), PLDI 2025 talk (Lean as a verifier for reinforcement learning).

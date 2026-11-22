@@ -1,0 +1,275 @@
+---
+title: "Neurosymbolic AI, Part 1: What Symbols Add to Language Models"
+subtitle: "Large language models are fast, fluent and fallible; logic, search and proof checkers are slow, rigid and sound. Kautz's six ways of combining the two, what the symbolic side actually contributes, why an exact verifier changes the arithmetic of sampling, the race at the Mathematical Olympiad between natural-language and formal systems, and whether symbols are needed to move the state of the art"
+description: "What neurosymbolic AI adds to large language models. Henry Kautz's taxonomy of six neural-symbolic architectures with an interactive map placing AlphaGo, AlphaGeometry, AlphaProof, Aristotle, reasoning models and tool-using agents; what symbolic components contribute (soundness, exact computation, training signals, audit trails, hard constraints); a generate-and-verify simulator showing why an imperfect checker caps accuracy while an exact one does not; AI results at the International Mathematical Olympiad 2024 to 2026 for formal and natural-language systems; and the case for and against symbols being necessary to advance the state of the art."
+author: "Paul Milne"
+date: "2026-11-20"
+categories: [ai, neurosymbolic, formal-methods, reasoning]
+image: thumbnail.png
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+---
+
+```{=html}
+<style>
+.ns-panel { border: 1px solid var(--bs-border-color, #ddd); border-radius: 8px; padding: .7rem .9rem; margin: .9rem 0; background: var(--bs-body-bg, #fff); }
+.ns-panel h4 { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; margin: .1rem 0 .55rem; opacity: .7; }
+.ns-map { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .8rem; }
+@media (max-width: 640px) { .ns-map { grid-template-columns: 1fr; } }
+.ns-item { display: block; width: 100%; text-align: left; border: 1px solid var(--bs-border-color, #ccc); border-radius: 6px; padding: .4rem .6rem; margin: 0 0 .35rem; background: transparent; color: inherit; font-size: .9rem; cursor: pointer; transition: background .15s, border-color .15s; }
+.ns-item small { display: block; opacity: .7; font-size: .78rem; }
+.ns-item.on { background: #e9c46a33; border-color: #c9a227; }
+.ns-item.dim { opacity: .45; }
+.ns-detail { margin-top: .6rem; padding: .6rem .8rem; border-left: 3px solid #c9a227; background: #e9c46a14; font-size: .92rem; min-height: 3.2rem; }
+.ns-note { font-size: .82rem; opacity: .75; }
+.ns-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: .8rem; }
+.ns-panel form { flex-wrap: wrap; }
+</style>
+```
+
+A large language model is very good at the things people find easy and are slow to explain: reading a messy question, recalling what usually comes next, suggesting a plausible idea. It is unreliable at the things computers were built for: exact arithmetic over many steps, keeping a hundred constraints satisfied at once, never contradicting itself. Symbolic AI, the logic, search and rule systems that dominated the field until about 2010, has the opposite profile. A theorem prover never accepts a false step, and never has an idea.
+
+*Neurosymbolic AI* is the name for systems that combine the two. The idea is as old as neural networks, but it has become a practical question rather than a philosophical one. The strongest mathematical AI systems of 2025 and 2026 include some that work entirely in English and some that write every step in the proof assistant Lean, and both reached perfect scores at the 2026 International Mathematical Olympiad. So which approach is moving the frontier?
+
+This series looks at that question in three parts. This part sets out what the symbolic side contributes and whether it is necessary. [Part 2](../neurosymbolic-part-2-llms-and-lean/) is about Lean: how a language model and a proof checker work together, and what a machine-checked proof does and does not guarantee. [Part 3](../neurosymbolic-part-3-beyond-mathematics/) goes beyond mathematics to verified code, answer set programming, causal reasoning and the governance of AI agents.
+
+## Two kinds of reasoning
+
+Daniel Kahneman's *System 1* and *System 2* are the usual shorthand. System 1 is fast, automatic and associative; System 2 is slow, deliberate and rule-following. A language model generating text one token at a time is a System 1 machine: each token is one pass through the network, a single act of pattern completion. A SAT solver, a proof checker or a planner is System 2: it follows explicit rules, and its output can be checked step by step.
+
+The analogy is loose, but it points at two properties that matter for engineering.
+
+**Errors compound.** If each step of a long argument is right with probability $1 - e$, and errors are independent, then a chain of $n$ steps is entirely right with probability $(1 - e)^n$. With $e = 1\%$ a 20-step derivation survives 82% of the time, a 200-step one 13%, and a 2,000-step software change essentially never. Long tasks need either a much lower error rate or a way to catch errors as they happen.
+
+**Plausible is not the same as correct.** A language model is trained to produce text with high probability under its training distribution. A wrong proof that reads like a right one scores well. A symbolic checker is indifferent to how anything reads.
+
+## Six ways to combine them
+
+In his 2020 Engelmore lecture at the AAAI conference, *The Third AI Summer*, Henry Kautz proposed six ways of combining neural and symbolic components. The notation is compact: `A[B]` means system A is in charge and calls B as a subroutine, `A | B` means a pipeline, and `A: B → A` means B is used to train A. Kautz gave only a few examples, and authors since have placed systems differently, so the map below is one reading, not a ruling.
+
+Click a type to see the systems that fit it, or a system to see its type.
+
+```{ojs}
+//| output: false
+types = [
+  {id: 1, name: "Symbolic Neuro Symbolic", sub: "symbols in, symbols out", desc: "The standard way to use a network on language: text is cut into discrete tokens and the network maps them to more tokens. Kautz included it to make the point that this is already a combination, even though nothing in the middle is symbolic."},
+  {id: 2, name: "Symbolic[Neuro]", sub: "a symbolic algorithm calls a network", desc: "A symbolic algorithm is in charge and uses a network as a subroutine. Kautz's example was AlphaGo, where Monte Carlo tree search does the reasoning and networks judge positions and suggest moves."},
+  {id: 3, name: "Neuro | Symbolic", sub: "a pipeline: perceive, then reason", desc: "A network turns raw input into symbols and a symbolic reasoner takes over. The Neuro-Symbolic Concept Learner reads an image into objects and attributes and answers questions by running a program over them."},
+  {id: 4, name: "Neuro: Symbolic → Neuro", sub: "symbols train the network", desc: "Symbolic systems produce the training data or the training signal, and the trained network then works on its own. Kautz's example was Lample and Charton's network that learned to integrate from expressions generated and checked by computer algebra. Reinforcement learning against a proof checker or unit tests is the current form."},
+  {id: 5, name: "Neuro_{Symbolic}", sub: "rules shape the network", desc: "Symbolic rules are compiled into the network's structure or its loss, so the network is pushed to respect them. Logic tensor networks turn first-order formulas into differentiable constraints."},
+  {id: 6, name: "Neuro[Symbolic]", sub: "a network calls, or contains, symbolic reasoning", desc: "By the notation, a network in charge that calls symbolic reasoning. Kautz meant something stronger: deliberate, rule-following reasoning carried out inside the neural engine itself. He called it the most promising and least developed type."}
+]
+systems = [
+  {name: "A chat model answering in text", t: [1], note: "Tokens in, tokens out, with no symbolic step in between."},
+  {name: "AlphaGo", t: [2], note: "Kautz's own example of type 2."},
+  {name: "AlphaGeometry (2024)", t: [3, 4], note: "A language model proposes auxiliary constructions and a symbolic deduction engine does the geometry. It was trained on 100 million synthetic theorems that the engine itself generated and proved."},
+  {name: "AlphaProof (2024)", t: [2, 4], note: "AlphaZero-style tree search over Lean proof steps, guided by a network, and trained by reinforcement learning on millions of auto-formalised problems with Lean as the judge."},
+  {name: "Aristotle, Seed-Prover, AxiomProver", t: [2, 4], note: "Language models that write Lean, refine their proofs on Lean's error messages, and are trained with Lean's verdict as the reward."},
+  {name: "Neuro-Symbolic Concept Learner", t: [3], note: "Perception network feeding a program executor."},
+  {name: "Lample and Charton's integrator", t: [4], note: "Kautz's example of type 4."},
+  {name: "Reasoning models (o-series, Deep Think, ...)", t: [4, 6], note: "Trained with reinforcement learning against checkable answers, unit tests and graders (type 4). The aim is long deliberate reasoning carried out inside the network (type 6)."},
+  {name: "Logic tensor networks", t: [5], note: "Formulas become differentiable penalties in the loss."},
+  {name: "Agents that call solvers, code and provers", t: [6, 2], note: "The language model is in charge and calls symbolic tools: type 6 by Kautz's notation, though not what he meant by it. Where a symbolic harness drives the model instead, it is type 2."}
+]
+```
+
+```{ojs}
+taxonomyMap = {
+  const root = htl.html`<div class="ns-panel"><div class="ns-map"><div><h4>Kautz's six types</h4><div class="tl"></div></div><div><h4>Systems</h4><div class="sl"></div></div></div><div class="ns-detail">Pick a type or a system.</div></div>`;
+  const tl = root.querySelector(".tl"), sl = root.querySelector(".sl"), detail = root.querySelector(".ns-detail");
+  const tb = types.map(ty => { const b = htl.html`<button class="ns-item"><b>${ty.id}. ${ty.name}</b><small>${ty.sub}</small></button>`; tl.append(b); return b; });
+  const sb = systems.map(s => { const b = htl.html`<button class="ns-item">${s.name}</button>`; sl.append(b); return b; });
+  const paint = (tOn, sOn) => {
+    tb.forEach((b, i) => { b.classList.toggle("on", tOn.has(i + 1)); b.classList.toggle("dim", tOn.size > 0 && !tOn.has(i + 1)); });
+    sb.forEach((b, i) => { b.classList.toggle("on", sOn.has(i)); b.classList.toggle("dim", sOn.size > 0 && !sOn.has(i)); });
+  };
+  tb.forEach((b, i) => b.onclick = () => {
+    const ty = types[i], s = new Set(systems.map((x, j) => x.t.includes(ty.id) ? j : -1).filter(j => j >= 0));
+    paint(new Set([ty.id]), s); detail.innerHTML = `<b>Type ${ty.id}: ${ty.name}.</b> ${ty.desc}`;
+  });
+  sb.forEach((b, i) => b.onclick = () => {
+    const s = systems[i]; paint(new Set(s.t), new Set([i]));
+    detail.innerHTML = `<b>${s.name}</b> (type ${s.t.join(" and ")}). ${s.note}`;
+  });
+  return root;
+}
+```
+
+Two things stand out. First, almost every system that has made news in mathematics sits in type 2 or type 4, or both: a symbolic framework drives the search, and symbolic checking produced the training signal. Second, the natural-language reasoning models that won gold at the 2025 Olympiad are not free of symbols either. They were trained by reinforcement learning, and much of that training used rewards that a program can check: a numerical answer, a passing unit test, a compiled proof. The symbolic part moved out of the deployed system and into its training loop.
+
+## What the symbolic side contributes
+
+**Soundness.** A proof checker, a type checker or a model checker accepts an argument only if every step follows from the rules. Lean's kernel, the part that does the checking, is small enough to audit and has been reimplemented independently, so that a proof can be checked twice by unrelated code. Everything else in the system, including any AI that writes proofs, can be wrong without the result being wrong. Part 2 looks at this in detail.
+
+**Exact computation.** A language model doing 23-digit multiplication in its head is sampling; Python is computing. Calling a calculator, a computer-algebra system or a SAT solver replaces a probabilistic step with a deterministic one. This is the most common neurosymbolic pattern in practice, so common that it is rarely called by that name.
+
+**A training signal that cannot be argued with.** Reinforcement learning needs a reward. Human ratings are slow, inconsistent and can be gamed by text that looks right. A checker that says *compiles* or *does not compile* is fast, unlimited and indifferent to style. The Harmonic team, whose Aristotle system reached gold-medal standard at the 2025 Olympiad in Lean, put it plainly: requiring a model to verify its reasoning in Lean "provides a reliable and fast reward signal across many domains of mathematics".
+
+**An audit trail.** A symbolic derivation can be replayed, inspected and stored. A chain of thought from a language model is a narrative that may or may not reflect how the answer was produced.
+
+**Constraints that always hold.** A rule written in logic holds in every case, including the ones nobody tested. A rule written in a prompt holds most of the time. For a scheduling rule, a separation-of-duties policy or a safety invariant, "most of the time" is the wrong guarantee.
+
+What the symbolic side does not contribute is ideas. A tactic search in Lean without a good guide explodes combinatorially; a SAT solver needs someone to encode the problem; a planner needs a model of the world. The neural side supplies intuition about which of the astronomically many possible next steps is worth trying, and translation between the messy world and the formal one.
+
+## Generate many, keep the verified one
+
+The most useful single idea in this area is an asymmetry. For many problems, checking a proposed answer is much easier than finding one. That is the defining property of the complexity class NP (see the posts on [computational complexity](../../complexity/computational-complexity/) and [SAT solvers](../../explainers/sat-solvers/)), and it holds for proofs, for code with tests, and for schedules with constraints. It suggests a design: let a model generate many candidates cheaply and let a checker pick.
+
+How well that works depends entirely on the checker. Suppose each attempt is correct with probability $p$ and we draw $k$ attempts.
+
+- **An exact checker** (Lean, a test suite that captures the specification) accepts only correct attempts. Some correct ideas will not survive being written out formally; say a fraction $r$ do. The chance of ending with a verified answer is $1 - (1 - pr)^k$, which tends to 1 as $k$ grows, and the chance of a wrong answer being accepted is zero.
+- **A self-checking model** accepts a correct attempt with probability $a$ and a wrong one with probability $f$, its false-positive rate. Return the first accepted attempt. A short calculation gives the probability that the returned answer is correct as
+$$P(\text{correct}) = \frac{pa}{pa + (1-p)f}\left(1 - \big(1 - pa - (1-p)f\big)^k\right).$$
+The bracket tends to 1, so accuracy is capped at the fraction in front, however many samples are drawn. With $p = 0.2$, $a = 0.9$ and $f = 0.2$ the cap is 53%; the other 47% of the time a wrong answer comes back marked as checked.
+- **Majority voting** returns the most common final answer. It helps when the right answer is the most likely single answer. If wrong attempts tend to agree on one popular mistake that is more likely than the truth, voting converges, confidently, on the mistake.
+
+The simulator plots all three. Choose how good a single attempt is, how lenient the self-check is, and how often a correct idea becomes a complete formal proof.
+
+```{ojs}
+//| output: false
+function mulberry(a) { return function() { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+ks = [1, 2, 4, 8, 16, 32, 64, 128, 256]
+wrongWeights = [0.5, 0.25, 0.15, 0.1]
+function majority(p, k, trials, seed) {
+  const R = mulberry(seed); let right = 0;
+  for (let t = 0; t < trials; t++) {
+    const c = [0, 0, 0, 0, 0];
+    for (let i = 0; i < k; i++) { const u = R(); if (u < p) c[0]++; else { let v = (u - p) / (1 - p), j = 0, acc = wrongWeights[0]; while (v > acc && j < 3) { j++; acc += wrongWeights[j]; } c[j + 1]++; } }
+    const m = Math.max(...c), winners = c.map((x, j) => x === m ? j : -1).filter(j => j >= 0);
+    if (winners[Math.floor(R() * winners.length)] === 0) right++;
+  }
+  return right / trials;
+}
+```
+
+```{ojs}
+viewof gv = {
+  const pick = (label, opts, v, fmt) => Inputs.radio(opts, {label, value: v, format: fmt});
+  return Inputs.form({
+    p: pick("One attempt is right", [0.05, 0.2, 0.5], 0.2, x => `${Math.round(x * 100)}%`),
+    f: pick("Self-check passes a wrong attempt", [0.05, 0.2, 0.4], 0.2, x => `${Math.round(x * 100)}%`),
+    r: pick("Right ideas that become full Lean proofs", [0.3, 0.6, 1], 0.6, x => `${Math.round(x * 100)}%`)
+  });
+}
+```
+
+```{ojs}
+gvData = {
+  const {p, f, r} = gv, a = 0.9, rows = [];
+  for (const k of ks) {
+    const qc = p * a, qw = (1 - p) * f, any = 1 - Math.pow(1 - qc - qw, k);
+    const mv = majority(p, k, k > 64 ? 800 : 2000, 7 + k);
+    rows.push({k, method: "Exact checker (Lean)", right: 1 - Math.pow(1 - p * r, k), wrong: 0});
+    rows.push({k, method: "Self-checking model", right: qc / (qc + qw) * any, wrong: qw / (qc + qw) * any});
+    rows.push({k, method: "Majority vote", right: mv, wrong: 1 - mv});
+    rows.push({k, method: "Single attempt", right: p, wrong: 1 - p});
+  }
+  return rows;
+}
+```
+
+```{ojs}
+gvPlots = {
+  const col = {domain: ["Exact checker (Lean)", "Self-checking model", "Majority vote", "Single attempt"], range: ["#2a9d8f", "#e76f51", "#6f7ddc", "#999"]};
+  const mk = (y, title) => Plot.plot({
+    width: 360, height: 260, marginLeft: 46, x: {type: "log", base: 2, label: "attempts k", ticks: ks, tickFormat: d => d}, y: {domain: [0, 1], label: null, tickFormat: "%", grid: true},
+    color: {...col, legend: false},
+    marks: [Plot.line(gvData.filter(d => d.method !== "Single attempt"), {x: "k", y, stroke: "method", strokeWidth: 2.2}), Plot.line(gvData.filter(d => d.method === "Single attempt"), {x: "k", y, stroke: "method", strokeWidth: 1.6, strokeDasharray: "4,3"}), Plot.dot(gvData, {x: "k", y, fill: "method", r: 2.5, tip: true, title: d => `${d.method}\nk = ${d.k}: ${(d[y] * 100).toFixed(1)}%`})]
+  });
+  return htl.html`<div class="ns-panel"><div class="ns-grid2"><div><h4>A correct answer is returned</h4>${mk("right", "%")}</div><div><h4>A wrong answer is returned</h4>${mk("wrong", "%")}</div></div>
+  <div>${Plot.legend({color: col})}</div>
+  <p class="ns-note">Self-check accepts a correct attempt 90% of the time. Majority vote: wrong attempts split 50 : 25 : 15 : 10 over four wrong answers, simulated. The exact checker never returns a wrong answer; when it fails it returns nothing.</p></div>`;
+}
+```
+
+Three lessons come out of it. Sampling more is only as good as the selector: with a lenient self-check, the curve flattens at the precision cap, and the "wrong answer returned" curve flattens too, at a level that more compute will never reduce. With $p = 5\%$ or $20\%$, majority voting gets worse as $k$ grows, because the popular wrong answer, half of all wrong attempts, is more likely than the right one; at $50\%$ it converges on the truth. And the exact checker pays for its guarantee in the left-hand chart: when only 30% of right ideas become complete formal proofs, it needs many more attempts, but when it stops, it is right, and when it fails, it says so.
+
+That last property, *failing loudly*, is underrated. A system that returns nothing is easy to handle. A system that returns a confident wrong answer 47% of the time needs a human to check everything, which removes most of the benefit.
+
+## The Olympiad as a test case
+
+The International Mathematical Olympiad has become the standard public test of mathematical reasoning in AI because its problems need proofs, not answers, are new each year, and are graded by experts. The last three years have been a race between two approaches: formal systems that write Lean, and natural-language models that write proofs in English.
+
+```{ojs}
+imo = [
+  {year: 2024, system: "AlphaProof + AlphaGeometry 2", score: 28, kind: "Formal (Lean or symbolic geometry)", how: "Statements translated into Lean by hand; up to three days; scored by Gowers and Myers"},
+  {year: 2025, system: "Gemini Deep Think", score: 35, kind: "Natural language", how: "Officially graded; within the 4.5-hour limit; no tools"},
+  {year: 2025, system: "OpenAI experimental model", score: 35, kind: "Natural language", how: "Graded by three former medallists, not the official process"},
+  {year: 2025, system: "Harmonic Aristotle", score: 35, kind: "Formal (Lean or symbolic geometry)", how: "Five of six problems with complete Lean proofs; statements formalised by hand"},
+  {year: 2025, system: "ByteDance Seed-Prover", score: 30, kind: "Formal (Lean or symbolic geometry)", how: "IMO-certified 30 points in the contest window; a fifth proof completed afterwards"},
+  {year: 2026, system: "Huawei Celia", score: 42, kind: "Natural language", how: "Officially graded perfect score"},
+  {year: 2026, system: "Xiaohongshu dots-note 3.0", score: 42, kind: "Natural language", how: "Officially graded perfect score"},
+  {year: 2026, system: "Axiom Math AxiomProver", score: 42, kind: "Formal (Lean or symbolic geometry)", how: "All six problems, statements autoformalised and proofs machine-checked in Lean; self-run, not officially graded"},
+  {year: 2026, system: "NVIDIA Nemotron 3 Ultra", score: 30, kind: "Natural language", how: "Open-weights model; graded by the IMO team"}
+]
+cut = [{year: 2024, gold: 29}, {year: 2025, gold: 35}, {year: 2026, gold: 29}]
+imoPts = {
+  const out = [];
+  for (const y of [2024, 2025, 2026]) {
+    const g = imo.filter(d => d.year === y).sort((a, b) => a.score - b.score || a.kind.localeCompare(b.kind));
+    const seen = {};
+    for (const d of g) { const n = g.filter(e => e.score === d.score).length, i = (seen[d.score] = (seen[d.score] ?? -1) + 1); out.push({...d, xx: y + (i - (n - 1) / 2) * 0.11}); }
+  }
+  return out;
+}
+Plot.plot({
+  width: 640, height: 320, marginLeft: 50, marginRight: 20,
+  x: {domain: [2023.55, 2026.45], ticks: [2024, 2025, 2026], tickFormat: d => String(d), label: null},
+  y: {domain: [24, 43], label: "Score out of 42", grid: true},
+  color: {domain: ["Formal (Lean or symbolic geometry)", "Natural language"], range: ["#2a9d8f", "#e76f51"], legend: true},
+  marks: [
+    Plot.link(cut, {x1: d => d.year - 0.32, x2: d => d.year + 0.32, y1: "gold", y2: "gold", stroke: "#c9a227", strokeWidth: 2.5, strokeDasharray: "5,3"}),
+    Plot.text(cut, {x: d => d.year + 0.33, y: "gold", text: () => "gold", textAnchor: "start", fill: "#a8861f", fontSize: 11}),
+    Plot.dot(imoPts, {x: "xx", y: "score", fill: "kind", r: 7, stroke: "white", tip: true, title: d => `${d.system}, ${d.year}\n${d.score}/42: ${d.how}`})
+  ]
+})
+```
+
+<p class="ns-note">Hover over a dot for the system and how it was graded. The dashed line is the human gold-medal cutoff each year. Sources are listed at the end.</p>
+
+Read one way, the chart is a defeat for symbols. In 2024 the formal route was the only one that worked, and it needed people to translate the problems into Lean and three days of computation. A year later two models working in English matched it within the time limit, and in 2026 natural-language systems scored perfect marks under the official grading process, which no formal system did.
+
+Read another way, it is a vindication. Formal systems reached the same scores at the same time: Aristotle in 2025, and in 2026 AxiomProver, which autoformalised the statements itself and produced about 8,000 lines of Lean that anyone can check with a computer, without trusting the company. The natural-language results needed panels of expert graders; the formal results need a computer. And the people building the natural-language systems point the same way. DeepMind's announcement of its 2025 gold said it expected that "agents that combine natural language fluency with rigorous reasoning – including verified reasoning in formal languages – will become invaluable tools".
+
+## Are symbols necessary to advance the state of the art?
+
+The question is usually framed as an argument between the scaling camp and the neurosymbolic camp. Gary Marcus and Vaishak Belle, in a 2026 AAAI paper titled *The Future Is Neuro-Symbolic*, argue against the "scaling is all you need" hypothesis and point to persistent difficulties with reliable symbolic reasoning in large models. The other side points to the chart above. The evidence supports a more specific answer.
+
+**For raw capability on problems with known answers, symbols in the deployed system are not necessary.** The 2026 perfect scores in English settle that for competition mathematics, and DeepMind's Aletheia research agent, working in natural language, has produced research results, including a paper written without human intervention, and resolved four questions on the list of open Erdős problems. Whatever deliberate reasoning those models do happens inside the network: Kautz's type 6, which he thought the hardest to build.
+
+**For training, symbolic checking is close to necessary.** Reinforcement learning on verifiable rewards is the method behind the reasoning models, and its strongest signals come from programs: answer checkers, test suites, compilers and proof checkers. Where there is no checker, as in natural-language proof, labs use graders that are themselves models, which brings back the false-positive problem from the simulator. The formal provers use Lean precisely because it removes that problem.
+
+**For trust at scale, symbols are necessary.** An Olympiad has six problems and a panel of graders. A formal proof of Fermat's Last Theorem written by AI agents in 2026 runs to 13 million lines of Lean (Part 2); a verified software library may need hundreds of thousands of lines of proof (Part 3). No human panel can read that. The only way to trust output at that volume is to have it checked by something small enough to be trusted itself. As AI produces more mathematics, more code and more decisions than people can review, the bottleneck moves from generating to checking, and checking is where symbols are strongest.
+
+**For constraints and governance, symbols are the natural tool.** A rule that must hold in every case should be enforced by something that cannot be talked out of it. That is the theme of Part 3.
+
+So the answer is: not necessary for getting the right answer some of the time; increasingly necessary for knowing when the answer is right, and for training systems that get it right more often. The frontier is already neurosymbolic in Kautz's type 4 sense, whatever it is called. The open question is how much of the checking stays outside the network, where it can be trusted, and how much moves inside, where it cannot be inspected.
+
+This also connects to cybernetics. A verifier is a regulator in Ashby's sense: it stands between a source of variety (a model producing candidates) and the world, and blocks the outcomes that should not get through. The [cybernetics series](../../complexity/cybernetics-2-requisite-variety/) shows why a regulator with less variety than the disturbances it faces must let some through. A self-check that shares the model's blind spots is such a regulator; an exact checker is not. Part 3 follows this into the governance of agents.
+
+## Summary
+
+- Language models and symbolic systems fail in opposite ways: one is fluent and unreliable, the other sound and uninventive. Combining them is old; doing it at scale is new.
+- Kautz's six types give a vocabulary. Most of the systems that have advanced mathematical AI combine type 2 (symbolic search calling a network) with type 4 (symbolic checking producing the training signal).
+- The symbolic side contributes soundness, exact computation, unarguable training signals, audit trails and constraints that always hold. It does not contribute ideas.
+- With an imperfect checker, sampling more attempts hits a ceiling set by the checker's false-positive rate; with an exact checker it does not, and failures are reported rather than disguised.
+- At the Olympiad, natural-language and formal systems have advanced together. Symbols are not needed to get right answers; they are needed to know an answer is right without a human checking it, and to train systems that get more answers right.
+
+**Next: [Part 2, large language models and Lean](../neurosymbolic-part-2-llms-and-lean/).**
+
+## References
+
+- H. Kautz, *The Third AI Summer*, Robert S. Engelmore Memorial Lecture, AAAI 2020; published in [*AI Magazine* 43(1), 2022](https://doi.org/10.1002/aaai.12036). Summaries of the six types: L. Lamb and colleagues, [*Graph Neural Networks Meet Neural-Symbolic Computing*](https://arxiv.org/abs/2003.00330), IJCAI 2020.
+- V. Belle and G. Marcus, [*The Future Is Neuro-Symbolic: Where Has It Been, and Where Is It Going?*](https://doi.org/10.1609/aaai.v40i48.42130), AAAI 2026.
+- D. Kahneman, *Thinking, Fast and Slow*, 2011.
+- G. Lample and F. Charton, [*Deep Learning for Symbolic Mathematics*](https://arxiv.org/abs/1912.01412), ICLR 2020.
+- T. Trinh and colleagues, [*Solving olympiad geometry without human demonstrations*](https://doi.org/10.1038/s41586-023-06747-5), *Nature* 625, 2024 (AlphaGeometry).
+- Google DeepMind, [*AI achieves silver-medal standard solving International Mathematical Olympiad problems*](https://deepmind.google/discover/blog/ai-solves-imo-problems-at-silver-medal-level/), July 2024; T. Hubert and colleagues, [*Olympiad-level formal mathematical reasoning with reinforcement learning*](https://research.google/pubs/olympiad-level-formal-mathematical-reasoning-with-reinforcement-learning/), *Nature*, November 2025 (AlphaProof).
+- Google DeepMind, [*Advanced version of Gemini with Deep Think officially achieves gold-medal standard*](https://deepmind.google/discover/blog/advanced-version-of-gemini-with-deep-think-officially-achieves-gold-medal-standard-at-the-international-mathematical-olympiad/), July 2025. OpenAI's 2025 result: [TechCrunch](https://techcrunch.com/2025/07/21/openai-and-google-outdo-the-mathletes-but-not-each-other/).
+- Harmonic, [*Aristotle: IMO-level Automated Theorem Proving*](https://arxiv.org/abs/2510.01346), 2025. ByteDance Seed, [*Seed Prover achieves silver medal score in IMO 2025*](https://seed.bytedance.com/en/blog/bytedance-seed-prover-achieves-silver-medal-score-in-imo-2025) and [*Seed-Prover*](https://arxiv.org/abs/2507.23726), 2025.
+- IMO 2026: Axiom Math, [AxiomProver Lean proofs](https://github.com/AxiomMath/IMO2026); Pramaana Labs, [Lean proofs](https://github.com/pramaana-labs/imo2026-lean); [summary of AI results and grading](https://www.digitalapplied.com/blog/imo-2026-perfect-scores-ai-benchmark-saturation); NVIDIA, [*An Open Recipe for IMO Gold*](https://arxiv.org/abs/2609.10712), 2026.
+- T. Feng and colleagues, [*Towards Autonomous Mathematics Research*](https://arxiv.org/abs/2602.10177), 2026 (Aletheia).
