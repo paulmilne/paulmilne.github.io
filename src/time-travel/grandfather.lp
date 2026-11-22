@@ -15,3 +15,12 @@ shot  :- born.
 % 3. A bootstrap loop: the only answer set is empty; stable models reject self-supporting facts
 % knows :- told.
 % told  :- knows.
+
+% 4. Interstellar's STAY message: exactly one answer set, {leaves, in_tesseract, sends_stay, receives_stay}.
+%    The message is sent and received, and never heeded.
+% { heeds }.
+% stays         :- receives_stay, heeds.
+% leaves        :- not stays.
+% in_tesseract  :- leaves.
+% sends_stay    :- in_tesseract.
+% receives_stay :- sends_stay.
