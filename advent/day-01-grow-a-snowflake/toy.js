@@ -6,12 +6,15 @@ const PRESETS = [["Branched star", 0.5, 0.0005], ["Stellar dendrite", 0.4, 0.001
 export function mount(host) {
   let ready = false; const w = shell(host), st = stage(w, 0.75, () => ready && draw()), b = bar(w), p = el("p"), o = out(w);
   w.insertBefore(p, b.nextSibling);
-  hint(w, "Drag the blue numbers to change the weather while the crystal grows. A preset, or a click on the picture, starts a new crystal.");
+  hint(w, "Drag the blue numbers to change the weather while the crystal grows: raising β is like the crystal falling into more humid air, and the background brightens to show it. A preset, or a click on the picture, starts a new crystal.");
   const N = 161, R0 = 78, idx = (q, r) => q * N + r, cx = 80, cy = 80; // axial coordinates (q, r) in an N x N array
   let s, nb, inside, steps = 0, frozenCount = 0, maxR = 0;
   const P = { beta: 0.5, gamma: 0.0005 };
   p.innerHTML = `Background vapour <span id="b"></span>, vapour added to the growing crystal each step <span id="g"></span>. Diffusion α = 1.`;
-  const sb = scrub(p.querySelector("#b"), { value: P.beta, min: 0.3, max: 0.95, step: 0.01, fmt: (v) => "β = " + v.toFixed(2), onchange: (v) => { P.beta = v; } });
+  // Changing β means the crystal has drifted into air of different humidity: shift the vapour in all the open air at once,
+  // rather than only at the edge of the box, where the change would take thousands of steps to diffuse in.
+  const sb = scrub(p.querySelector("#b"), { value: P.beta, min: 0.3, max: 0.95, step: 0.01, fmt: (v) => "β = " + v.toFixed(2), onchange: (v) => {
+    const d = v - P.beta; P.beta = v; if (s) for (let i = 0; i < N * N; i++) if (s[i] < 1) s[i] = Math.max(0, s[i] + d); draw(); } });
   const sg = scrub(p.querySelector("#g"), { value: P.gamma, min: 0, max: 0.01, step: 0.0001, px: 4, fmt: (v) => "γ = " + v.toFixed(4), onchange: (v) => { P.gamma = v; } });
   PRESETS.forEach(([t, be, ga]) => button(b, t, () => { P.beta = be; P.gamma = ga; sb.set(be); sg.set(ga); reset(); }));
   const pause = button(b, "Pause", () => { run = !run; pause.textContent = run ? "Pause" : "Grow"; });
@@ -44,7 +47,7 @@ export function mount(host) {
     if (!s) return; if (!map || mw !== Math.min(520, Math.round(st.H * 0.98))) { build(); off.width = mw; off.height = mh; }
     const d = img.data;
     for (let k = 0; k < mw * mh; k++) { const i = map[k], o4 = k * 4; if (i < 0) { d[o4] = 11; d[o4 + 1] = 29; d[o4 + 2] = 58; d[o4 + 3] = 255; continue; }
-      const x = s[i]; if (x >= 1) { const t = Math.min(1, (x - 1) * 1.6); d[o4] = 150 + 105 * t; d[o4 + 1] = 200 + 55 * t; d[o4 + 2] = 255; } else { const t = Math.max(0, Math.min(1, (x - P.beta * 0.6) / (1 - P.beta * 0.6))); d[o4] = 11 + 25 * t; d[o4 + 1] = 29 + 40 * t; d[o4 + 2] = 58 + 70 * t; } d[o4 + 3] = 255; }
+      const x = s[i]; if (x >= 1) { const t = Math.min(1, (x - 1) * 1.6); d[o4] = 150 + 105 * t; d[o4 + 1] = 200 + 55 * t; d[o4 + 2] = 255; } else { const t = Math.max(0, Math.min(1, (x - 0.15) / 0.85)); /* fixed scale: more humid air looks brighter */ d[o4] = 11 + 25 * t; d[o4 + 1] = 29 + 40 * t; d[o4 + 2] = 58 + 70 * t; } d[o4 + 3] = 255; }
     off.getContext("2d").putImageData(img, 0, 0);
     const c = st.ctx; c.fillStyle = C.night; c.fillRect(0, 0, st.W, st.H); c.imageSmoothingEnabled = true; c.drawImage(off, (st.W - mw) / 2, (st.H - mh) / 2);
     st.hud.textContent = `step ${steps} · ${frozenCount.toLocaleString()} frozen cells`;
