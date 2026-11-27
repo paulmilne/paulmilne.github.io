@@ -1,0 +1,34 @@
+#!/bin/bash
+# Downloads for "The Productivity Puzzle", Part 1. Run from src/productivity; writes to data/.
+# Downloaded 24 November 2026. Re-running fetches the latest vintages, which ONS revises regularly.
+set -e; mkdir -p data && cd data
+# ONS LZVB: UK whole economy output per hour worked, seasonally adjusted, index 2024 = 100
+# (dataset PRDY, Labour productivity release of 17 November 2026)
+curl -sL -o ons_lzvb.csv "https://www.ons.gov.uk/generator?format=csv&uri=/employmentandlabourmarket/peopleinwork/labourproductivity/timeseries/lzvb/prdy"
+# Penn World Table 11.0 (Feenstra, Inklaar and Timmer; released 7 October 2025), Dataverse doi:10.34894/FABVLR
+curl -sL -o pwt110.xlsx "https://dataverse.nl/api/access/datafile/554105"
+curl -sL -o pwt110_whatsnew.pdf "https://dataverse.nl/api/access/datafile/554031"
+# --- Part 2 (downloaded 24 November 2026) ---
+O="https://www.ons.gov.uk/file?uri=/employmentandlabourmarket/peopleinwork/labourproductivity/datasets"
+# ONS Output per hour worked by division, UK (edition of 18 August 2026; GVA, hours and output per hour for 79 industry groups)
+curl -sL -A "Mozilla/5.0" -o ons_oph_division.xlsx "$O/outputperhourworkedbydivisionuk/current/prodbydivoph.xlsx"
+# ONS Regional labour productivity, UK: 2024 (dataset PRODBYREG, published 24 November 2026)
+curl -sL -A "Mozilla/5.0" -o ons_prodbyreg.xlsx "https://www.ons.gov.uk/file?uri=/economy/economicoutputandproductivity/productivitymeasures/datasets/annualregionallabourproductivity/1998to2024/prodbyregaccessible.xlsx"
+# DESNZ Energy Prices international comparisons, table 5.4.1 non-domestic electricity prices in the EU (published 28 May 2026)
+curl -sL -o desnz_table_541.xlsx "https://assets.publishing.service.gov.uk/media/6a1565099819be865f421cda/table_541.xlsx"
+# PWT 11.0 capital detail and user guide (asset coverage of the capital measures)
+curl -sL -o pwt110_capital_detail.xlsx "https://dataverse.nl/api/access/datafile/554029"
+curl -sL -o pwt110_user_guide.pdf "https://dataverse.nl/api/access/datafile/554025"
+# --- Explainer: cheap labour (downloaded 25 November 2026) ---
+curl -sL -A "Mozilla/5.0" -o ons_kab9.csv "https://www.ons.gov.uk/generator?format=csv&uri=/employmentandlabourmarket/peopleinwork/earningsandworkinghours/timeseries/kab9/emp"
+curl -sL -A "Mozilla/5.0" -o ons_l522.csv "https://www.ons.gov.uk/generator?format=csv&uri=/economy/inflationandpriceindices/timeseries/l522/mm23"
+# --- Explainer: recession scars (downloaded 25 November 2026) ---
+curl -sL -A "Mozilla/5.0" -o ons_ihxw.csv "https://www.ons.gov.uk/generator?format=csv&uri=/economy/grossdomesticproductgdp/timeseries/ihxw/pn2"
+# --- Part 3 (downloaded 25 November 2026) ---
+for s in npqx/cxnv npel/cxnv ybha/pn2 abmi/pn2; do id=${s%%/*}
+  curl -sL -A "Mozilla/5.0" -o ons_$id.csv "https://www.ons.gov.uk/generator?format=csv&uri=/economy/grossdomesticproductgdp/timeseries/$s"; done
+
+# Part 6 (long view): Bank of England Millennium of Macroeconomic Data v3.1, and Maddison Project Database 2023 (doi:10.34894/INZBF2)
+UA="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36"
+curl -sL -A "$UA" -o data/boe_millennium.xlsx "https://www.bankofengland.co.uk/-/media/boe/files/statistics/research-datasets/a-millennium-of-macroeconomic-data-for-the-uk.xlsx"
+curl -sL -o data/mpd2023_web.xlsx "https://dataverse.nl/api/access/datafile/421302"
