@@ -1,0 +1,353 @@
+---
+title: "The Sinclair Scientific, Part 1: A Scientific Calculator on a Four-Function Chip"
+subtitle: "The 1974 kit, what is on its circuit board, and the Texas Instruments TMS0805 inside it: 320 words of program, three decimal registers, a display that lights one digit at a time, and arithmetic without a multiplier"
+description: "The first of two posts on the Sinclair Scientific, the calculator Sinclair Radionics sold as a kit in 1974. The history and prices against the HP-35, the board, and the architecture of the TMS0805: 11-bit instructions with built-in masks and constants, three 11-digit BCD registers, a single condition bit and no subroutine calls. How a number is stored, why there is no Enter key, how multiplication and division are done by counting, and how one scan register multiplexes both the LED display and the keyboard. With a register-level model of the calculator that runs in the browser."
+author: "Paul Milne"
+date: "2026-11-25"
+bibliography: references.bib
+categories: [electronics, calculators, microcontrollers, sinclair-scientific]
+image: board.png
+resources:
+  - sinclair.js
+  - calcui.js
+  - board.svg
+  - schematic.svg
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+---
+
+```{=html}
+<style>
+.sc-panel { border: 1px solid var(--bs-border-color, #ddd); border-radius: 8px; padding: .6rem .8rem; margin: .75rem 0; min-width: 0; }
+.sc-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .4rem 1rem; font-variant-numeric: tabular-nums; margin: .4rem 0; }
+.sc-kpis .k { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; opacity: .65; }
+.sc-kpis .v { font-size: 1.1rem; font-weight: 650; }
+.sc-kpis .s { font-size: .76rem; opacity: .7; }
+table.sc-trace { font-size: .82rem; font-variant-numeric: tabular-nums; width: 100%; }
+table.sc-trace td, table.sc-trace th { padding: .15rem .4rem; vertical-align: middle; }
+table.sc-trace .sc-reg { font-size: .74rem; margin: 0; }
+table.sc-trace .sc-d { width: 1.1em; margin-right: 0; }
+table.sc-trace .sc-rn { display: none; }
+table.sc-layout td { text-align: center; padding: .2rem .45rem; font-variant-numeric: tabular-nums; }
+.bg-s { background: #f4d6d6; } .bg-es { background: #f6e3c4; } .bg-e { background: #fbf0c0; } .bg-m { background: #d6e7f4; } .bg-x { background: #eee; color: #888; }
+.sc-lg span { padding: 0 .35em; border-radius: 3px; }
+table.sc-trace code { white-space: nowrap; }
+.sc-mux { width: 100%; max-width: 560px; height: auto; background: #1b1b1f; border-radius: 8px; display: block; }
+span.math.display { display: block; overflow-x: auto; max-width: 100%; }
+</style>
+```
+
+```{ojs}
+//| output: false
+S = import(new URL("sinclair.js", document.baseURI).href)
+CU = import(new URL("calcui.js", document.baseURI).href)
+cssOnce = { const s = document.createElement("style"); s.textContent = CU.CSS; document.head.appendChild(s); return true; }
+fmt = (x, d = 0) => x.toLocaleString("en-GB", {maximumFractionDigits: d, minimumFractionDigits: d})
+keyName = k => ({up: "▲", down: "▼", x: "×", "/": "÷", "-": "−"})[k] ?? k
+parseKeys = s => s.trim().split(/\s+/).filter(Boolean).map(k =>
+  ({"▲": "up", "^": "up", "u": "up", "▼": "down", "v": "down", "d": "down", "×": "x", "*": "x", "÷": "/", "−": "-", "e": "E", "c": "C"})[k] ?? k)
+  .filter(k => /^([0-9]|E|C|\+|-|x|\/|up|down)$/.test(k))
+```
+
+::: {.callout-note appearance="simple"}
+**Paul: your story goes here.** When and where you built the kit, how long it took, whether it worked first time, and what you used it for.
+:::
+
+![The Sinclair Scientific. Beside the display are the constants it has no keys for, ready to be typed in: one radian in degrees, ln 10, *e* and π. The four keys in the right-hand column are the operations, and after ▲ or ▼ they become the eight scientific functions.](sinclair_scientific_front.jpg){#fig-front width=38%}
+
+A few years after [the crystal set](../radio-1-crystal-set/), I built a calculator from a kit: the Sinclair Scientific, which Sinclair Radionics sold from 1974 both ready-made and as a kit. It is a remarkable piece of engineering, though not for its hardware, which is a single Texas Instruments chip, a display, a keyboard and a few parts for the power supply. The chip was designed for a four-function calculator. Its program memory holds 320 instructions, and Texas Instruments' own engineers thought a scientific calculator on it was impossible. Sinclair's Nigel Searle fitted sine, cosine, tangent, their inverses, logarithms and antilogarithms into that space by giving up speed and accuracy, and the result sold for a fraction of the price of anything else that could do the same [@shirriff-sinclair; @wiki-sinclair].
+
+This series takes the calculator apart in two stages:
+
+1. **The kit and the chip** (this post): the history, the board, and the architecture of the TMS0805; how numbers are stored, why there is no Enter key, how the chip multiplies and divides with no multiplier, and how one scan register runs both the display and the keyboard.
+2. [**Scientific functions in 320 instructions**](../sinclair-2-functions/): the algorithms for the trigonometric functions and logarithms, where their errors come from, why they are so slow, and their bugs, with a working calculator to try.
+
+Everything here rests on Ken Shirriff's reverse engineering of the calculator in 2013, which recovered the program in the chip's read-only memory (ROM) and explained it line by line [@shirriff-sinclair]. The interactive parts of both posts use a model of the calculator written for this series: it carries out the same operations on the same three decimal registers, in the same order, as the program in the ROM. I checked it against an instruction-level emulation of the original program on 4,200 calculations, covering every function across its working range and the four arithmetic operations, and the displayed results agree digit for digit (see [Reproducing this post](#reproducing-this-post)).
+
+## 1974: a scientific calculator for £49.95
+
+Hewlett-Packard launched the first pocket scientific calculator, the HP-35, in 1972. It used five chips, took twenty engineers two years and about a million dollars to develop, and cost $395 [@shirriff-sinclair]. HP's engineers put a great deal of work into accuracy: the HP-35's scientific functions are good to between 7 and 11 digits [@shirriff-sinclair; @cochran-hp35].
+
+Clive Sinclair wanted a scientific calculator that would undercut it by a wide margin. The story, as Shirriff tells it, is that Texas Instruments offered Sinclair a chip from its TMS0800 family, the parts used in its own simple four-function calculators, and Sinclair asked whether it could be made to do scientific functions. TI's engineers said no: the chip could barely manage four-function arithmetic. Nigel Searle, who had a PhD in mathematics, wrote the program in a few days, in a hotel room in Texas [@shirriff-sinclair]. The key decision was to accept about three significant figures, roughly what a slide rule gives, and to let some functions take many seconds. That made very simple algorithms possible, and they fitted.
+
+| Date | Calculator | Price | Source |
+|---|---|---|---|
+| 1972 | HP-35, assembled (US) | $395 | [@shirriff-sinclair] |
+| 1974 | Sinclair Scientific, assembled (UK) | £49.95 | [@wiki-sinclair] |
+| January 1975 | Sinclair Scientific kit (US) | $49.95 | [@wiki-sinclair] |
+| December 1975 | Sinclair Scientific kit (UK) | £9.95 | [@wiki-sinclair; @chc-board] |
+| July 1976 | Sinclair Scientific (UK) | £7 | [@wiki-sinclair] |
+
+: The price of a scientific calculator, 1972–1976. Sources disagree on the US launch price of the assembled Sinclair (figures between $99.95 and $139.95 appear), so it is left out. {#tbl-prices}
+
+The kit came as eight groups of components and a carrying case, with an advertised build time of about three hours using a soldering iron and a pair of cutters [@wiki-sinclair]. Its price fell by a factor of five in two years, which says as much about the calculator market of the mid-1970s as about Sinclair.
+
+## What is on the board
+
+There is not much. The heart is the TMS0805, marked TMS0805NC, in a 28-pin package. Two smaller Texas Instruments chips, labelled only IFC1 and IFC2, drive the display and the power supply. A Bowmar LED display sits along one edge, and there are a coil, three diodes, three electrolytic capacitors and five resistors. Four AAA cells provide the power, and at rest the calculator draws about 35 mA [@hackaday-teardown]. The board is hand-laid-out, with the flowing tracks of the period.
+
+![The circuit board with the back cover off. The battery contacts are on the left; the large chip in the middle is the TMS0805NC, with the date code 7418, the 18th week of 1974. To its right are the two driver chips IFC2 (top) and IFC1, the coil L1 (the black cylinder at the top), the three electrolytic capacitors, and the display's connections along the right-hand edge.](sinclair_scientific_back_cover_off.jpg){#fig-board-photo width=100%}
+
+![The other side, with the front cover off. The bubble display's lenses are on the left, and the keyboard plate on the right. The key contacts are on this side of the board, between it and the plate, so the plate presses straight onto the circuit [@wilson-repair].](sinclair_scientific_front_cover_off.jpg){#fig-underside width=90%}
+
+![Block diagram of the Sinclair Scientific. The TMS0805 does everything: it holds the program, does the arithmetic and drives the display and keyboard through the same ten scan lines. IFC2 runs the power supply's inverter and IFC1 drives the display's digits.](board.svg){#fig-board width=100%}
+
+### The circuit
+
+@fig-schematic redraws the complete circuit from the schematic in Sinclair's assembly manual. I worked from the copy Adam Wilson published with his repair and restoration of a Sinclair Scientific [@wilson-repair], which comes from a scan of the manual by the Datamath Calculator Museum [@datamath]. Component values are from the manual's parts list, which Wilson also reproduces, and the power-supply voltages are his measurements. The drawing is simplified: instead of running every one of the scan and segment wires across the page, it uses net labels, so pins with the same label are connected.
+
+![Schematic of the Sinclair Scientific, redrawn and simplified from the kit manual's schematic as published by Wilson (2022), from the Datamath Calculator Museum's scan. Component values are from the manual's parts list.](schematic.svg){#fig-schematic .column-page}
+
+The circuit has four parts.
+
+**The power supply.** The TMS0805 is a PMOS chip and needs supplies well below the battery's negative terminal: V~DD~ about 8 V and V~GG~ about 16 V below the +6 V rail, which serves as the chip's reference, V~SS~. Four AAA cells give 6 V, and the on/off switch breaks the negative side. IFC2 works as a simple switching regulator. Its pin 7 drives an alternating current into the primary of the coil L1, and the secondary feeds a full-wave voltage multiplier, D1, C1, D2 and C2. V~DD~ is taken between D1 and C1 and fed back to IFC2's pin 8, presumably to regulate it; V~GG~ is taken between D2 and C2 [@wilson-repair]. Wilson's calculator had a shorted coil, a failed IFC2 and two shorted resistors, R1 and R5. The rails had collapsed to −0.81 V and −0.01 V, and the board could not be saved; he finished the restoration with the main board from a second calculator [@wilson-repair]. IFC1 and IFC2 are custom Texas Instruments parts with no equivalents [@wilson-repair], so a failed driver chip cannot simply be replaced.
+
+**The clock.** The TMS0805 makes its own clock, with its frequency set by a single resistor, R4 (150 kΩ), on the clock pin ØC. The manual's parts list notes that R4 "will be sent in some kits" [@wilson-repair]. This matters for the speed estimate below.
+
+**The display.** The seven segment lines, a to g, run straight from the TMS0805 to the display, shared by all nine digits. The scan lines D1 to D9 go through the driver chips, mostly IFC1, which switch the current for each digit in turn, with R1 and R2 in two of the digit lines.
+
+**The keyboard.** The 18 keys sit in a two-by-nine matrix. Each scan line D*n* serves one digit key, sensed on the chip's KN input, and one function key, sensed on KO: D1 carries 1 and C, D2 carries 2 and ▼, and so on up to D9 with 9 and 0. The keys are paired on the scan lines exactly as in Shirriff's simulator, which was worked out from the ROM [@shirriff-github].
+
+The TMS0805's pins, from the schematic: segments d, e, f and g on pins 1 to 4 and a, b and c on pins 26 to 28; key inputs KO and KN on pins 7 and 8; V~DD~ and V~GG~ on pins 11 and 12; the clock on 14; V~SS~ on 15; and the scan lines D9 down to D1 on pins 16 to 24. Five pins are unconnected and one, STEST, is a test input. The whole calculator runs on the program, three registers and 22 working pins.
+
+## Inside the TMS0805
+
+The TMS0800 family are among the earliest single-chip computers: program, data and input-output on one piece of silicon, in metal-gate PMOS. Texas Instruments described the design in detail in US patent 3,934,233, including the complete schematic and the program of its own calculator, and Shirriff reconstructed the architecture from it [@shirriff-ti; @patent].
+
+**Program.** The ROM holds 320 instructions of 11 bits each, addressed by a 9-bit program counter. There is no RAM beyond the registers, no stack, and no subroutine call. When the same block of code is needed from two places, the program sets a flag first and the block tests the flag at the end to decide where to jump back to [@shirriff-ti; @shirriff-sinclair].
+
+**Registers.** Three registers, A, B and C, each hold 11 decimal digits in binary-coded decimal (BCD), 44 bits each. Two more registers, AF and BF, hold 11 single-bit flags, which the program uses to remember things like which function key was pressed. The arithmetic is done in decimal, one digit at a time, so a multi-digit addition takes a single instruction [@shirriff-ti].
+
+**Masks and constants.** Every register instruction carries a 4-bit field that selects one of 16 masks. A mask says which digits the instruction works on, from a single digit up to all 11, and carries a constant to add, subtract or load. So "add 1 to the exponent" or "set the units digit to 5" is a single instruction with no separate operand word [@shirriff-ti].
+
+| Bits 10–9 | Bits 8–4 | Bits 3–0 | Meaning |
+|---|---|---|---|
+| `11` | operation (0–31) | mask | register operation: add, subtract, compare, copy, exchange or shift, on the digits the mask selects |
+| `10` | operation | mask | flag operation: set, clear, test, flip or exchange flag bits; wait for the keyboard |
+| `00` or `01` | address (9 bits, with bit 9) | | branch if the condition bit is clear, or set |
+
+: The TMS0800 instruction format [@shirriff-ti]. The class bits leave 9 bits for a branch address, enough for 512 words. {#tbl-format}
+
+**One condition bit.** There is a single condition bit. Depending on the instruction it records a carry, a borrow, a flag that was set, or a key that is down, and the next conditional branch tests it and clears it [@shirriff-ti]. A carry or borrow from an arithmetic step stays in the bit until a branch uses it, and several of the calculator's bugs come from exactly that, as Part 2 shows.
+
+The chip's behaviour was set by its masks: Texas Instruments could customise the instruction ROM, the masks and constants, the display decoding and even the instruction set for each customer. Sinclair's version, the TMS0805, has two arithmetic instructions the TI calculators did not have, such as adding A to B with the result in C [@shirriff-sinclair].
+
+### How fast it runs
+
+Shirriff gives the TI calculator chip's speed as about 4,000 instructions per second [@shirriff-ti]. The Sinclair's speed can be estimated from three published timings. Running the original program in an emulator counts the instructions each calculation takes, and dividing the time by the count gives the time per instruction:
+
+| Calculation | Instructions | Published time | Time per instruction |
+|---|---|---|---|
+| sin 1 | 21,100 | about 7.5 s [@shirriff-sinclair] | 0.36 ms |
+| arccos 0.2 | 39,830 | about 15 s [@wiki-sinclair] | 0.38 ms |
+| arccos 0.0005 | 290,080 | 1 min 48 s [@shirriff-sinclair] | 0.37 ms |
+
+: Instruction counts from an emulation of the calculator's ROM, against timings measured on real calculators. {#tbl-speed}
+
+The three agree well, at about 0.37 ms per instruction, or 2,700 instructions per second. That is about two-thirds of the TI figure. On the Sinclair board the clock frequency is set by the single resistor R4 on the chip's clock pin (see [the circuit](#the-circuit)), so a slower clock than TI's own calculators is a plausible explanation. I have not found the frequency documented, and since R4 was supplied only with some kits, individual calculators may differ. The models in both posts use 0.37 ms per instruction.
+
+## How a number is stored
+
+Each register holds a number in scientific notation, laid out so that the arithmetic is as simple as possible rather than in display order [@shirriff-sinclair]:
+
+<table class="sc-layout">
+<tr><th>digit</th><td>0</td><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6</td><td>7</td><td>8</td><td>9</td><td>10</td></tr>
+<tr><th>holds</th><td class="bg-s">sign</td><td class="bg-es">exp. sign</td><td class="bg-e" colspan="2">exponent</td><td class="bg-x">spare</td><td class="bg-m">units</td><td class="bg-m" colspan="5">five decimal places</td></tr>
+<tr><th>1.2345×10⁻³</th><td>0</td><td>5</td><td>0</td><td>3</td><td>0</td><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>0</td></tr>
+</table>
+
+A few details matter later:
+
+- **Signs are stored as 0 for positive and 5 for negative.** Adding two signs as decimal digits and discarding the carry then gives the sign of a product: 0 + 0 = 0, 0 + 5 = 5, 5 + 5 = 10, which leaves 0. Flipping a sign is "add 5". The display decoder shows a stored 5 as a minus sign.
+- **The mantissa is 6 digits, and 5 are shown.** The display has a sign, five mantissa digits with a fixed decimal point after the first, an exponent sign and two exponent digits. Everything is in scientific notation: 2,500 appears as `2.5000 03`. A sixth digit is kept internally, and a sixth digit can be typed even though it never appears [@wiki-sinclair].
+- **There is a spare digit above the units.** During a calculation the mantissa's units sit in digit 5, leaving digit 4 free to catch a carry: 9.0 + 2.0 = 11.0 overflows into digit 4, and the final normalisation shifts it back. The program also borrows digit 4 to count things, which you can see in the trace below. While the calculator waits for a key, it shifts the mantissa one place left so that digits 4 to 8 feed the display, and shifts it back when a key arrives.
+
+Typed digits go in from the left: the first digit typed is always the units, so `2 3` means 2.3, and 23 has to be typed as `2 3 E 1`. A digit after `E` goes into the exponent, and `−` straight after `E` makes the exponent negative.
+
+### No Enter key
+
+The Sinclair has no Enter key and no equals key. The four operation keys do both jobs: each combines the number on the display with the previous result and makes the answer the new previous result. Register A holds the number being typed, register C holds the previous result, and B is scratch space. So 17 ÷ 3 is typed `1 7 E 1 + 3 ÷`: the `+` adds 17 to the previous result, zero, leaving 17 in C, and the `÷` divides C by the new number in A [@shirriff-sinclair]. Without brackets or operator precedence, the program needs no expression parser, which is just as well in 320 words. In effect this is reverse Polish notation with a stack two deep [@spectrum-replica].
+
+The trace below runs the model one key at a time. Type a sequence, or pick an example, to see the display and the three registers after every key, along with the instructions the key took and the time it would have taken on the real calculator.
+
+```{ojs}
+viewof traceEx = Inputs.select(new Map([
+  ["17 ÷ 3", "1 7 E 1 + 3 ÷"],
+  ["2.3 × 3.4", "2 3 + 3 4 ×"],
+  ["(2 × 3) × 4, chaining", "2 + 3 × 4 ×"],
+  ["1.6×10⁻¹⁹ × 6.02×10²³", "1 6 E - 1 9 + 6 0 2 E 2 3 ×"],
+  ["sin 0.5", "0 5 ▲ +"],
+  ["log 2", "2 ▲ ×"],
+  ["10^0.5, from the manual", "5 E - 1 ▼ ×"],
+  ["10 − 10: a zero result resets", "1 E 1 + 1 E 1 −"]
+]), {label: "Example"})
+viewof traceKeys = Inputs.text({label: "Keys", value: traceEx, width: 340, submit: false})
+```
+
+```{ojs}
+traceRows = {
+  const c = new S.Sinclair(), rows = [];
+  for (const k of parseKeys(traceKeys)) {
+    const n = c.press(k);
+    rows.push({k, n, disp: c.display(), A: c.A, B: c.B, C: c.C});
+  }
+  return rows;
+}
+html`<div class="sc-panel" style="overflow-x:auto"><table class="sc-trace">
+<thead><tr><th>key</th><th>display</th><th>register A</th><th>register C</th><th style="text-align:right">instructions</th><th style="text-align:right">time</th></tr></thead>
+<tbody>${traceRows.map(r => html`<tr><td><b>${keyName(r.k)}</b></td><td><code>${r.disp}</code></td>
+<td>${html([CU.regHTML("", r.A)])}</td><td>${html([CU.regHTML("", r.C)])}</td>
+<td style="text-align:right">${fmt(r.n)}</td><td style="text-align:right">${r.n * S.T_INSTR < 0.1 ? fmt(r.n * S.T_INSTR * 1000) + " ms" : fmt(r.n * S.T_INSTR, 1) + " s"}</td></tr>`)}</tbody></table>
+<div class="sc-lg" style="font-size:.74rem;margin-top:.5rem"><span class="bg-s">sign</span> <span class="bg-es">exponent sign</span> <span class="bg-e">exponent</span> <span class="bg-m">mantissa</span>. Registers are shown in their working form, units in digit 5. Keys: digits, E, + − × ÷, ▲ (or ^) and ▼ (or v), C.</div></div>`
+```
+
+Things to look for:
+
+- **The working form.** After `2 3`, register A holds `00000230000`: units 2 in digit 5, then 3. After an operation the result is *normalised*, with one non-zero digit in front of the decimal point, and copied to C.
+- **The sign digits.** In the 1.6×10⁻¹⁹ example, the exponent sign is a 5. Its product with 6.02×10²³ has a positive exponent: 23 − 19 = 4, worked out by comparing the two exponents and subtracting the smaller.
+- **Zero resets.** The normalisation step treats a zero mantissa as a reason to restart the program from the top, so 10 − 10 clears both registers, as does dividing by zero.
+
+## Arithmetic by counting
+
+The chip can add, subtract, compare and shift registers by one decimal place. Everything else is built from those.
+
+**Addition and subtraction.** The exponents are compared, and the mantissa of the number with the smaller exponent is shifted right by the difference so the digits line up, losing whatever falls off the end. Then the mantissas are added. If the signs differ, they are subtracted instead; if the subtraction borrows, the result was negative, so the program adds back, swaps the operands and subtracts the other way round. Finally the result is normalised.
+
+**Multiplication.** There is no multiplier, so the program multiplies the way it would be done on paper, but by repeated addition. It takes the multiplier's digits from the lowest up. For each digit it adds the multiplicand into the running total that many times, then shifts the total one place right, losing a digit, before moving on to the next. For 2.3 × 3.4 the multiplier 2.3 has digits 3 and 2 (after four trailing zeros, which cost nothing but a shift each):
+
+$$
+3.4 \times 2.3 = (3.4 + 3.4) + \tfrac{1}{10}(3.4 + 3.4 + 3.4) = 6.8 + 1.02 = 7.82 .
+$$
+
+The exponents are added separately and the signs combined by adding the sign digits. Because each unit of each multiplier digit costs one addition, the time depends on the digits themselves: 1 × 1 takes 87 instructions, 9.99999 × 9.99999 takes 335. The plot below runs the model on random products.
+
+```{ojs}
+mulData = {
+  const rnd = (seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647)(7);
+  const pts = [];
+  for (let i = 0; i < 400; i++) {
+    const a = 1 + 8.99999 * rnd(), b = 1 + 8.99999 * rnd();
+    const ka = a.toFixed(5).replace(".", "").split(""), kb = b.toFixed(5).replace(".", "").split("");
+    const c = new S.Sinclair();
+    for (const k of ka) c.press(k);
+    c.press("+");
+    for (const k of kb) c.press(k);
+    const n = c.press("x");
+    pts.push({sum: ka.reduce((s, d) => s + +d, 0), n, ms: n * S.T_INSTR * 1000});
+  }
+  return pts;
+}
+Plot.plot({
+  height: 260, marginLeft: 55, grid: true,
+  x: {label: "sum of the multiplier's six digits"}, y: {label: "time for × (ms)"},
+  marks: [Plot.dot(mulData, {x: "sum", y: "ms", r: 2.5, fill: "#2f6fb0", fillOpacity: 0.6}),
+          Plot.linearRegressionY(mulData, {x: "sum", y: "ms", stroke: "#e76f51"})],
+  caption: "Time to multiply two random six-digit numbers on the Sinclair Scientific, from the model. Each unit in the multiplier's digits costs one addition of about 1.7 ms; the scatter comes from the normalisation and exponent handling."
+})
+```
+
+**Division** is the same idea in reverse, long division by repeated subtraction. The divisor is normalised first, then subtracted from the dividend until it no longer fits, counting the subtractions into the lowest digit of the quotient. The remainder is shifted left one place and the process repeats, six times in all, giving six quotient digits. For 17 ÷ 3: 3 goes into 1.7 zero times, into 17 five times leaving 2, into 20 six times leaving 2, and so on, giving 5.66666. The digit counter for those six passes is kept in the spare digit 4 of register A, which is the kind of economy the whole program depends on.
+
+Notice that 17 ÷ 3 shows `5.6666`, not 5.6667. The calculator never rounds; it truncates. Throwing away the sixth digit costs nothing, while rounding would cost instructions it did not have.
+
+## A display that only ever lights one digit
+
+The display has nine positions: two signs, five mantissa digits and two exponent digits. Wiring each segment of each digit separately would need 9 × 7 = 63 lines, plus the decimal point. Instead the chip *multiplexes* the display. Every digit's matching segments are wired together, so there are only seven segment lines plus the decimal point, and the digits take turns. A scan register D steps through ten scan lines, D1 to D10. While line D*n* is active, digit *n* is lit and the segment lines carry its pattern [@shirriff-ti].
+
+The same scan lines read the keyboard. The 18 keys sit at the crossings of nine scan lines and two key-sense inputs, so a key connects one scan line to one input. When an input sees a pulse, the chip knows which key it is from which scan line was active [@shirriff-ti]. The program uses this neatly to read a digit key: one instruction adds 1 to register A on every scan until the pressed key's line comes round, so A ends up holding the digit's value.
+
+In Shirriff's model of the chip, the scan advances by one line per instruction. At about 2,700 instructions per second, each digit is lit for 0.37 ms out of every 3.7 ms. That is a duty cycle of one-tenth and a refresh rate of about 270 Hz, fast enough that the eye sees a steady display. Reduce the instruction rate below to see the illusion fail.
+
+```{ojs}
+viewof muxHz = Inputs.range([10, 3000], {value: 2700, step: 1, transform: Math.log, label: "Instructions per second"})
+```
+
+```{ojs}
+muxText = " 12345-03"
+mux = {
+  const W = 560, H = 120, canvas = html`<canvas class="sc-mux" width=${W * 2} height=${H * 2}></canvas>`;
+  const ctx = canvas.getContext("2d"); ctx.scale(2, 2);
+  const SEGS = {"0": "abcdef", "1": "bc", "2": "abdeg", "3": "abcdg", "4": "bcfg", "5": "acdfg", "-": "g", " ": ""};
+  const seg = {a: [[6, 0], [26, 0]], b: [[28, 2], [26, 30]], c: [[26, 34], [24, 62]], d: [[2, 64], [22, 64]],
+               e: [[2, 34], [0, 62]], f: [[4, 2], [2, 30]], g: [[4, 32], [24, 32]]};
+  const glow = new Float32Array(9);
+  let last = performance.now(), phase = 0;
+  const draw = (now) => {
+    const rate = muxHz, dt = Math.min((now - last) / 1000, 0.1); last = now;
+    // which scan slots fell within this frame, and for how long was each digit lit?
+    const lit = new Float32Array(10), start = phase, end = phase + rate * dt;
+    for (let k = Math.floor(start); k < end; k++) {
+      const a = Math.max(k, start), b = Math.min(k + 1, end);
+      lit[((k % 10) + 10) % 10] += (b - a);
+    }
+    phase = end % 1e6;
+    const tau = 0.02;                       // persistence: about 20 ms
+    for (let j = 0; j < 9; j++) {
+      const share = rate * dt > 0 ? lit[j] / (rate * dt) : 0;   // fraction of the frame lit
+      const target = Math.min(1, share * 10);                   // a steady 1/10 duty reads as full
+      glow[j] += (target - glow[j]) * (1 - Math.exp(-dt / tau));
+      if (share > 0) glow[j] = Math.max(glow[j], Math.min(1, share * 10));
+    }
+    ctx.fillStyle = "#1b1b1f"; ctx.fillRect(0, 0, W, H);
+    const cur = Math.floor(phase) % 10;
+    for (let j = 0; j < 9; j++) {
+      const x0 = 22 + j * 56 + (j >= 6 ? 14 : 0), y0 = 22;
+      for (const [s, pts] of Object.entries(seg)) {
+        const on = SEGS[muxText[j]].includes(s);
+        ctx.strokeStyle = on ? `rgba(255,42,42,${0.08 + 0.92 * glow[j]})` : "rgba(255,42,42,0.06)";
+        ctx.lineWidth = 5; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(x0 + pts[0][0], y0 + pts[0][1]); ctx.lineTo(x0 + pts[1][0], y0 + pts[1][1]); ctx.stroke();
+      }
+      if (j === 1) { ctx.fillStyle = `rgba(255,42,42,${0.08 + 0.92 * glow[j]})`; ctx.beginPath(); ctx.arc(x0 + 34, y0 + 64, 3, 0, 7); ctx.fill(); }
+      ctx.fillStyle = rate < 60 && cur === j ? "#ffd166" : "#555";
+      ctx.font = "10px system-ui"; ctx.fillText(`D${j + 1}`, x0 + 6, 104);
+    }
+    ctx.fillStyle = rate < 60 && cur === 9 ? "#ffd166" : "#555"; ctx.fillText("D10", 22 + 9 * 56 + 6, 104);
+    frame = requestAnimationFrame(draw);
+  };
+  let frame = requestAnimationFrame(draw);
+  invalidation.then(() => cancelAnimationFrame(frame));
+  return canvas;
+}
+```
+
+```{ojs}
+html`<div class="sc-kpis">
+<div><div class="k">instruction rate</div><div class="v">${fmt(muxHz)} /s</div><div class="s">one scan line per instruction</div></div>
+<div><div class="k">each digit lit for</div><div class="v">${fmt(1000 / muxHz, 2)} ms</div><div class="s">then dark for nine slots</div></div>
+<div><div class="k">refresh rate</div><div class="v">${fmt(muxHz / 10, 1)} Hz</div><div class="s">ten scan slots per sweep</div></div>
+<div><div class="k">duty cycle</div><div class="v">10 %</div><div class="s">so 10× the current while lit</div></div>
+</div>`
+```
+
+The animation imitates a 20 ms persistence of vision: at the calculator's real rate every digit is refreshed many times within that window and the display looks steady. Below a few hundred instructions per second the digits begin to pulse, and below about 60 per second you can follow the scan (the active line is highlighted). Nine lines are enough for the nine digits; the program uses the tenth, D10, as a timing mark, waiting for the end of D10 when it needs to synchronise with the keyboard scan [@shirriff-sinclair].
+
+Multiplexing has a cost: a digit lit for a tenth of the time needs about ten times the current while it is on to look as bright as one lit continuously, so the LEDs are pulsed hard. With 35 mA drawn from four AAA cells even at rest, the practical advice was to switch the calculator off as soon as a calculation was done [@hackaday-teardown].
+
+## Next: the functions {#next}
+
+Everything so far is what a four-function calculator needs: number entry, the four operations and a display. By my count of the annotated listing that takes about 180 of the 320 instructions. [Part 2](../sinclair-2-functions/) looks at how the remaining 140 or so hold eight scientific functions. It explains the algorithms: rotating a vector one milliradian at a time for the trigonometric functions, and counting multiplications by 0.99 for the logarithms. It also explains where the three-figure accuracy goes and why arccos 0.2 takes fifteen seconds, and has a working calculator to try.
+
+**Continue to [Part 2: Scientific Functions in 320 Instructions →](../sinclair-2-functions/)**
+
+
+## Reproducing this post {#reproducing-this-post}
+
+The model is in [`sinclair.js`](sinclair.js), an ES module that keeps the three registers as 11-digit integers and performs the same register operations as the ROM program, including its single condition bit and its instruction counts. [`calcui.js`](calcui.js) draws the registers and, in Part 2, the calculator. The checking tools are in [`src/sinclair_scientific`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/sinclair_scientific):
+
+| File | Role |
+|---|---|
+| [`tms0805.py`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/sinclair_scientific/tms0805.py) | An instruction-level emulator of the TMS0805, written for this series from the instruction semantics in the patent and Shirriff's simulator. It runs the original ROM, which is not included here: it reads the ROM transcription published with Shirriff's simulator [@shirriff-github]. |
+| [`gen_ref.py`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/sinclair_scientific/gen_ref.py) | Runs 4,200 calculations through the emulator: all eight functions across their ranges and the four arithmetic operations with random operands and exponents. |
+| [`test_model.mjs`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/sinclair_scientific/test_model.mjs) | Runs the same calculations through `sinclair.js` and compares the displays. All 4,200 agree, and the instruction counts agree to within about 50 instructions, the keyboard-scan overhead the model does not track. |
+
+The instruction counts in @tbl-speed come from the emulator. The schematic in @fig-schematic is drawn by [`schematic.py`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/sinclair_scientific/schematic.py), which writes `schematic.svg`.
+
+## References
+
+::: {#refs}
+:::

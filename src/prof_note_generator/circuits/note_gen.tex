@@ -1,0 +1,42 @@
+\documentclass[border=6pt]{standalone}
+\usepackage[siunitx,american]{circuitikz}
+\usetikzlibrary{calc}
+\begin{document}
+\ctikzset{bipoles/crossing/size=0.45}
+\begin{circuitikz}[line width=0.6pt]
+  % ---- transistors ----
+  \draw (2,2.2) node[npn, xscale=-1](Q1){};        % TR1, base on the right
+  \draw (7,4.0) node[npn](Q2){};                   % TR2
+  \node[font=\small, align=center] at (0.9,2.2) {TR1\\ BC109};
+  \node[font=\small, align=center] at (8.1,4.0) {TR2\\ BC109};
+
+  % ---- rails ----
+  \draw (Q1.C |- 0,8) -- (9.2,8);
+  \draw (-1,0) -- (11,0);
+
+  % ---- TR1: collector load R1, emitter to 0 V ----
+  \draw (Q1.E) -- (Q1.E |- 0,0) node[circ]{};
+  \draw (Q1.C |- 0,8) node[circ]{} to[R, l_={$R_1$\\ \SI{33}{k\ohm}}, align=center] (Q1.C |- 0,5.0) coordinate (C1N) -- (Q1.C);
+
+  % ---- TR1 collector drives TR2 base directly ----
+  \draw (C1N) node[circ]{} -- (3.6,5.0) node[jump crossing](X){};
+  \draw (X.east) -- (5.2,5.0) |- (Q2.B);
+
+  % ---- TR2: collector load R2, emitter resistor R3 ----
+  \draw (Q2.C |- 0,8) node[circ]{} to[R, l={$R_2$\\ \SI{47}{k\ohm}}, align=center] (Q2.C |- 0,6.6) coordinate (C2N) -- (Q2.C);
+  \draw (Q2.E) -- (Q2.E |- 0,2.2) coordinate (E2N) to[R, l={$R_3$\\ \SI{2.2}{k\ohm}}, align=center] (Q2.E |- 0,0) node[circ]{};
+
+  % ---- feedback: VR1 from TR2 emitter, C1 from TR2 collector, both into TR1 base ----
+  \draw (Q1.B) -- (3.6,2.2) coordinate (B1N) to[vR, l_={$VR_1$\\ \SI{250}{k\ohm}}, align=center] (E2N) node[circ]{};
+  \draw (B1N) node[circ]{} -- (X.south);
+  \draw (X.north) -- (3.6,6.6) to[C, l={$C_1$\\ \SI{0.1}{\micro F}}, align=center] (C2N) node[circ]{};
+
+  % ---- output: C2 to the crystal earpiece TL1 ----
+  \draw (C1N) to[C, l_={$C_2$\\ \SI{0.1}{\micro F}}, align=center] (-1,5.0) coordinate (OUT)
+        to[piezoelectric, l_={$TL_1$\\ crystal\\ earpiece}, align=center] (-1,0);
+
+  % ---- supply: S1 and the 9 V battery ----
+  \draw (9.2,8) to[switch, l={$S_1$}] (11,8) to[battery1, l={$B_1$\\ \SI{9}{V}}, align=center, invert] (11,0);
+  \node[gray, font=\small] at (11.45,7.55) {$+$};
+\end{circuitikz}
+\end{document}

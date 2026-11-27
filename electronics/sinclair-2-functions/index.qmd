@@ -1,0 +1,367 @@
+---
+title: "The Sinclair Scientific, Part 2: Scientific Functions in 320 Instructions"
+subtitle: "Rotating a vector one milliradian at a time, counting multiplications by 0.99, and what those shortcuts cost in accuracy, time and bugs"
+description: "The second of two posts on the Sinclair Scientific. How Nigel Searle fitted sine, cosine, tangent, their inverses, log and antilog into the half of a 320-word ROM left over from arithmetic. The trigonometric functions use Minsky's circle algorithm with a fixed step of 0.001 radian; the logarithm counts multiplications by 0.99 and recomputes its own constant, 229.15, every time. The exact solution of the rotation, where the three-figure accuracy goes, why the run times reach a quarter of a minute, a catalogue of bugs, and a comparison with the HP-35's digit-by-digit algorithms. With a working calculator in the browser."
+author: "Paul Milne"
+date: "2026-11-25"
+bibliography: references.bib
+categories: [electronics, calculators, algorithms, numerical-analysis, sinclair-scientific]
+image: errors.png
+resources:
+  - sinclair.js
+  - calcui.js
+  - sinclair_data.json
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+---
+
+```{=html}
+<style>
+.sc-panel { border: 1px solid var(--bs-border-color, #ddd); border-radius: 8px; padding: .6rem .8rem; margin: .75rem 0; min-width: 0; }
+.sc-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .4rem 1rem; font-variant-numeric: tabular-nums; margin: .4rem 0; }
+.sc-kpis .k { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; opacity: .65; }
+.sc-kpis .v { font-size: 1.1rem; font-weight: 650; }
+.sc-kpis .s { font-size: .76rem; opacity: .7; }
+span.math.display { display: block; overflow-x: auto; max-width: 100%; }
+</style>
+```
+
+```{ojs}
+//| output: false
+S = import(new URL("sinclair.js", document.baseURI).href)
+CU = import(new URL("calcui.js", document.baseURI).href)
+cssOnce = { const s = document.createElement("style"); s.textContent = CU.CSS; document.head.appendChild(s); return true; }
+D = FileAttachment("sinclair_data.json").json()
+fmt = (x, d = 0) => x.toLocaleString("en-GB", {maximumFractionDigits: d, minimumFractionDigits: d})
+TRUE = ({sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan, log: Math.log10, alog: x => 10 ** x})
+FN_NAME = ({sin: "sin", cos: "cos", tan: "tan", asin: "arcsin", acos: "arccos", atan: "arctan", log: "log", alog: "antilog"})
+```
+
+[Part 1](../sinclair-1-kit-and-chip/) took apart the hardware of the Sinclair Scientific: one Texas Instruments TMS0805 chip with three 11-digit decimal registers, a single condition bit, no multiplier, no subroutine calls, and 320 words of program. Ordinary arithmetic, number entry and the display take about 180 of those words. This post is about how the remaining 140 or so hold eight scientific functions, and what that costs.
+
+The short answer is that the functions use the crudest algorithms that could possibly work. Sine and cosine rotate a vector in fixed steps of a thousandth of a radian, so sin 1 takes a thousand steps. The logarithm counts how many times a number can be multiplied by 0.99 before it drops below 1. Neither needs a table of constants, which the chip has no room for, and both are built from the shifts and additions the hardware already does. The price is about three significant figures, run times of up to a quarter of a minute, and a collection of bugs [@shirriff-sinclair].
+
+As in Part 1, everything below is computed by a model of the calculator, [`sinclair.js`](sinclair.js), that performs the same register operations as the original ROM program, as recovered and annotated by Ken Shirriff [@shirriff-sinclair; @shirriff-github]. It agrees with an instruction-level emulation of the original program on all 4,200 test calculations (see [Reproducing this post](#reproducing-this-post)).
+
+## Try it
+
+The calculator below runs that model. The keys follow the original layout. The four operation keys double as function keys: press ▲ then `+`, `−`, `÷` or `×` for sin, cos, tan or log, and ▼ then the same key for arcsin, arccos, arctan or antilog. The function works on the number on the display. Angles are in radians. There is no π key: the original printed π, *e*, ln 10 and 180/π on the case for you to type in [@wiki-sinclair].
+
+Tick the box to make it take as long as the real one. The panel shows the registers in their working form (Part 1 explains the layout), how many instructions the last key took, and the time it would have taken on the real calculator.
+
+```{ojs}
+viewof calc = CU.calculator(S, {keys: "0 5 up +"})
+```
+
+Some things to try:
+
+- **`1 ▲ +`** gives sin 1 = 0.84184, against the true 0.84147, after 21,000 instructions, about 7.8 seconds.
+- **`0 2 ▼ −`** gives arccos 0.2 = 1.3700 after 15 seconds; the true value is 1.36944.
+- **`2 ▲ ×`** gives log 2 = 0.30111, in about a second.
+- **`3 ▲ +`** asks for sin 3, which the calculator cannot do. It returns 0.00101. **`2 ▲ −`** returns 8.0047×10⁹ for cos 2.
+- **`5 E − 3 ▲ ×`** gives log 0.005 = 3.6990: the right digits but the wrong sign.
+
+The picture below follows the last trigonometric key you pressed: the path of the vector the calculator rotates, one dot per step.
+
+```{ojs}
+rotData = {
+  const tr = calc.trace;
+  if (!tr || !tr.length) return null;
+  const step = Math.max(1, Math.floor(tr.length / 400));
+  return tr.filter((_, i) => i % step === 0 || i === tr.length - 1)
+    .map(([c, b], i) => {
+      const f = v => (v >= 5e10 ? v - 1e11 : v) / 1e5;   // the 11-digit registers wrap around
+      return {x: f(c), y: f(b), i: i * step};
+    });
+}
+rotData ? Plot.plot({
+  width: 420, height: 400, aspectRatio: 1, grid: true, marginLeft: 50,
+  x: {label: "register C (cosine)", domain: [-0.1, 1.1]}, y: {label: "register B (sine)", domain: [-0.1, 1.1]},
+  marks: [
+    Plot.line(d3.range(0, Math.PI / 2 + 0.01, 0.01), {x: Math.cos, y: Math.sin, stroke: "#ccc", strokeDasharray: "4,3"}),
+    Plot.dot(rotData, {x: "x", y: "y", r: 1.6, fill: "i", tip: true}),
+    Plot.dot(rotData.slice(-1), {x: "x", y: "y", r: 5, stroke: "#e76f51", strokeWidth: 2})
+  ],
+  color: {scheme: "viridis", legend: false},
+  caption: `${rotData.length > 1 ? fmt(calc.trace.length) : "No"} steps of 0.001 rad. The dashed quarter circle is the unit circle; the last point (circled) is the answer.`
+}) : html`<div class="sc-panel" style="font-size:.85rem;opacity:.75">Press ▲ or ▼ and then +, − or ÷ on the calculator to see the rotation.</div>`
+```
+
+## Where the ROM goes
+
+I divided the 320 instructions of the annotated listing into what they are for [@shirriff-sinclair]. Code shared between functions is counted once, with the function it is written for: the rotation loop, for instance, is counted under sin, cos and tan, though the inverse functions use it too.
+
+```{ojs}
+rom = [
+  {part: "Keyboard, number entry, key dispatch", n: 62, kind: "arithmetic"},
+  {part: "Addition and subtraction", n: 31, kind: "arithmetic"},
+  {part: "Multiplication and division", n: 55, kind: "arithmetic"},
+  {part: "Normalisation and tidying up", n: 33, kind: "arithmetic"},
+  {part: "sin, cos, tan", n: 53, kind: "scientific"},
+  {part: "arcsin, arccos, arctan", n: 22, kind: "scientific"},
+  {part: "log", n: 35, kind: "scientific"},
+  {part: "antilog", n: 29, kind: "scientific"}
+]
+Plot.plot({
+  height: 260, marginLeft: 230, x: {label: "instructions", grid: true, domain: [0, 70]}, y: {label: null, domain: rom.map(d => d.part)},
+  color: {domain: ["arithmetic", "scientific"], range: ["#9aa5b1", "#2f6fb0"], legend: true},
+  marks: [Plot.barX(rom, {y: "part", x: "n", fill: "kind", sort: null}),
+          Plot.text(rom, {y: "part", x: "n", text: d => d.n, dx: 12})],
+  caption: "The 320 instructions by purpose, counted from the annotated listing. Grey: what a four-function calculator needs, 181 words. Blue: the scientific functions, 139 words."
+})
+```
+
+Eight functions in 139 instructions, about 17 each. Two ideas make it possible. First, the inverse functions reuse the forward ones, running the same loop and stopping when it reaches the target instead of after a set number of steps. Second, neither algorithm uses a stored constant. The chip can only hold single-digit constants inside instructions, so π, a table of arctangents, or even the number 229.105 that the logarithm needs, are out of reach [@shirriff-sinclair].
+
+## Trigonometry, one milliradian at a time
+
+### The loop
+
+To compute sin *x* or cos *x*, the calculator starts with a vector of length 1 lying along the *x* axis, held in two registers: C for the cosine and B for the sine. It then rotates it by 0.001 radian at a time, ⌊1000 *x*⌋ times. One rotation step is
+
+$$
+C \leftarrow C - \frac{B}{1000}, \qquad B \leftarrow B + \frac{C}{1000},
+$$
+
+where the second line uses the *new* value of C. Dividing by 1000 is a shift by three decimal places, so the whole step is two shifts, a subtraction and an addition, with no multiplication at all [@shirriff-sinclair]. When the count runs out, B holds the sine and C the cosine; tan divides one by the other with the ordinary division routine. The starting vector is not quite (1, 0) but (1, 0.0005), for a reason explained below.
+
+This is Marvin Minsky's circle algorithm, published as item 149 of MIT's HAKMEM memo in 1972 as a way of drawing circles on a display with only additions and shifts. Minsky invented it by mistake while trying to save a register in a display program [@hakmem]. A rotation written out properly would update both coordinates from the *old* values, and with a small fixed step it would spiral slowly outwards. Using the new C in the second line is what keeps the point on a closed curve.
+
+### Why it stays on the circle
+
+Write the step with ε = 0.001 as a matrix acting on (C, B):
+
+$$
+\begin{pmatrix} C_{n+1} \\ B_{n+1} \end{pmatrix}
+= \begin{pmatrix} 1 & -\varepsilon \\ \varepsilon & 1-\varepsilon^2 \end{pmatrix}
+\begin{pmatrix} C_{n} \\ B_{n} \end{pmatrix}
+= M \begin{pmatrix} C_{n} \\ B_{n} \end{pmatrix}.
+$$
+
+The determinant of *M* is exactly 1, so the step preserves area, and its trace is 2 − ε². Its eigenvalues are therefore $e^{\pm i\theta}$ with
+
+$$
+\cos\theta = 1 - \frac{\varepsilon^2}{2}, \qquad\text{that is}\qquad 2\sin\frac{\theta}{2} = \varepsilon .
+$$
+
+So every step is a true rotation by an angle θ in suitable coordinates, and θ = 2 arcsin(ε/2) = ε + ε³/24 + …, which differs from 0.001 by only 4×10⁻¹¹. The points stay on the ellipse
+
+$$
+C^2 - \varepsilon\, C B + B^2 = \text{constant},
+$$
+
+which HAKMEM's item 152 gives [@hakmem], and which is a circle squashed by only ε/2 along its diagonal. Starting from (1, 0), the exact solution is
+
+$$
+B_n = \frac{\sin n\theta}{\cos(\theta/2)}, \qquad C_n = \frac{\cos\big((n - \tfrac12)\theta\big)}{\cos(\theta/2)} .
+$$
+
+The factor 1/cos(θ/2) is 1 + 1.25×10⁻⁷, far below anything the calculator can show. The interesting term is the half step: the cosine register runs half a step behind the sine, because each step updates C before B. With exact arithmetic, then, the loop gives sin(*n*ε) correctly and cos((*n* − ½)ε), which is too large by about (ε/2) sin *x*.
+
+Now the starting point. Starting at (1, 0.0005) instead of (1, 0) amounts to starting at an angle of 0.0005 radian, which advances both registers by half a step. The cosine's half-step lag is cancelled, so C gives cos(*n*ε). The sine is pushed half a step ahead, to sin((*n* + ½)ε). That is deliberate: the loop count *n* = ⌊1000 *x*⌋ truncates *x* to whole milliradians, losing τ = *x* − *n*ε, between 0 and 0.001, which averages 0.0005. Starting half a step ahead centres the sine on the truncation. With exact arithmetic the errors would be
+
+$$
+\Delta\sin \approx \left(\tfrac{\varepsilon}{2} - \tau\right)\cos x, \qquad \Delta\cos \approx \tau \sin x ,
+$$
+
+within ±0.0005 for the sine and between 0 and +0.001 for the cosine. That accounts for about three decimal places.
+
+### Where the rest of the error comes from
+
+The registers do not hold exact numbers. B and C carry five decimal places, so the increment C/1000 that is added to B each step is about 0.001 resolved to 0.00001: two significant figures, rounded. When C is between 0.9995 and 1, the increment rounds to exactly 0.00100 when it should be slightly less, and the error repeats on every step until C changes enough. Over a hundred steps the bias adds up to a few units in the fourth decimal place. The plot compares the calculator's result with the same loop done in exact arithmetic and with the formula above.
+
+```{ojs}
+viewof trigFn = Inputs.radio(new Map([["sin", "sin"], ["cos", "cos"]]), {value: "sin", label: "Function"})
+```
+
+```{ojs}
+trigCmp = {
+  const out = [];
+  for (const p of D.sweeps[trigFn]) {
+    const x = p.x, n = Math.floor(Math.round(x * 1e5) / 100), tau = x - n / 1000;
+    let c = 1, b = 0.0005;
+    for (let i = 0; i < n; i++) { c -= b / 1000; b += c / 1000; }
+    const exact = trigFn === "sin" ? Math.sin(x) : Math.cos(x);
+    out.push({x, which: "calculator (six digits)", err: p.full - exact});
+    out.push({x, which: "same loop, exact arithmetic", err: (trigFn === "sin" ? b : c) - exact});
+    out.push({x, which: "formula", err: trigFn === "sin" ? (0.0005 - tau) * Math.cos(x) : tau * Math.sin(x)});
+  }
+  return out;
+}
+Plot.plot({
+  height: 300, marginLeft: 60, grid: true,
+  x: {label: "x (radians)"}, y: {label: `error in ${trigFn} x`, tickFormat: "+.4f"},
+  color: {legend: true, domain: ["calculator (six digits)", "same loop, exact arithmetic", "formula"], range: ["#e76f51", "#2f6fb0", "#9aa5b1"]},
+  marks: [Plot.ruleY([0], {stroke: "#888"}),
+          Plot.dot(trigCmp.filter(d => d.which !== "formula"), {x: "x", y: "err", fill: "which", r: 1.6}),
+          Plot.dot(trigCmp.filter(d => d.which === "formula"), {x: "x", y: "err", fill: "which", r: 0.8})],
+  caption: `Error in ${trigFn} x for 400 inputs with five decimal places. Blue: the rotation done exactly, which follows the formula (grey). Red: the calculator, including all six digits it holds; the difference from blue is the rounding of the increments to five decimal places.`
+})
+```
+
+The exact-arithmetic loop follows the formula, so the analysis is right. The calculator's own errors are larger, by up to about 2×10⁻⁴, and drift with *x* as the rounding bias accumulates. Shown to five digits, the result is typically right to three decimal places and wrong by a few units in the fourth.
+
+Tangent inherits the errors of both and then divides them. Near π/2 the cosine is small and its absolute error is not, so tan 1.55 comes out as 48.653 against the true 48.078. The calculator also cannot cope with angles beyond about π/2: the cosine register goes negative, which the program does not expect. Part of that story is in [the bugs](#the-bugs).
+
+### Running the loop backwards
+
+The inverse functions reuse the loop. For arcsin *y* the calculator starts the rotation at (1, 0.0005) and steps until the sine register exceeds *y*, counting steps; the count divided by 1000 is the angle. Arccos stops when the cosine falls below the target. Arctan starts from the vector (*z*, 1) and rotates until its *x* coordinate passes zero: the vector (*z*, 1) makes an angle arctan(1/*z*) with the *x* axis, so it has to turn through π/2 − arctan(1/*z*) = arctan *z* [@shirriff-sinclair].
+
+Two consequences follow. The result is always a whole number of milliradians, so it can never be better than ±0.001. Worse, near the ends of the range the target is approached at a shallow angle: around arcsin 0.9998 the sine changes by only about 2×10⁻⁵ per step, not much more than its rounding, so the loop can stop a step or two early or late: the calculator gives 1.549 for arcsin 0.9998, against the true 1.5508. The loop also takes as many steps as the answer has milliradians, so arccos of a small number, an angle near π/2, takes about 1,570 steps and 16 seconds.
+
+## Logarithms by counting
+
+### Multiplying by 0.99 without a multiplier
+
+The logarithm uses a different trick. Multiplying by 0.99 needs no multiplier: 0.99*C* = *C* − *C*/100, a shift by two places and a subtraction. Starting from the mantissa *m* (between 1 and 10), the program multiplies by 0.99 repeatedly until the result drops below 1. If that takes $N$ steps then $0.99^{N} m < 1 \le 0.99^{N-1} m$, so
+
+$$
+N - 1 \le \frac{\ln m}{-\ln 0.99} < N .
+$$
+
+The count is a logarithm to the base 1/0.99, accurate to one step, and one step is 1/229 of a decade: worth about two decimal places. To do better, the program looks at what is left after *N* − 1 steps, a number 1 + η just above 1, and adds 100η to the count. Since $0.99^{100\eta} \approx 1 - \eta \approx 1/(1+\eta)$, that many more fractional steps would bring the value down to exactly 1 [@shirriff-sinclair]:
+
+$$
+L(m) = N - 1 + 100\,\eta \;\approx\; \frac{\ln m}{-\ln 0.99} .
+$$
+
+Then log₁₀ *m* = *L*(*m*)/*L*(10), and the exponent is added on.
+
+### The constant it cannot store
+
+*L*(10) should be −1/log₁₀ 0.99 = 229.105. The chip cannot store a five-digit constant, so the program computes it each time by running the same loop on 10 before running it on *m*. That costs about 230 extra multiplications, nearly a second, on every logarithm. The value it gets is 229.15, not 229.105 [@shirriff-sinclair]. The remainder correction is not to blame: done in exact arithmetic, the loop gives 229.1059. The difference comes from truncation. Each step subtracts *C*/100 rounded down, so *C* falls slightly too slowly, and after 229 steps it is left at 1.0015 instead of 1.00106.
+
+That looks like an error, but it helps. The same truncation biases *L*(*m*) in the same direction, so dividing two counts from the same loop cancels most of the bias. Over mantissas from 1 to 10, the worst error in the ratio *L*(*m*)/*L*(10) is 9.9×10⁻⁵ with the computed 229.15, and it would be 2.4×10⁻⁴ with the exact 229.105. The average error falls from 1.8×10⁻⁴ to 4.6×10⁻⁵. Recomputing the constant was forced on the program by the lack of storage, and it turned out to be the more accurate choice.
+
+Try the loop on any mantissa. The first pass computes *L*(10); the second runs on *m*.
+
+```{ojs}
+viewof logM = Inputs.range([1, 9.99], {value: 2, step: 0.01, label: "Mantissa m"})
+```
+
+```{ojs}
+logRun = S.evaluate("log", logM, {trace: true})
+logPasses = {
+  const tr = logRun.trace, n10 = tr.findIndex(v => v < 1e5) + 1;
+  return [...tr.slice(0, n10).map((v, i) => ({n: i + 1, v: v / 1e5, pass: "first pass: 10"})),
+          ...tr.slice(n10).map((v, i) => ({n: i + 1, v: v / 1e5, pass: `second pass: ${fmt(logM, 2)}`}))];
+}
+Plot.plot({
+  height: 280, marginLeft: 50, grid: true,
+  x: {label: "multiplications by 0.99"}, y: {label: "value", type: "log", domain: [0.95, 11], ticks: [1, 2, 5, 10], tickFormat: d => d},
+  color: {legend: true},
+  marks: [Plot.ruleY([1], {stroke: "#e76f51"}), Plot.line(logPasses, {x: "n", y: "v", stroke: "pass"})],
+  caption: `The two passes of the logarithm. Each step multiplies by 0.99, a straight line on a log scale. The first pass takes ${fmt(logPasses.filter(d => d.pass.startsWith("first")).length)} steps to bring 10 below 1, the second ${fmt(logPasses.filter(d => !d.pass.startsWith("first")).length)} steps for ${fmt(logM, 2)}. The calculator shows log ${fmt(logM, 2)} = ${fmt(logRun.value, 4)}; the true value is ${fmt(Math.log10(logM), 5)}.`
+})
+```
+
+### Antilog
+
+The antilog runs the same loop the other way. To compute $10^f$ for a fraction $f$, it uses
+
+$$
+10^{f} = 10 \times 0.99^{\,229.15\,(1-f)} ,
+$$
+
+computing 229.15 with the logarithm loop, multiplying it by 1 − *f*, and then multiplying 10 by 0.99 that many times [@shirriff-sinclair]. The fractional part of the count is handled by dividing by 1 + (fraction)/100, the same first-order correction as before. The integer part of the argument becomes the exponent of the result. Antilog is accurate to about 1 part in 10⁴, and takes one to two seconds.
+
+## How accurate, and how slow
+
+The calculator shows five significant digits, but the functions are not that good. Pick a function to see its error across its working range, from 400 inputs run through the model.
+
+```{ojs}
+viewof errFn = Inputs.select(new Map(Object.entries(FN_NAME).map(([k, v]) => [v, k])), {value: "sin", label: "Function"})
+```
+
+```{ojs}
+errData = D.sweeps[errFn].map(p => {
+  const t = TRUE[errFn](p.x), rel = errFn === "log" || errFn === "alog" || errFn === "tan";
+  return {x: p.x, err: rel ? p.shown / t - 1 : p.shown - t};
+}).filter(d => isFinite(d.err))
+errRel = errFn === "log" || errFn === "alog" || errFn === "tan"
+Plot.plot({
+  height: 280, marginLeft: 70, grid: true,
+  x: {label: errFn === "log" ? "x" : errFn === "alog" ? "x (result is 10^x)" : errFn.startsWith("a") ? "x" : "x (radians)"},
+  y: {label: errRel ? `relative error in ${FN_NAME[errFn]} x` : `error in ${FN_NAME[errFn]} x`, tickFormat: errRel ? "+.1e" : "+.4f"},
+  marks: [Plot.ruleY([0], {stroke: "#888"}), Plot.dot(errData, {x: "x", y: "err", r: 1.8, fill: "#2f6fb0"})],
+  caption: `Error in the displayed result (five digits, truncated) of ${FN_NAME[errFn]} x. ${errRel ? "Relative error: displayed value ÷ true value − 1." : "Absolute error: displayed value − true value."}`
+})
+```
+
+```{ojs}
+{
+  const e = errData.map(d => Math.abs(d.err)).sort((a, b) => a - b);
+  const med = e[Math.floor(e.length / 2)], mx = e[e.length - 1];
+  return html`<div class="sc-kpis">
+  <div><div class="k">median ${errRel ? "relative " : ""}error</div><div class="v">${med.toExponential(1)}</div></div>
+  <div><div class="k">worst ${errRel ? "relative " : ""}error</div><div class="v">${mx.toExponential(1)}</div></div>
+  <div><div class="k">HP-35, for comparison</div><div class="v">7 to 11 digits</div><div class="s">[Cochran 1972]</div></div></div>`;
+}
+```
+
+The trigonometric functions are good to about ±0.0005, three decimal places. Their inverses are worse near the ends of their ranges, where the loop meets its target at a shallow angle. Logarithms are the best of the set, at about 10⁻⁴. Tangent is poor near π/2, as expected from dividing by a small, inaccurate cosine. A slide rule gives about three significant figures, so for many of its buyers the Sinclair was no worse than the tool it replaced. The insight behind the design was that many people did not need the HP-35's accuracy at the HP-35's price [@shirriff-sinclair].
+
+Speed is the other cost. Each step of the rotation takes 21 instructions for sin and cos, about 7.8 ms, so the time grows linearly with the angle: sin 1.57 takes 12 seconds. The inverse functions add a comparison to every step (24 to 29 instructions) and so are slower still. The logarithm takes about 10 instructions per multiplication by 0.99, and needs about 230 for the constant plus up to 230 more for the argument, so it finishes within two seconds whatever the input.
+
+```{ojs}
+timeData = Object.entries(D.sweeps).filter(([k]) => !["atan", "tan", "cos"].includes(k)).flatMap(([k, pts]) =>
+  pts.map(p => ({fn: FN_NAME[k], x: k === "log" ? Math.log10(p.x) : k === "alog" ? p.x / 2 : p.x, s: p.steps * D.T_INSTR})))
+Plot.plot({
+  height: 300, marginLeft: 50, grid: true,
+  x: {label: "argument, scaled to 0–1.6 (see caption)"},
+  y: {label: "seconds"},
+  color: {legend: true},
+  marks: [Plot.line(timeData, {x: "x", y: "s", stroke: "fn", z: "fn", strokeWidth: 1.5})],
+  caption: "Time on the real calculator, from the model's instruction counts at 0.37 ms per instruction. Horizontal axis: the angle in radians for sin; the ratio for arcsin and arccos; log₁₀ m for log; x/2 for antilog of x. Sine takes time in proportion to the angle in milliradians and the inverses as long as their answer. Cos and tan take the same time as sin, and arctan up to 13 s; they are left out for clarity."
+})
+```
+
+## The bugs {#the-bugs}
+
+Every row in this table comes from the model and was checked against the emulation of the original ROM. Shirriff describes the first four [@shirriff-sinclair]; the other four turned up while testing the model.
+
+| Keys | Asks for | Shows | Why |
+|---|---|---|---|
+| `5 E − 3 ▲ ×` | log 0.005 = −2.3010 | 3.6990 | The exponent is added to log *m* without its sign, so log *m* + 3 instead of log *m* − 3. Logarithms work only for arguments of 1 or more. |
+| `1 9 9 9 9 6 ▼ ×` | antilog 1.99996 = 99.99 | 0 | 229.15 × (1 − 0.99996) is so small that the multiplication truncates it to nothing, and a zero result resets the calculator. |
+| `0 0 1 E 2 ▼ ×` | antilog 1 = 10 (typed as 0.01×10²) | 1.2589 | Any positive exponent is assumed to be 1, so 0.01×10² is read as 0.1. There was no room for a call to the normalisation routine. |
+| `5 E − 4 ▼ −` | arccos 0.0005 = 1.5703 | 0, after 1 min 48 s | The cosine goes from 0.0008 at step 1,570 to just below zero at step 1,571. The registers have no sign, so just below zero wraps round to a very large number, and the cosine is never seen below 0.0005. The loop ends only when the four-digit step counter overflows after 9,999 steps. |
+| `3 ▲ +` | sin 3 = 0.1411 | 0.00101 | The cosine register goes negative after π/2 and wraps; the borrow sets the condition bit, and the plain sine loop falls into the arc-function code. |
+| `4 E 1 ▲ +` | sin 40 = 0.7451 | 0.38997 = sin 0.4 | To line up the decimal point, the program shifts the mantissa right once per unit of exponent, ignoring the exponent's sign. So 4×10¹ is treated like 4×10⁻¹. |
+| `0 5 − ▼ ×` | antilog −0.5 = 0.3162 | 3.1621 | Splitting off the integer part shifts the mantissa's sign digit out of the register, so 10⁻ˣ comes out as 10ˣ. |
+| `6 ▲ +` | sin 6 = −0.2794 | 6.1214×10¹⁰, after 47 s | As for sin 3, but further round: the registers wrap more than once, and the program counts and compares numbers that no longer mean anything. |
+
+: Eight bugs, from the model, checked against the emulation of the original program. {#tbl-bugs tbl-colwidths="[17,20,17,46]"}
+
+The last four come from the same economies as the first four: no sign handling where it seemed unnecessary, no range checks, and a single condition bit that a stray borrow can set. All of them lie outside the ranges the calculator was meant for, and inside those ranges it does what it promises.
+
+## How Hewlett-Packard did it
+
+The HP-35 computed the same functions to between 7 and 11 digits, also from shifts and additions, using an idea that turns the Sinclair's algorithms into fast ones: a table of constants, one per decimal place. Shirriff describes HP's methods as transcendental pseudo-multiplication and pseudo-division, in effect a decimal CORDIC [@shirriff-sinclair; @cochran-hp35; @cochran-case].
+
+For the logarithm, instead of dividing by 0.99 hundreds of times, divide first by 1 + 10⁰ = 2 as often as possible, then by 1 + 10⁻¹ = 1.1, then by 1.01, then 1.001, and so on. Each divisor is used at most nine times or so before moving to the next decimal place, and the logarithm is the sum of the stored logs of the divisors used. This is pseudo-division. For the trigonometric functions the same idea is CORDIC: rotate by arctan 1, then arctan 0.1, arctan 0.01 and so on, each from a stored table [@wiki-cordic]. Either way each stage fixes one more decimal place.
+
+For six-digit results the difference is large. A decimal pseudo-division takes about 25 steps for log₁₀ 5 or log₁₀ 9.9, where the Sinclair takes 391 or 459 multiplications by 0.99, counting the 230 spent recomputing its constant. A decimal CORDIC rotation through 1 radian takes about 21 steps, where the Sinclair takes 1,000. The cost of the table is storage: one constant of ten digits or more for every decimal place of every function, which the TMS0805 simply did not have. Seen this way, the Sinclair's algorithms are the table-driven methods cut down to a single row: one divisor, 0.99, and one rotation angle, 0.001, applied over and over.
+
+## Afterlife
+
+Shirriff took up the Sinclair Scientific in 2013 after becoming involved with the Visual 6502 team, a group that reverse-engineers classic chips from photographs of the silicon [@spectrum-replica]. Since then the calculator has been re-created several times. An MSP430 microcontroller board emulates the TMS0803 and TMS0805 and runs either the TI Datamath or the Sinclair program [@simpleavr]. Chris Chung's replica kit puts the same program on a credit-card-sized board [@spectrum-replica]. Zoltan Pekic implemented the TMS0800 in VHDL on an FPGA, running both programs from Shirriff's listings [@zpekic]. Sinclair Radionics went on to the Scientific Programmable in 1975 [@wiki-sinclair], and Clive Sinclair's later company to the ZX80 and the ZX Spectrum.
+
+## Reproducing this post {#reproducing-this-post}
+
+Everything on this page is computed in the browser by [`sinclair.js`](sinclair.js), the register-level model described in [Part 1](../sinclair-1-kit-and-chip/#reproducing-this-post), and drawn by [`calcui.js`](calcui.js). The sweeps behind the error and timing plots are in [`sinclair_data.json`](sinclair_data.json). The supporting scripts are in [`src/sinclair_scientific`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/sinclair_scientific):
+
+| File | Role |
+|---|---|
+| [`build_data.mjs`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/sinclair_scientific/build_data.mjs) | Runs 401 inputs per function through the model and writes `sinclair_data.json`. |
+| [`analysis.mjs`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/sinclair_scientific/analysis.mjs) | Checks the closed-form solution of the rotation, the value 229.15 and the logarithm errors with the computed and exact constants, the instructions per step, and the step counts for pseudo-division and decimal CORDIC. |
+| [`tms0805.py`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/sinclair_scientific/tms0805.py), [`gen_ref.py`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/sinclair_scientific/gen_ref.py), [`test_model.mjs`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/sinclair_scientific/test_model.mjs) | The instruction-level emulator of the original ROM and the 4,200-case comparison with the model, as in Part 1. The bugs in the table were checked the same way. |
+
+## References
+
+::: {#refs}
+:::

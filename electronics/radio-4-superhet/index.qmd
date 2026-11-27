@@ -1,0 +1,288 @@
+---
+title: "From Crystal Set to Superhet, Part 4: The Superheterodyne Principle"
+subtitle: "Mixing as multiplication, the intermediate frequency, images, and selectivity built once at a fixed frequency"
+description: "The fourth part of the series. Armstrong's superheterodyne: how a mixer shifts a station to a fixed intermediate frequency, why every superhet has an image frequency and how the front end and the choice of IF deal with it, and the double-tuned IF transformer with critical coupling. With interactive models, a superhet to listen to with an image station, and a live circuit with a multiplying mixer and a tunable local oscillator."
+author: "Paul Milne"
+date: "2026-11-24"
+categories: [electronics, radio, am, superheterodyne, mixers, crystal-set-to-superhet]
+image: superhet.png
+resources:
+  - radio.js
+  - receiver.js
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+---
+
+```{=html}
+<style>
+.cr-panel { border: 1px solid var(--bs-border-color, #ddd); border-radius: 8px; padding: .6rem .8rem; margin: .75rem 0; background: var(--bs-body-bg, #fff); min-width: 0; }
+.cr-panel h4 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; margin: .1rem 0 .5rem; opacity: .7; }
+.cr-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .4rem 1rem; font-variant-numeric: tabular-nums; margin: .4rem 0; }
+.cr-kpis .k { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; opacity: .65; }
+.cr-kpis .v { font-size: 1.1rem; font-weight: 650; }
+.cr-kpis .s { font-size: .76rem; opacity: .7; }
+.cr-warn { color: #c1121f; }
+.cr-sim { width: 100%; height: 620px; border: 1px solid var(--bs-border-color, #ddd); border-radius: 8px; }
+.rx-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: .25rem 1.2rem; font-size: .88rem; }
+.rx-controls label { display: grid; grid-template-columns: 8.5rem minmax(80px, 1fr) 5rem; align-items: center; gap: .4rem; }
+.rx-controls label.rx-check { display: block; grid-column: 1 / -1; }
+.rx-controls output { font-variant-numeric: tabular-nums; text-align: right; }
+.rx-controls input[type=range] { width: 100%; min-width: 0; margin: 0; }
+.rx-buttons { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .6rem 0 .3rem; font-size: .85rem; }
+.rx-buttons button { font-size: .82rem; padding: .2rem .7rem; border: 1px solid #999; border-radius: 5px; background: #fff; color: #222; cursor: pointer; }
+.rx-file { font-size: .8rem; opacity: .85; }
+.rx-file input { font-size: .75rem; max-width: 220px; }
+.rx-status { font-size: .78rem; opacity: .65; }
+.rx-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .4rem 1rem; font-variant-numeric: tabular-nums; margin: .4rem 0; }
+.rx-kpis .k { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; opacity: .65; }
+.rx-kpis .v { font-size: 1.05rem; font-weight: 650; }
+.rx-kpis .s { font-size: .76rem; opacity: .7; }
+.rx-scope { width: 100%; height: 170px; border-radius: 6px; background: #fbfbf8; border: 1px solid var(--bs-border-color, #ddd); }
+.rx-legend { font-size: .78rem; opacity: .75; margin-top: .2rem; }
+span.math.display { display: block; overflow-x: auto; max-width: 100%; }
+</style>
+```
+
+```{ojs}
+//| output: false
+R = import(new URL("radio.js", document.baseURI).href)
+RX = import(new URL("receiver.js", document.baseURI).href)
+fmt = (x, d = 0) => (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toLocaleString("en-GB", {maximumFractionDigits: d, minimumFractionDigits: d})
+eng = (x, unit) => {
+  const p = [[1e6, "M"], [1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "µ"], [1e-9, "n"], [1e-12, "p"]];
+  const a = Math.abs(x);
+  for (const [s, n] of p) if (a >= s) return `${fmt(x / s, a / s < 10 ? 2 : a / s < 100 ? 1 : 0)} ${n}${unit}`;
+  return `${x.toExponential(2)} ${unit}`;
+}
+```
+
+The first three parts of this series kept running into the same wall. A tuned circuit's selectivity depends on the frequency it is tuned to, so a receiver that is selective enough at the top of the band is too sharp at the bottom ([Part 2](../radio-2-trf/)). Every extra tuned circuit has to be kept in step with the others as the set is tuned. And getting more selectivity from a single circuit, by regeneration, puts the receiver on a knife edge between muffled audio and oscillation ([Part 3](../radio-3-regeneration/)).
+
+The superheterodyne receiver takes a different route. It converts whichever station is wanted to one fixed *intermediate frequency* (IF), and does all of its serious amplification and filtering there. The IF stages never retune, so they can use as many tuned circuits as needed, each adjusted once at the factory, with the same bandwidth for every station on the band.
+
+Edwin Armstrong worked out the idea in 1918 in Paris, as an officer in the US Army Signal Corps looking for a way to receive very short-wave signals with the valves of the day. Lucien Lévy in France had filed a related patent in 1917, and Walter Schottky in Germany another in 1918. The underlying effect was older still: Reginald Fessenden had patented *heterodyne* reception, beating an incoming signal against a local one, in 1901. RCA sold its first superheterodyne broadcast receivers in 1924, and once the patents were licensed widely around 1930 the superhet replaced the TRF and regenerative sets almost completely. Nearly every radio built since, from valve sets to mobile phones, uses the same architecture.
+
+## The circuit
+
+![The superheterodyne principle. A broad front-end tuned circuit passes the wanted station to a mixer, which multiplies it by a local oscillator running $f_\mathrm{IF}$ above it. The IF transformer, two tuned circuits fixed at $f_\mathrm{IF}$ and coupled by $C_k$, selects the difference frequency, and the detector is the same as before. The front-end and oscillator capacitors are ganged so they tune together.](superhet.svg){#fig-superhet width=100%}
+
+Two parts are new: the **mixer**, which shifts the signal from the frequency it arrived on to the IF, and the **IF transformer**, a band-pass filter that never moves. Everything else has appeared in earlier parts.
+
+## Mixing is multiplication
+
+The identity that produced the sidebands in Part 1 does the work again. Multiply the signal by a local oscillator at $f_\mathrm{LO}$:
+
+$$
+\cos\omega_s t \cdot \cos\omega_{LO} t = \tfrac12\cos(\omega_{LO} - \omega_s)t + \tfrac12\cos(\omega_{LO} + \omega_s)t .
+$$
+
+Every component of the signal moves to two new frequencies, the difference and the sum. Applied to an AM station, the carrier and both sidebands all shift together, so the station arrives at $f_{LO} - f_s$ with its modulation intact. If the LO is set to $f_{LO} = f_s + f_{IF}$, the wanted station lands on the IF; the sum frequency, near $2f_{LO}$, is far outside the IF filter and disappears.
+
+A real mixer is not a perfect multiplier, but any nonlinear device will do. A square-law device driven by the sum of signal and LO produces
+
+$$
+(v_s + v_{LO})^2 = v_s^2 + v_{LO}^2 + 2\,v_s v_{LO},
+$$
+
+and the cross term is the product we want. The other terms fall at frequencies the IF filter rejects. Valve mixers, transistor mixers and diode ring mixers differ mainly in how cleanly they make that product and how much of everything else they add.
+
+The plot below puts three stations on the air: A on 909 kHz, B on 918 kHz, and C on 1109 kHz. Move the LO and watch where their difference frequencies fall.
+
+```{ojs}
+viewof mxLO = Inputs.range([1000, 1600], {value: 1364, step: 1, label: "Local oscillator (kHz)"})
+viewof mxIF = Inputs.radio([455, 200, 100], {value: 455, label: "IF (kHz)", format: d => `${d} kHz`})
+```
+
+```{ojs}
+mx = {
+  const st = [{f: 909, name: "A", a: 1}, {f: 918, name: "B", a: 1}, {f: 1109, name: "C", a: 1}];
+  const prods = R.mixProducts(st, mxLO).filter(p => p.kind === "difference");
+  const inIF = prods.filter(p => Math.abs(p.fout - mxIF) < 4.5);
+  return {st, prods, inIF};
+}
+html`<div class="cr-kpis">
+  <div><div class="k">Tuned to</div><div class="v">${fmt(mxLO - mxIF)} kHz</div><div class="s">LO − IF</div></div>
+  <div><div class="k">Image</div><div class="v">${fmt(mxLO + mxIF)} kHz</div><div class="s">LO + IF</div></div>
+  <div><div class="k">In the IF passband</div><div class="v ${mx.inIF.length > 1 ? "cr-warn" : ""}">${mx.inIF.length ? mx.inIF.map(p => p.name).join(" and ") : "nothing"}</div>
+    <div class="s">${mx.inIF.some(p => p.f > mxLO) ? "the station above the LO is an image" : ""}</div></div>
+</div>`
+```
+
+```{ojs}
+Plot.plot({
+  height: 170, marginLeft: 40,
+  x: {label: "input frequency (kHz)", domain: [850, 1650]}, y: {axis: null, domain: [0, 1.4]},
+  marks: [
+    Plot.ruleX(mx.st, {x: "f", y1: 0, y2: "a", stroke: "#1d3557", strokeWidth: 3}),
+    Plot.text(mx.st, {x: "f", y: 1.15, text: "name", fontSize: 12}),
+    Plot.ruleX([mxLO], {stroke: "#e76f51", strokeWidth: 3}),
+    Plot.text([mxLO], {x: d => d, y: 1.15, text: () => "LO", fill: "#e76f51", fontSize: 12}),
+    Plot.rectX([{x1: mxLO - mxIF - 4.5, x2: mxLO - mxIF + 4.5}, {x1: mxLO + mxIF - 4.5, x2: mxLO + mxIF + 4.5}], {x1: "x1", x2: "x2", y1: 0, y2: 1, fill: "#2a9d8f", fillOpacity: 0.25}),
+  ],
+  caption: "Before the mixer. The shaded bands are the two input frequencies that land on the IF: the wanted one below the LO, and its image above."
+})
+```
+
+```{ojs}
+Plot.plot({
+  height: 170, marginLeft: 40,
+  x: {label: "frequency after the mixer, difference products (kHz)", domain: [0, 800]}, y: {axis: null, domain: [0, 1.4]},
+  marks: [
+    Plot.rectX([{x1: mxIF - 4.5, x2: mxIF + 4.5}], {x1: "x1", x2: "x2", y1: 0, y2: 1, fill: "#2a9d8f", fillOpacity: 0.25}),
+    Plot.ruleX(mx.prods, {x: "fout", y1: 0, y2: 1, stroke: d => d.f > mxLO ? "#e76f51" : "#1d3557", strokeWidth: 3}),
+    Plot.text(mx.prods, {x: "fout", y: 1.15, text: d => d.name, fontSize: 12}),
+  ],
+  caption: "After the mixer. Stations below the LO (blue) appear at LO − f, mirrored; a station above it (red) appears at f − LO. Whatever falls in the shaded IF band is what the receiver hears. Set the IF to 100 kHz and the LO to 1009 kHz and both A and C arrive there."
+})
+```
+
+## Images
+
+The difference frequency is $|f_{LO} - f_s|$, so two inputs produce the IF: the wanted station at $f_{LO} - f_{IF}$ and the **image** at
+
+$$
+f_\text{image} = f_{LO} + f_{IF} = f_\text{RF} + 2f_{IF}.
+$$
+
+Once a station's image is in the IF, nothing after the mixer can tell it apart from the wanted signal. The only defence is to stop it reaching the mixer, which is the job of the front-end tuned circuit. That circuit no longer has to separate adjacent channels 9 kHz apart, only reject a frequency $2f_{IF}$ away, so it can be broad and simple. With an exact single tuned circuit,
+
+$$
+\text{image rejection} = 1\Big/\sqrt{1 + Q^2\left(\frac{f_\text{image}}{f_\text{RF}} - \frac{f_\text{RF}}{f_\text{image}}\right)^2}.
+$$
+
+This is the main trade in choosing an IF. A high IF puts the image far away, where even a poor front end rejects it; a low IF makes the IF filter's job easier, because for the same $Q$ the bandwidth $\propto f_{IF}/Q$ is narrower, but brings the image close. Broadcast receivers settled on an IF of about 450 to 470 kHz: just below the medium-wave band, so that no broadcast station sits on the IF itself, and far enough up to keep the image at $f_\text{RF} + 910$ kHz, mostly above the band.
+
+Choosing the LO above the signal (*high-side injection*) has a further advantage. To cover 531 to 1602 kHz the LO runs from 986 to 2057 kHz, a frequency ratio of 2.09 rather than 3.02, so its tuning capacitor needs a range of only $2.09^2 = 4.4$ to 1 rather than 9.1 to 1. Making the two ganged sections track each other across the band is the subject of Part 5.
+
+```{ojs}
+viewof imQ = Inputs.range([3, 100], {value: 30, step: 1, label: "Front-end Q"})
+viewof imN = Inputs.range([1, 2], {value: 1, step: 1, label: "Front-end tuned circuits"})
+```
+
+```{ojs}
+imData = {
+  const out = [];
+  for (const fIF of [100, 200, 455, 1600])
+    for (let f = 531; f <= 1602; f += 9) out.push({fIF: `${fIF} kHz`, f, db: R.imageRejectionDb(f * 1e3, fIF * 1e3, imQ, imN)});
+  return out;
+}
+Plot.plot({
+  height: 260, marginLeft: 55,
+  x: {label: "tuned frequency (kHz)"}, y: {label: "image rejection (dB)", domain: [-80, 0]},
+  color: {legend: true, domain: ["100 kHz", "200 kHz", "455 kHz", "1600 kHz"], range: ["#e76f51", "#e9c46a", "#2a9d8f", "#1d3557"]},
+  marks: [
+    Plot.ruleY([-40], {stroke: "#ccc", strokeDasharray: "4,3"}),
+    Plot.line(imData, {x: "f", y: "db", stroke: "fIF", strokeWidth: 2.5}),
+  ],
+  caption: `Image rejection of a front end of ${imN} tuned circuit${imN > 1 ? "s" : ""} with Q = ${imQ}, for four choices of IF. Rejection is worst at the top of the band, where the image is proportionally closest. The dashed line at −40 dB is a reasonable target for broadcast reception.`
+})
+```
+
+## Selectivity at a fixed frequency
+
+Because the IF never changes, its filter can be designed once and built from better parts than a tunable circuit. The standard element is the **double-tuned transformer**: two identical tuned circuits, coupled lightly by mutual inductance or, as here, a small capacitor. Each circuit has quality $Q$; the coupling coefficient $k$ enters through the product $\eta = kQ$. With $\xi = Q(f/f_0 - f_0/f)$ the normalised response is
+
+$$
+|H| = \frac{2\eta}{\sqrt{\left(1 + \eta^2 - \xi^2\right)^2 + 4\xi^2}} .
+$$
+
+At **critical coupling**, $\eta = 1$, this becomes $1/\sqrt{1 + \xi^4/4}$: flat at the top and falling at 12 dB per octave far out, twice as fast as a single circuit. Below critical the response is a single narrow peak with less gain; above it the top splits into two humps, wider but with a dip in the middle. The −3 dB bandwidth at critical coupling is $\sqrt2\,f_0/Q$.
+
+At 455 kHz with $Q = 100$, one transformer gives a bandwidth of 6.4 kHz; two in cascade give 5.2 kHz and reject the adjacent channel, 9 kHz away, by 35 dB. The four-circuit TRF chain in Part 2 managed 15 dB at 909 kHz, and less at the top of the band. The IF filter's figures are the same for every station.
+
+```{ojs}
+viewof ifN = Inputs.range([1, 3], {value: 2, step: 1, label: "IF transformers"})
+viewof ifQ = Inputs.range([30, 150], {value: 100, step: 1, label: "Q of each circuit"})
+viewof ifEta = Inputs.range([0.3, 3], {value: 1, step: 0.05, label: "Coupling kQ"})
+```
+
+```{ojs}
+ifd = {
+  const f0 = 455e3, pts = [];
+  for (let i = 0; i <= 600; i++) {
+    const df = -30e3 + 60e3 * i / 600;
+    pts.push({df: df / 1e3, kind: "superhet IF", db: R.ifDb(f0 + df, f0, ifQ, ifEta, ifN)});
+    pts.push({df: df / 1e3, kind: "TRF, 4 circuits of Q 60 at 1500 kHz", db: R.cascadeDb(1500e3 + df, 1500e3, 60, 4)});
+  }
+  return {pts, bw: R.ifBandwidth(f0, ifQ, ifEta, ifN), adj: R.ifDb(f0 + 9e3, f0, ifQ, ifEta, ifN) - R.ifDb(f0, f0, ifQ, ifEta, ifN), peak: R.ifDb(f0, f0, ifQ, ifEta, ifN)};
+}
+html`<div class="cr-kpis">
+  <div><div class="k">IF bandwidth (−3 dB)</div><div class="v">${fmt(ifd.bw / 1e3, 2)} kHz</div></div>
+  <div><div class="k">Adjacent channel</div><div class="v">${fmt(ifd.adj, 1)} dB</div><div class="s">9 kHz away</div></div>
+  <div><div class="k">Gain at centre</div><div class="v">${fmt(ifd.peak, 1)} dB</div><div class="s">${ifEta < 0.95 ? "under-coupled" : ifEta > 1.05 ? "over-coupled" : "critical coupling"}</div></div>
+</div>`
+```
+
+```{ojs}
+Plot.plot({
+  height: 270, marginLeft: 50,
+  x: {label: "offset from the wanted station (kHz)", domain: [-30, 30]},
+  y: {label: "response (dB)", domain: [-80, 3]},
+  color: {legend: true, domain: ["superhet IF", "TRF, 4 circuits of Q 60 at 1500 kHz"], range: ["#1d3557", "#bbb"]},
+  marks: [
+    Plot.rectX([{x1: -4.5, x2: 4.5}], {x1: "x1", x2: "x2", y1: -80, y2: 3, fill: "#2a9d8f", fillOpacity: 0.07}),
+    Plot.ruleX([-9, 9], {stroke: "#e76f51", strokeDasharray: "3,3"}),
+    Plot.line(ifd.pts, {x: "df", y: "db", stroke: "kind", strokeWidth: 2.5}),
+  ],
+  caption: "The IF filter against a four-circuit TRF at the top of the band. The shaded band is the wanted channel and the dashed lines are the adjacent channels. Try kQ = 0.5 and kQ = 2 to see under- and over-coupling."
+})
+```
+
+Gain becomes easier too. The IF amplifiers work at a single frequency, a long way from the signal frequency, so the feedback that made TRF stages oscillate is far less of a problem: each stage is neutralised, if at all, once and for one frequency, and most of the receiver's gain can be put there.
+
+## Listen to the superheterodyne
+
+The player adds a third programme, station C on 1109 kHz, alongside A on 909 and B on 918. Station C reuses the Voice of Britain recording from twenty seconds further on, and its carrier is 150 Hz off its nominal frequency, as independent transmitters' carriers always are slightly. Each station passes through the front-end tuned circuit (applied as a fixed gain, since it is broad), the mixer, a chain of double-tuned IF transformers and the same 1N34A detector.
+
+```{ojs}
+RX.mount(html`<div></div>`, {R,
+  urls: ["a", "b"].map(s => ["mp3", "ogg"].map(x => new URL(`../radio-1-crystal-set/audio/station_${s}.${x}`, document.baseURI).href)),
+  names: ["Station A", "Station B", "Station C"], variant: "superhet"})
+```
+
+Things to listen for:
+
+- **The adjacent channel has gone.** With the default 455 kHz IF and two transformers, station A is clean: no station B and no 9 kHz whistle, at the same antenna level that let both through the TRF receiver. Tune to 918 kHz and B is just as clean.
+- **The image.** Switch the IF to 100 kHz while tuned to 909 kHz. The LO moves to 1009 kHz and station C, on 1109 kHz, becomes the image: its programme comes through on top of station A, about 20 dB down, with a low 150 Hz beat between the two carriers. Turn the front-end Q down to 5 and it is almost as loud as A; turn it up to 60 and it fades further.
+- **Low IF, narrow filter.** Still at 100 kHz, notice that station A has gone dull. The IF circuits keep the same $Q$, so the bandwidth has shrunk with the frequency. Lower the IF circuit Q to bring the treble back.
+- **Coupling.** Back at 455 kHz, set the coupling to 0.5: the sound narrows and drops in level. Set it to 2.5: the passband widens, the treble returns, and a little of station B leaks back in.
+
+## A live superhet
+
+This circuit is scaled like the others. Stations A, B and C sit at 20, 26 and 44 kHz, with tones of 400, 900 and 250 Hz. The preselector is deliberately broad ($Q \approx 6.5$). The mixer is an ideal multiplier, CircuitJS's voltage-controlled source with the expression $20ab$, driven by the antenna signal and a separate local oscillator. The IF is 12 kHz: two tuned circuits of $Q \approx 6$ joined by a 2.9 nF coupling capacitor, close to critical coupling.
+
+```{=html}
+<iframe class="cr-sim" loading="lazy" title="Superheterodyne in CircuitJS"
+  src="https://www.falstad.com/circuit/circuitjs.html?ctz=CQAgjOCmC0Bs4AYB0AmEBWBGNfTMYAUAG7hhoDsAHACxmUpZYSMJsjLofecn0gVG-WOnjNwATljtk5LsyToKCClIDMKWKppUpYxXwJoR8IxglpxjGjKRzu0MIuWrYGrRJ16OB0mfQW-OgoVNws0rbyPL5BIfw0sHRW6GC29gpKKuqa2rqw+uiG5CAJdGY2TOAgmhJpKFGOzlluOZ55BUVoFfxqamJVNBVMijw+hX7FvabFKIJhJWoUmD7p4E2u7rnevBNos2hmjKHig-XDq42ZG61e+WOEAOb81GXFVGBihADu-Ef8YIMOIQAE7-QH1UyA5hsNjfaqicCAqaIpKEAA2IGRALoyJe0QQEAQhAAxiUPiiyfA8VhYEhejAJDwQSUdBTBqFqSVlLCfljATRydigT8BZC6OyKUSRayhcFQkKpc9aJi+gJlYrccrRWrUSLyXiJdS4XKKSaUDYgShimaLUp4ObKnsEAAqACGzoARnwUl12D6Vf0IBoYVVKrwfv7kf79sKMDM5ma5kSnv7uqmNECnrBzdU5tmcQhUaD89ULco6A7uBJUkSMeXS1h691hgSgaSKLBQpWO6Fm2slhIYMcgaCqBnK2PfZVqzyBIWGwJOwvFT2F5PlySQOuJ1Jl9UkIPoIymOit7ud-A+8hW0TSVIsJX7yUZP2AkOmaDUjnK1-xS+aNycJ5AuT6VoqoEWr+G4ACaIN+kHkA+FoHAAcmoNCbkYSHMIhz6VGoDIfmQyo-mAWovjWMJwlhC4ECRForvO3Srs2cIsew66sT8nEcbuXFnpe7BPvxwnsFB-HiWJuESdJUnkSeTxNuwTYZkSAAe4AZp2FZaVq4ChAAygALq6RkAJYAPYAHYADoAM4AIKEBpYAZvWKBuUx4BOvZADWAASABeAA09kVPZQX2UZ1mQM5mldIEHkJV0+kgMZpmWbZdkAEJxa5aDRhmqbedUsB+UFoV2bUCARYFUUxXlGZqOwSWYuwZSGSZ5nWfZADCjVoMG1RNUIZRdDQ5UhfZZy1fVVmxRpvTMKNzXeVgY0gAADsCkB2ZAaKQMS0XAnF6DIakICJA+F0bQAtmZamQMC00IK6XoaWd63SJdFoJOtJVohZxKumi9kWXZxJmWiaKmRZJ0ady1QcS17UlQAkgAYlFwKulZdkAGZw7dT2VeQk15Qgq2sGQVOo8U0GQEZh3HfZuPQfZm0ABYxXZcUWlQCIAlgAuXiVBnAwd7MEztACOACukBWZDu1IPZAAyADy9kaJNABc9kOfZAAUjCTQAlPZMNWdBdlg1lRmc5A9lk3ZAV1XZmOVWz9l2RZ9nQRZu32WZRm23ZZm3a6DyQJVvXG4M5tIIQFmIpilhkggBw+DChJVNtu37czcPJ5iFBp9wAqZ6GSA51UECYyXNBqOX61ftXtdZ1zPOEGoXZ0FwQvtTCWBq0DINgxDUMwyzdlG0FZs9-KST7ngR5QNAoQAAo7XtB1HXDUVy1ZZlWQ8i+YlEBGOBk76Y-ZxIWXLm1oifDz366m2upDx2EEAA"></iframe>
+<p style="font-size:.85rem;opacity:.75">If the simulation does not appear, <a href="https://www.falstad.com/circuit/circuitjs.html?ctz=CQAgjOCmC0Bs4AYB0AmEBWBGNfTMYAUAG7hhoDsAHACxmUpZYSMJsjLofecn0gVG-WOnjNwATljtk5LsyToKCClIDMKWKppUpYxXwJoR8IxglpxjGjKRzu0MIuWrYGrRJ16OB0mfQW-OgoVNws0rbyPL5BIfw0sHRW6GC29gpKKuqa2rqw+uiG5CAJdGY2TOAgmhJpKFGOzlluOZ55BUVoFfxqamJVNBVMijw+hX7FvabFKIJhJWoUmD7p4E2u7rnevBNos2hmjKHig-XDq42ZG61e+WOEAOb81GXFVGBihADu-Ef8YIMOIQAE7-QH1UyA5hsNjfaqicCAqaIpKEAA2IGRALoyJe0QQEAQhAAxiUPiiyfA8VhYEhejAJDwQSUdBTBqFqSVlLCfljATRydigT8BZC6OyKUSRayhcFQkKpc9aJi+gJlYrccrRWrUSLyXiJdS4XKKSaUDYgShimaLUp4ObKnsEAAqACGzoARnwUl12D6Vf0IBoYVVKrwfv7kf79sKMDM5ma5kSnv7uqmNECnrBzdU5tmcQhUaD89ULco6A7uBJUkSMeXS1h691hgSgaSKLBQpWO6Fm2slhIYMcgaCqBnK2PfZVqzyBIWGwJOwvFT2F5PlySQOuJ1Jl9UkIPoIymOit7ud-A+8hW0TSVIsJX7yUZP2AkOmaDUjnK1-xS+aNycJ5AuT6VoqoEWr+G4ACaIN+kHkA+FoHAAcmoNCbkYSHMIhz6VGoDIfmQyo-mAWovjWMJwlhC4ECRForvO3Srs2cIsew66sT8nEcbuXFnpe7BPvxwnsFB-HiWJuESdJUnkSeTxNuwTYZkSAAe4AZp2FZaVq4ChAAygALq6RkAJYAPYAHYADoAM4AIKEBpYAZvWKBuUx4BOvZADWAASABeAA09kVPZQX2UZ1mQM5mldIEHkJV0+kgMZpmWbZdkAEJxa5aDRhmqbedUsB+UFoV2bUCARYFUUxXlGZqOwSWYuwZSGSZ5nWfZADCjVoMG1RNUIZRdDQ5UhfZZy1fVVmxRpvTMKNzXeVgY0gAADsCkB2ZAaKQMS0XAnF6DIakICJA+F0bQAtmZamQMC00IK6XoaWd63SJdFoJOtJVohZxKumi9kWXZxJmWiaKmRZJ0ady1QcS17UlQAkgAYlFwKulZdkAGZw7dT2VeQk15Qgq2sGQVOo8U0GQEZh3HfZuPQfZm0ABYxXZcUWlQCIAlgAuXiVBnAwd7MEztACOACukBWZDu1IPZAAyADy9kaJNABc9kOfZAAUjCTQAlPZMNWdBdlg1lRmc5A9lk3ZAV1XZmOVWz9l2RZ9nQRZu32WZRm23ZZm3a6DyQJVvXG4M5tIIQFmIpilhkggBw+DChJVNtu37czcPJ5iFBp9wAqZ6GSA51UECYyXNBqOX61ftXtdZ1zPOEGoXZ0FwQvtTCWBq0DINgxDUMwyzdlG0FZs9-KST7ngR5QNAoQAAo7XtB1HXDUVy1ZZlWQ8i+YlEBGOBk76Y-ZxIWXLm1oifDz366m2upDx2EEAA" target="_blank" rel="noopener">open it in a new tab</a>.</p>
+```
+
+Things to try:
+
+- **Station A.** With the LO at 32 kHz, A (20 kHz) mixes down to the 12 kHz IF and the phones show its 400 Hz tone.
+- **Tuning means two knobs.** Move the *Local oscillator* slider to 38 kHz and station B mixes onto the IF, but almost nothing comes out until you also move *Preselector tuning* to about 3.75 nF. The front end and the LO must move together: in a real set they are ganged, and keeping them in step across the band is the tracking problem of Part 5.
+- **The image.** With the LO at 32 kHz, station C (44 kHz) is A's image: 44 − 32 = 12 kHz too. With the preselector on 20 kHz it is about 21 dB down. Move the preselector to its top end, about 32 kHz, and C reaches the mixer at a level comparable with A's.
+- **Coupling.** Move *IF coupling capacitor* well below 2.9 nF and the IF signal falls (under-coupled); well above, the IF response splits into two humps and the scope trace on the IF changes shape.
+
+## What the superhet leaves to do
+
+The superhet solves the problems of the earlier receivers by moving them to a frequency where they are easy. It adds problems of its own, and [the next part](../radio-5-complete/) deals with them:
+
+- **tracking**: the front end and the local oscillator must stay $f_{IF}$ apart across the whole band, though their capacitors tune different frequency ranges;
+- **gain control**: with most of the gain in the IF, a strong local station overloads the detector and a weak one is too quiet, so the gain must adjust itself;
+- **the rest of the receiver**: the IF amplifiers, the detector and audio stages, and how the same block diagram turns into a software-defined radio.
+
+## Reproducing this post
+
+The models are in [`radio.js`](radio.js), shared with the earlier parts, with the Part 4 functions added: mixing products, image rejection, the double-tuned transformer and its bandwidth, and the superhet model behind the player, whose interface is [`receiver.js`](receiver.js). The schematic and the CircuitJS circuit are in [`src/crystal_radio`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/crystal_radio):
+
+| File | Role |
+|---|---|
+| [`circuits/superhet.tex`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/crystal_radio/circuits/superhet.tex) | Schematic source (TikZ/`circuitikz`). |
+| [`circuits/build.sh`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/crystal_radio/circuits/build.sh) | Compiles the schematics to PDF and SVG and copies the SVGs into the posts. |
+| [`circuitjs/gen_superhet.js`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/crystal_radio/circuitjs/gen_superhet.js) | Generates the CircuitJS circuit and its `?ctz=` link. |
+| [`circuitjs/superhet.txt`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/crystal_radio/circuitjs/superhet.txt) | The CircuitJS circuit as text (*File > Import From Text*). |

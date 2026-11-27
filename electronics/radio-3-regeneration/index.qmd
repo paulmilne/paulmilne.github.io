@@ -1,0 +1,306 @@
+---
+title: "From Crystal Set to Superhet, Part 3: Regeneration"
+subtitle: "Armstrong's positive feedback: negative resistance and Q multiplication, the trade between selectivity and treble, the threshold of oscillation, and the heterodyne whistle and injection locking"
+description: "The third part of the series. Positive feedback as a negative conductance that multiplies the Q of a tuned circuit, why too much reaction cuts the treble out of the programme, the slowly varying envelope equation of a regenerative stage and its van der Pol limit cycle, the autodyne whistle, and Adler's equation for injection locking. With interactive models, a regenerative receiver to listen to, and a live JFET Hartley circuit to take over the edge."
+author: "Paul Milne"
+date: "2026-11-24"
+categories: [electronics, radio, am, oscillators, feedback, crystal-set-to-superhet]
+image: regen.png
+resources:
+  - radio.js
+  - receiver.js
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+---
+
+```{=html}
+<style>
+.cr-panel { border: 1px solid var(--bs-border-color, #ddd); border-radius: 8px; padding: .6rem .8rem; margin: .75rem 0; background: var(--bs-body-bg, #fff); min-width: 0; }
+.cr-panel h4 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; margin: .1rem 0 .5rem; opacity: .7; }
+.cr-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .4rem 1rem; font-variant-numeric: tabular-nums; margin: .4rem 0; }
+.cr-kpis .k { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; opacity: .65; }
+.cr-kpis .v { font-size: 1.1rem; font-weight: 650; }
+.cr-kpis .s { font-size: .76rem; opacity: .7; }
+.cr-warn { color: #c1121f; }
+.cr-sim { width: 100%; height: 620px; border: 1px solid var(--bs-border-color, #ddd); border-radius: 8px; }
+.rx-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: .25rem 1.2rem; font-size: .88rem; }
+.rx-controls label { display: grid; grid-template-columns: 8.5rem minmax(80px, 1fr) 5rem; align-items: center; gap: .4rem; }
+.rx-controls label.rx-check { display: block; grid-column: 1 / -1; }
+.rx-controls output { font-variant-numeric: tabular-nums; text-align: right; }
+.rx-controls input[type=range] { width: 100%; min-width: 0; margin: 0; }
+.rx-buttons { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .6rem 0 .3rem; font-size: .85rem; }
+.rx-buttons button { font-size: .82rem; padding: .2rem .7rem; border: 1px solid #999; border-radius: 5px; background: #fff; color: #222; cursor: pointer; }
+.rx-file { font-size: .8rem; opacity: .85; }
+.rx-file input { font-size: .75rem; max-width: 220px; }
+.rx-status { font-size: .78rem; opacity: .65; }
+.rx-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .4rem 1rem; font-variant-numeric: tabular-nums; margin: .4rem 0; }
+.rx-kpis .k { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; opacity: .65; }
+.rx-kpis .v { font-size: 1.05rem; font-weight: 650; }
+.rx-kpis .s { font-size: .76rem; opacity: .7; }
+.rx-scope { width: 100%; height: 170px; border-radius: 6px; background: #fbfbf8; border: 1px solid var(--bs-border-color, #ddd); }
+.rx-legend { font-size: .78rem; opacity: .75; margin-top: .2rem; }
+span.math.display { display: block; overflow-x: auto; max-width: 100%; }
+</style>
+```
+
+```{ojs}
+//| output: false
+R = import(new URL("radio.js", document.baseURI).href)
+RX = import(new URL("receiver.js", document.baseURI).href)
+fmt = (x, d = 0) => (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toLocaleString("en-GB", {maximumFractionDigits: d, minimumFractionDigits: d})
+eng = (x, unit) => {
+  const p = [[1e6, "M"], [1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "µ"], [1e-9, "n"], [1e-12, "p"]];
+  const a = Math.abs(x);
+  for (const [s, n] of p) if (a >= s) return `${fmt(x / s, a / s < 10 ? 2 : a / s < 100 ? 1 : 0)} ${n}${unit}`;
+  return `${x.toExponential(2)} ${unit}`;
+}
+```
+
+At the end of [Part 2](../radio-2-trf/), feedback was the enemy. A few picofarads between the input and output of an amplifier, with tuned circuits on both sides, was enough to turn a 1920s TRF stage into an oscillator, and designers threw away gain, added neutralising capacitors or waited for the screen-grid valve to get rid of it.
+
+Edwin Armstrong had already seen the other side of the same effect. In 1912, as an undergraduate at Columbia, he found that feeding part of a valve's anode current back into its grid circuit, through a small "tickler" coil coupled to the tuned circuit, made the valve amplify far more than it could on its own. Turning the feedback up further made it oscillate. He filed for patents in 1913, and the regenerative receiver he described became the standard home-built and low-cost set of the 1920s: one valve, one tuned circuit, and a *reaction* control that the listener advanced until the station came up loud and sharp, and stopped just before the set began to howl. Alexander Meissner in Germany built a valve oscillator on the same principle in 1913, and Lee de Forest claimed it too; the resulting patent fight went to the US Supreme Court, which found for de Forest in 1934, though most engineers continued to credit Armstrong.
+
+This part explains what positive feedback does to a tuned circuit: why it multiplies $Q$, why too much of it cuts the treble out of the programme, how the stage behaves as it approaches and crosses the threshold of oscillation, and what happens when an oscillating receiver meets a station, which leads to the heterodyne whistle and to injection locking.
+
+## The circuit
+
+![A regenerative receiver built as a Hartley stage, the same configuration as the marginal oscillator in the [NMR spectrometer](../nmr-marginal-oscillator/). A JFET source follower buffers the tuned circuit; its output is fed back through the reaction resistor $R_r$ into a tap near the bottom of the coil. Less resistance means more feedback. The antenna is coupled loosely so that it adds little damping, and the detector is driven from the follower so that it adds none.](regen.svg){#fig-regen width=100%}
+
+Armstrong's circuit used a triode with a tickler coil, and the valve did the detecting as well, with a grid leak. The version here separates the jobs so that each can be seen: the JFET only provides gain and feedback, and the detector is the same diode circuit as before. The physics of the tuned circuit is identical.
+
+## Positive feedback as negative resistance
+
+A tuned circuit with parallel loss conductance $G_0 = 1/R$ is driven by the antenna current $i_\text{in}$. The feedback path delivers a current into the circuit proportional to, and in phase with, its own voltage: a current $k G_0 v$ with $k$ set by the reaction control. Kirchhoff's current law at the top of the circuit gives
+
+$$
+C\frac{dv}{dt} + G_0 v + \frac{1}{L}\int v\,dt = i_\text{in} + kG_0 v .
+$$
+
+The feedback is indistinguishable from a *negative* conductance $-kG_0$ in parallel with the losses. The circuit behaves as if its loss conductance were $G_0(1-k)$, so
+
+$$
+Q_\text{eff} = \frac{Q_0}{1-k}, \qquad
+\text{gain at resonance} = \frac{1}{1-k}, \qquad
+B = \frac{f_0}{Q_\text{eff}} = \frac{f_0(1-k)}{Q_0}.
+$$
+
+Cancelling 95 % of the losses ($k = 0.95$) turns a coil with $Q_0 = 60$ into one with $Q = 1200$ and multiplies the signal by twenty. At 909 kHz the bandwidth falls from 15 kHz to 760 Hz. This is how a single valve could do the work of a whole TRF chain, and why the reaction knob was the most important control on the set.
+
+```{ojs}
+viewof qmK = Inputs.range([0, 0.99], {value: 0.9, step: 0.005, label: "Reaction k"})
+viewof qmQ = Inputs.range([20, 150], {value: 60, step: 1, label: "Coil Q₀"})
+```
+
+```{ojs}
+qm = {
+  const f0 = 909e3, pts = [];
+  for (let i = 0; i <= 800; i++) {
+    const f = f0 - 30e3 + 60e3 * i / 800;
+    pts.push({f: f / 1e3, kind: "no reaction (k = 0)", db: R.regenDb(f, f0, qmQ, 0)});
+    pts.push({f: f / 1e3, kind: `k = ${fmt(qmK, 3)}`, db: R.regenDb(f, f0, qmQ, qmK)});
+  }
+  const qe = R.qEff(qmQ, qmK);
+  return {pts, qe, bw: f0 / qe, gain: 1 / (1 - qmK), side: R.regenDb(f0 + 4.5e3, f0, qmQ, qmK) - R.regenDb(f0, f0, qmQ, qmK)};
+}
+html`<div class="cr-kpis">
+  <div><div class="k">Effective Q</div><div class="v">${fmt(qm.qe)}</div></div>
+  <div><div class="k">Gain at resonance</div><div class="v">×${fmt(qm.gain, 1)}</div><div class="s">${fmt(20 * Math.log10(qm.gain), 1)} dB</div></div>
+  <div><div class="k">Bandwidth</div><div class="v ${qm.bw < 9e3 ? "cr-warn" : ""}">${fmt(qm.bw / 1e3, 2)} kHz</div></div>
+  <div><div class="k">4.5 kHz audio</div><div class="v">${fmt(qm.side, 1)} dB</div><div class="s">sidebands at ±4.5 kHz</div></div>
+</div>`
+```
+
+```{ojs}
+Plot.plot({
+  height: 270, marginLeft: 50,
+  x: {label: "frequency (kHz)", domain: [879, 939]},
+  y: {label: "gain (dB)", domain: [-25, 42]},
+  color: {legend: true, domain: ["no reaction (k = 0)", `k = ${fmt(qmK, 3)}`], range: ["#bbb", "#1d3557"]},
+  marks: [
+    Plot.rectX([{x1: 909 - 4.5, x2: 909 + 4.5}], {x1: "x1", x2: "x2", y1: -25, y2: 42, fill: "#2a9d8f", fillOpacity: 0.07}),
+    Plot.ruleX([918], {stroke: "#e76f51", strokeDasharray: "3,3"}),
+    Plot.line(qm.pts, {x: "f", y: "db", stroke: "kind", strokeWidth: 2.5}),
+  ],
+  caption: "Response of the tuned circuit with and without reaction, relative to the antenna signal. The shaded band is the 9 kHz channel that an AM station's sidebands occupy; the dashed line is the next channel. Above about k = 0.6 the peak becomes narrower than the channel itself."
+})
+```
+
+## Too sharp to hear
+
+The same narrowing that rejects the neighbouring station starts to reject the station's own sidebands. Near resonance the circuit passes a sideband $f_a$ away from the carrier with relative amplitude
+
+$$
+\frac{1}{\sqrt{1 + \left(2Q_\text{eff} f_a / f_0\right)^2}},
+$$
+
+so as far as the audio is concerned it is a first-order low-pass filter with corner frequency
+
+$$
+f_\text{corner} = \frac{f_0}{2Q_\text{eff}} = \frac{B}{2}.
+$$
+
+To keep 4.5 kHz audio the bandwidth must stay at 9 kHz or more, which for $Q_0 = 60$ at 909 kHz means $1-k \ge 0.59$: a reaction of only $k \approx 0.4$, and a gain of 1.7. Every further turn of the knob buys gain and selectivity with treble. A listener pulling in a weak, distant station would happily accept a muffled programme to hear it at all; on a strong local station the reaction was best backed right off.
+
+## Approaching the threshold
+
+Near threshold the stage is slow as well as sharp. Writing the voltage as a slowly varying complex envelope $z(t)$ on a carrier at the tuned frequency, $v = \operatorname{Re}\{z\,e^{j\omega_0 t}\}$, and averaging over each RF cycle, the circuit equation becomes first order in the envelope:
+
+$$
+\frac{dz}{dt} = \frac{\omega_0}{2Q_0}\Big[-z + k\,g(|z|)\,z + u(t)\Big],
+$$
+
+where $u$ is the antenna signal referred to the circuit and $g$ describes how the amplifier's gain falls at large amplitude. With a soft limit $V_s$, $g(r) = V_s \tanh(r/V_s)/r$, which is 1 for small signals.
+
+For small signals the envelope relaxes with time constant
+
+$$
+\tau = \frac{2Q_\text{eff}}{\omega_0} = \frac{1}{\pi B},
+$$
+
+about 0.4 ms at $k = 0.95$ and growing without limit as $k \to 1$. Beyond $k = 1$ the sign flips: any disturbance, even noise, grows as $e^{(k-1)t\,\omega_0/2Q_0}$ until the amplifier's limiting stops it at the amplitude $A$ where $k\,g(A) = 1$. This is the van der Pol picture of an oscillator: negative damping at small amplitude, positive at large, and a stable limit cycle between them.
+
+```{ojs}
+viewof evK = Inputs.range([0.5, 1.2], {value: 0.95, step: 0.005, label: "Reaction k"})
+```
+
+```{ojs}
+ev = R.envelopeStep({f0: 909e3, Q0: 60, k: evK, Vs: 5, u: 0.05, tOff: 2e-3, T: 4e-3, n: 1200})
+Plot.plot({
+  height: 240, marginLeft: 55,
+  x: {label: "time (ms)"}, y: {label: "envelope (V)", type: evK >= 1 ? "linear" : "linear"},
+  marks: [
+    Plot.rectX([{x1: 0, x2: 2}], {x1: "x1", x2: "x2", fill: "#2a9d8f", fillOpacity: 0.07}),
+    Plot.line(ev, {x: "t", y: "a", stroke: "#1d3557", strokeWidth: 2.5}),
+    Plot.ruleY([0], {stroke: "#ccc"}),
+  ],
+  caption: evK < 1
+    ? `A 50 mV carrier is switched on at 0 and off at 2 ms (shaded). With k = ${fmt(evK, 3)} the envelope rises towards ${fmt(0.05 / (1 - evK), 2)} V with time constant ${fmt(2 * R.qEff(60, evK) / (2 * Math.PI * 909e3) * 1e3, 2)} ms, then decays at the same rate.`
+    : `With k = ${fmt(evK, 3)} the stage oscillates. The carrier only starts the growth; the envelope rises to the limit-cycle amplitude of ${fmt(R.oscAmplitude(evK, 5), 2)} V and stays there after the carrier is switched off.`
+})
+```
+
+## Over the edge: the heterodyne whistle
+
+An oscillating regenerative receiver is a small transmitter, and a station near its frequency produces a beat. If the oscillator runs at $f_0$ and the carrier arrives at $f_c$, the envelope at the detector contains the difference $|f_0 - f_c|$, an audio whistle whose pitch follows the tuning knob. For AM broadcasting this is a nuisance. For Morse telegraphy, whose carrier is simply switched on and off, it is exactly what is wanted: the oscillating regenerative receiver, or *autodyne*, turns the dots and dashes into audible tones, and it remained the standard way to receive Morse for decades.
+
+It was also a nuisance to everybody else. Coupled to an aerial, the oscillating set radiated, and every neighbouring receiver heard its whistle sweep past as its owner searched for a station. Broadcasters in the 1920s regularly appealed to listeners not to let their sets oscillate.
+
+### Injection locking
+
+Close to the carrier the whistle does not simply fall in pitch: it stops. A carrier injected into an oscillator pulls it towards its own frequency, and if the two are close enough the oscillator locks to it. Writing the oscillator's envelope as $z = V_o e^{j\phi}$ relative to the carrier and substituting into the envelope equation with a carrier of amplitude $V_i$ at a detuning $\Delta f$ gives, for the phase, Robert Adler's equation of 1946:
+
+$$
+\frac{d\phi}{dt} = 2\pi\Delta f - \omega_L \sin\phi,
+\qquad \omega_L = \frac{\omega_0}{2Q}\,\frac{V_i}{V_o}.
+$$
+
+When $|\Delta f| \le f_L = \omega_L/2\pi$ there is a steady solution, $\sin\phi = \Delta f/f_L$: the oscillator runs at exactly the carrier's frequency, with a fixed phase offset. Outside that range the phase slips, but unevenly, lingering where $\sin\phi$ nearly cancels the detuning; the beat is distorted and its frequency is
+
+$$
+f_\text{beat} = \sqrt{\Delta f^2 - f_L^2},
+$$
+
+which falls to zero at the edge of the lock range instead of at zero detuning.
+
+A locked oscillator is a clean, strong carrier at precisely the station's frequency and phase. Added to the incoming signal, it lets the detector work with a large carrier however weak the station is, which is the idea behind the *synchrodyne* receivers of the late 1940s and, in a refined form, behind the phase-locked loops of modern receivers.
+
+```{ojs}
+viewof adDf = Inputs.range([-600, 600], {value: 420, step: 5, label: "Detuning Δf (Hz)"})
+viewof adR = Inputs.range([0.005, 0.2], {value: 0.05, step: 0.005, label: "Injection Vᵢ/Vₒ"})
+```
+
+```{ojs}
+ad = {
+  const fL = R.lockHalfWidth(909e3, 60, adR, 1);
+  const curve = [];
+  for (let d = -600; d <= 600; d += 2) curve.push({d, b: Math.abs(R.adlerBeat(d, fL)), free: Math.abs(d)});
+  return {fL, curve, wave: R.adlerPhase({df: adDf, fL, T: 0.012, n: 1500}), beat: Math.abs(R.adlerBeat(adDf, fL))};
+}
+html`<div class="cr-kpis">
+  <div><div class="k">Lock range</div><div class="v">±${fmt(ad.fL)} Hz</div><div class="s">(f₀/2Q)(Vᵢ/Vₒ), Q = 60</div></div>
+  <div><div class="k">Beat</div><div class="v">${ad.beat === 0 ? "locked" : `${fmt(ad.beat)} Hz`}</div><div class="s">${ad.beat === 0 ? `phase offset ${fmt(Math.asin(adDf / ad.fL) * 180 / Math.PI)}°` : `unpulled: ${fmt(Math.abs(adDf))} Hz`}</div></div>
+</div>`
+```
+
+```{ojs}
+Plot.plot({
+  height: 200, marginLeft: 50,
+  x: {label: "time (ms)"}, y: {label: "cos φ", domain: [-1.1, 1.1]},
+  marks: [Plot.line(ad.wave, {x: "t", y: "beat", stroke: "#1d3557", strokeWidth: 2})],
+  caption: "The beat between oscillator and carrier, cos φ. Near the edge of the lock range the phase slips quickly through half of each cycle and lingers in the other half, so the whistle is far from a sine wave."
+})
+```
+
+```{ojs}
+Plot.plot({
+  height: 220, marginLeft: 50,
+  x: {label: "detuning Δf (Hz)"}, y: {label: "beat frequency (Hz)"},
+  marks: [
+    Plot.rectX([{x1: -ad.fL, x2: ad.fL}], {x1: "x1", x2: "x2", fill: "#2a9d8f", fillOpacity: 0.15}),
+    Plot.line(ad.curve, {x: "d", y: "free", stroke: "#bbb", strokeDasharray: "4,3"}),
+    Plot.line(ad.curve, {x: "d", y: "b", stroke: "#1d3557", strokeWidth: 2.5}),
+    Plot.dot([{d: adDf, b: ad.beat}], {x: "d", y: "b", fill: "#e76f51", r: 5}),
+  ],
+  caption: "Beat frequency against detuning. Without pulling the beat would follow the dashed line; instead it follows √(Δf² − f_L²) and is zero across the lock range (shaded)."
+})
+```
+
+## Listen to the regenerative receiver
+
+The player runs the envelope equation above with both programmes injected at their offsets from the tuned frequency, four times per audio sample, followed by the same 1N34A detector. Nothing else is added: Q multiplication, the loss of treble, oscillation, the whistle and locking all come out of the one equation.
+
+```{ojs}
+RX.mount(html`<div></div>`, {R,
+  urls: ["a", "b"].map(s => ["mp3", "ogg"].map(x => new URL(`../radio-1-crystal-set/audio/station_${s}.${x}`, document.baseURI).href)),
+  names: ["Station A", "Station B"], variant: "regen"})
+```
+
+Things to listen for:
+
+- **Bringing a station up.** Start with the reaction at zero: 100 mV at the antenna is below the detector's knee, and there is almost nothing. Advance it towards 0.9 and the programme rises out of the silence, the way it did on a 1920s set.
+- **Losing the treble.** Keep going towards 0.98. The station gets louder and station B disappears, but the speech turns dull and boomy: the bandwidth readout drops below a kilohertz and the sidebands that carry the treble are cut away.
+- **Over the edge.** Pass $k = 1$. The set bursts into oscillation; tuned exactly to station A it locks and the programme comes through on top of the oscillator's carrier. Move the tuning a kilohertz or so and the lock breaks into a whistle, quieter than the programme was, that rises in pitch as you tune away. Tune between the stations and you hear both whistles at once.
+- **Lock range.** While oscillating, raise station A's signal: the lock range readout grows in proportion, as Adler's equation says, and the whistle near the carrier takes longer to appear as you tune away.
+
+## A live regenerative receiver
+
+This is the circuit in @fig-regen, scaled down in frequency as before. The coil is two inductors, 7.5 mH above the tap and 2.5 mH below, tuned by 6.33 nF to 20 kHz; the antenna is coupled through 220 kΩ so it adds little damping. The source follower's output returns through the *Reaction resistance* slider into the tap. Both stations arrive at 0.25 V. The detector uses CircuitJS's default diode model, which conducts at lower voltages than the 1N34 and so shows the detected audio at these small levels.
+
+A rough estimate of the threshold: the follower's output is about 0.85 of the gate voltage and the tap is at a quarter of it, so the current through the reaction resistor is about $0.6v/R_r$; referred to the top of the coil it is a quarter of that, a negative conductance of $0.15/R_r$. That cancels the coil and antenna losses, $2/220\ \text{k}\Omega$, when $R_r \approx 16$ kΩ. In the simulation the stage is still stable at 15.5 kΩ and oscillates at 14 kΩ.
+
+```{=html}
+<iframe class="cr-sim" loading="lazy" title="Regenerative receiver in CircuitJS"
+  src="https://www.falstad.com/circuit/circuitjs.html?ctz=CQAgjOCmC0Bs4AYB0AmEBWBGNfTMYAUAG7hhroCcaBFKAHCFhCgm1siukz8uiWTqNaIACyxRPCGEqw2TJAlhcpSdAHYE62QGYUsbaPqz4fASPGSL85iFaibi5dyzQwazdth6DlIyYV+UmtmchAdHVNwOzlHFQ5A8zCI+BEUdTRbLjBHJXjwDy1dfUNjWFM1JLR0mjDWRizYSlznHjdCrx9SgLMAc0EMagHlSQRCAHcB+oGwUVHCACcZubt0VJWsFFZ2CdX1yRTwDcIAY3DIo4OLqkyQWCQImEpeRbEwfbf4G54t9jGAGzEskuQPgkQaCjY6hchEBomB4NBg1uyDY8V2h1mklE7xBY0mOI+8I++KRWIwcjxuzWzBWNLsCAa1Mp0w08GmYwAVhh1OzGXcUJIOSBoKNFAhyPxJiNwEMZfQOIQAEoCyQK1XhFFiZhaszSwV2A0yxFjJbG2CMGXfTbbU4axH0k1QaDqF5LR0WpFO7ZsXbmxiaA6esZnQPhT3qehBiFgGAQ00gSPRxNR5FSP5jAAmKeT9HViLQmcgADMAIYAV3+ABc7XmsIi62n6083SBKLzw4x218hswM7tG4ju52mLsRN9DtaMdchoSm7s599ifOCcDvlbe36Dd8kyuc2nG1PJoehsOpwAPcB6IHVa-wtBWRgAZSrparAEsAPYAOwAOgBnABBQhLzAa90DqcCwisaoEAAgBrAAJAAvAAaACHDg-8UIAqsf0gECrzQHR5BQa8SKwR8QBfN8vz-f8ACFCLA4jWDsci2JgmIEJQ9D-2aLCcP-PDvwI0CHHANjBR1SjJJAf5P0-f9IAA0tvyrSBv2-UsAJOT9ywAB3+d9v16QidAk8hKMszi5KrctRMzXT3wWE5y3fKs+NfAyDMgJz-z099-kIiRmEwRNLPCriACkADEAFEABUAP-fTXJU-9i0-f4FPGSAFkI0RNG1RgNEo-kuIWSBSxOD8f0I7R6wYEBjCaxguKLDTas-BZVO-fyDIAC3w-9CqwcorAkiaxDkp8TlLf4-IA4sqoAR3LTSTnfSB-yQACABlPzy3rhMGjKqpqur6Kq-932EtSTgyrKToAWx6p7ID8gAjGr4IAbgAr7IFy1Svv0qsALAdB4Nws6UtfXoMqUracrfHakEIT9EE1HgcQQGhITYCBbHsxznNc9yayxnQIGvSicgoQmJWiCAhpGwgdGEBIUDUFtY2gRhEockzel00sDJqjyeo5xh8kweQcj+EAlWq2q6IAm67tfb9HsIIA"></iframe>
+<p style="font-size:.85rem;opacity:.75">If the simulation does not appear, <a href="https://www.falstad.com/circuit/circuitjs.html?ctz=CQAgjOCmC0Bs4AYB0AmEBWBGNfTMYAUAG7hhroCcaBFKAHCFhCgm1siukz8uiWTqNaIACyxRPCGEqw2TJAlhcpSdAHYE62QGYUsbaPqz4fASPGSL85iFaibi5dyzQwazdth6DlIyYV+UmtmchAdHVNwOzlHFQ5A8zCI+BEUdTRbLjBHJXjwDy1dfUNjWFM1JLR0mjDWRizYSlznHjdCrx9SgLMAc0EMagHlSQRCAHcB+oGwUVHCACcZubt0VJWsFFZ2CdX1yRTwDcIAY3DIo4OLqkyQWCQImEpeRbEwfbf4G54t9jGAGzEskuQPgkQaCjY6hchEBomB4NBg1uyDY8V2h1mklE7xBY0mOI+8I++KRWIwcjxuzWzBWNLsCAa1Mp0w08GmYwAVhh1OzGXcUJIOSBoKNFAhyPxJiNwEMZfQOIQAEoCyQK1XhFFiZhaszSwV2A0yxFjJbG2CMGXfTbbU4axH0k1QaDqF5LR0WpFO7ZsXbmxiaA6esZnQPhT3qehBiFgGAQ00gSPRxNR5FSP5jAAmKeT9HViLQmcgADMAIYAV3+ABc7XmsIi62n6083SBKLzw4x218hswM7tG4ju52mLsRN9DtaMdchoSm7s599ifOCcDvlbe36Dd8kyuc2nG1PJoehsOpwAPcB6IHVa-wtBWRgAZSrparAEsAPYAOwAOgBnABBQhLzAa90DqcCwisaoEAAgBrAAJAAvAAaACHDg-8UIAqsf0gECrzQHR5BQa8SKwR8QBfN8vz-f8ACFCLA4jWDsci2JgmIEJQ9D-2aLCcP-PDvwI0CHHANjBR1SjJJAf5P0-f9IAA0tvyrSBv2-UsAJOT9ywAB3+d9v16QidAk8hKMszi5KrctRMzXT3wWE5y3fKs+NfAyDMgJz-z099-kIiRmEwRNLPCriACkADEAFEABUAP-fTXJU-9i0-f4FPGSAFkI0RNG1RgNEo-kuIWSBSxOD8f0I7R6wYEBjCaxguKLDTas-BZVO-fyDIAC3w-9CqwcorAkiaxDkp8TlLf4-IA4sqoAR3LTSTnfSB-yQACABlPzy3rhMGjKqpqur6Kq-932EtSTgyrKToAWx6p7ID8gAjGr4IAbgAr7IFy1Svv0qsALAdB4Nws6UtfXoMqUracrfHakEIT9EE1HgcQQGhITYCBbHsxznNc9yayxnQIGvSicgoQmJWiCAhpGwgdGEBIUDUFtY2gRhEockzel00sDJqjyeo5xh8kweQcj+EAlWq2q6IAm67tfb9HsIIA" target="_blank" rel="noopener">open it in a new tab</a>.</p>
+```
+
+Things to try:
+
+- **Advance the reaction.** Move *Reaction resistance* from 100 kΩ down towards 16 kΩ. The *tuned circuit* scope grows from about 0.16 V to over 0.7 V and the 400 Hz tone appears at the phones. It takes longer to settle the closer you get: that is $\tau = 2Q_\text{eff}/\omega_0$.
+- **Cross the threshold.** Go below about 14 kΩ. The tuned circuit fills with a steady oscillation of several volts and the detector output jumps. Tuned to station A, the oscillation locks to it.
+- **Hear the beat.** While oscillating, move *Tuning capacitor* away from 6.3 nF. The lock breaks, and the phones scope shows a beat between the oscillation and the station instead of the 400 Hz tone.
+
+## What regeneration leaves unsolved
+
+Regeneration gets gain and selectivity from one stage, at a price:
+
+- **The bandwidth is controlled by the listener**, and the setting that gives enough selectivity for a crowded band is too narrow for the audio;
+- **the performance depends on a knife-edge adjustment** that changes with tuning, supply voltage and even the listener's hand near the set;
+- **an oscillating set radiates** and annoys everyone nearby.
+
+Armstrong's next idea, super-regeneration in 1922, switched the stage in and out of oscillation tens of thousands of times a second to get even more gain. His more important idea came earlier, in 1918: instead of fighting to make high-$Q$ circuits tune across the band, convert every station to one fixed frequency and do all the filtering there. [Part 4](../radio-4-superhet/) is the superheterodyne.
+
+## Reproducing this post
+
+The models are in [`radio.js`](radio.js), shared with Parts 1 and 2, with the Part 3 functions added: the regenerative response, the envelope step response, Adler's equation, and the nonlinear envelope model behind the player, whose interface is [`receiver.js`](receiver.js). The schematic and the CircuitJS circuit are in [`src/crystal_radio`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/crystal_radio):
+
+| File | Role |
+|---|---|
+| [`circuits/regen.tex`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/crystal_radio/circuits/regen.tex) | Schematic source (TikZ/`circuitikz`). |
+| [`circuits/build.sh`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/crystal_radio/circuits/build.sh) | Compiles the schematics to PDF and SVG and copies the SVGs into the posts. |
+| [`circuitjs/gen_regen.js`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/crystal_radio/circuitjs/gen_regen.js) | Generates the CircuitJS circuit and its `?ctz=` link. |
+| [`circuitjs/regen.txt`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/crystal_radio/circuitjs/regen.txt) | The CircuitJS circuit as text (*File > Import From Text*). |

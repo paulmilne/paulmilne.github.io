@@ -21,8 +21,13 @@ export function mountExplorer(host) {
   .wx-tile b{font-size:13px}.wx-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.wx-grid canvas{width:100%;height:190px}.wx-note{font-size:12px;color:#555;margin-top:6px}
   .wx-key{display:flex;gap:14px;font-size:12px;margin:2px 0 6px}.wx-key span{display:inline-flex;align-items:center;gap:5px}.wx-key i{width:14px;height:3px;display:inline-block}`);
   const wrap = el("div", "wx"), chips = el("div", "wx-chips"), map = el("div", "wx-map"), key = el("div", "wx-key"), grid = el("div", "wx-grid"), note = el("div", "wx-note");
-  wrap.append(css, el("div", null, "<b>Colour the map by:</b>"), chips, map, key, grid, note); host.append(wrap);
-  let metric = "med07", sel = ["GBR", "USA"], hoverYear = null;
+  const modeRow = el("div", "wx-chips");
+  wrap.append(css, el("div", null, "<b>Colour the map by:</b>"), chips, map, key, modeRow, grid, note); host.append(wrap);
+  let metric = "med07", sel = ["GBR", "USA"], hoverYear = null, medMode = "index";
+  // the median chart can show growth (an index) or the level in comparable money
+  modeRow.append(el("span", null, "Median income chart:&nbsp;"));
+  [["index", "growth (2000 = 100)"], ["usd", "US$ per adult (PPP, 2025 prices)"]].forEach(([k, t]) => { const b = el("button", "wx-chip" + (k === medMode ? " on" : ""), t);
+    b.onclick = () => { medMode = k; [...modeRow.querySelectorAll("button")].forEach((x) => x.classList.remove("on")); b.classList.add("on"); drawCharts(); }; modeRow.append(b); });
   Object.entries(METRICS).forEach(([k, [t]]) => { const c = el("button", "wx-chip" + (k === metric ? " on" : ""), t); c.onclick = () => { metric = k; [...chips.children].forEach((x) => x.classList.remove("on")); c.classList.add("on"); drawMap(); }; chips.append(c); });
   const tiles = {};
   Object.entries(TILES).forEach(([iso, [cx, cy]]) => { const t = el("div", "wx-tile"); t.style.left = cx * 94 + "px"; t.style.top = cy * 52 + "px"; t.onclick = () => { sel = sel.includes(iso) ? sel.filter((s) => s !== iso) : [...sel, iso].slice(-2); drawMap(); drawCharts(); }; tiles[iso] = t; map.append(t); });
@@ -44,7 +49,7 @@ export function mountExplorer(host) {
     let lo = Math.min(...all.map((p) => p[1]), o.ylo ?? Infinity), hi = Math.max(...all.map((p) => p[1]), o.yhi ?? -Infinity); const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
     const X = (x) => L + (W - L - R) * (x - x0) / (x1 - x0), Y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
     c.font = "10px system-ui,sans-serif"; c.strokeStyle = "#eee"; c.fillStyle = "#888"; c.lineWidth = 1;
-    for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4, y = Y(v); c.beginPath(); c.moveTo(L, y); c.lineTo(W - R, y); c.stroke(); c.fillText(Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(1), 2, y + 3); }
+    for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4, y = Y(v); c.beginPath(); c.moveTo(L, y); c.lineTo(W - R, y); c.stroke(); c.fillText(o.yfmt ? o.yfmt(v) : Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(1), 2, y + 3); }
     (o.xt || []).forEach((x) => c.fillText(String(x), Math.min(X(x) - 10, W - R - 26), H - 6));
     if (o.ref != null) { c.strokeStyle = "#999"; c.beginPath(); c.moveTo(L, Y(o.ref)); c.lineTo(W - R, Y(o.ref)); c.stroke(); }
     series.forEach((s) => { c.strokeStyle = s.col; c.lineWidth = s.w || 2; c.setLineDash(s.dash || []); c.beginPath(); let on = false; s.pts.forEach(([x, v]) => { if (v == null) { on = false; return; } on ? c.lineTo(X(x), Y(v)) : c.moveTo(X(x), Y(v)); on = true; }); c.stroke(); c.setLineDash([]);
@@ -53,19 +58,23 @@ export function mountExplorer(host) {
     if (o.time && hoverYear != null && hoverYear >= x0 && hoverYear <= x1) {
       c.strokeStyle = "#333"; c.lineWidth = 1; c.beginPath(); c.moveTo(X(hoverYear), T); c.lineTo(X(hoverYear), H - B); c.stroke();
       c.font = "10px system-ui,sans-serif"; let k = 0; c.fillStyle = "#333"; c.fillText(String(hoverYear), X(hoverYear) + 3, T + 8);
-      series.forEach((s) => { const p = s.pts.find((q) => q[0] === hoverYear); if (p && p[1] != null && s.lab) { c.fillStyle = s.col; c.fillText(`${s.lab}: ${p[1].toFixed(0)}`, X(hoverYear) + (X(hoverYear) > W / 2 ? -95 : 4), T + 20 + 12 * k++); } });
+      series.forEach((s) => { const p = s.pts.find((q) => q[0] === hoverYear); if (p && p[1] != null && s.lab) { c.fillStyle = s.col; const t = `${s.lab}: ${o.hfmt ? o.hfmt(p[1]) : p[1].toFixed(0)}`, tw = c.measureText(t).width; c.fillText(t, X(hoverYear) > W / 2 ? X(hoverYear) - tw - 4 : X(hoverYear) + 4, T + 20 + 12 * k++); } });
     }
     return { X, x0, x1, L, R, W };
   }
   const geo = {};
   function drawCharts() {
-    geo.median = chart(cvs[0], "Median post-tax income (2000 = 100)", sel.map((s, k) => ({ pts: WEST[s].median, col: COL[k], lab: SHORT[s] })), { x0: 1980, x1: 2024, xt: [1980, 1990, 2000, 2010, 2020], ref: 100, time: true });
+    const since = (base, yr) => (v) => `${v >= base ? "+" : "−"}${Math.abs(100 * (v / base - 1)).toFixed(0)}% since ${yr}`;
+    const usd = (v) => "$" + Math.round(v).toLocaleString("en-GB"), usdk = (v) => "$" + Math.round(v / 1000) + "k";
+    geo.median = medMode === "index"
+      ? chart(cvs[0], "Median post-tax income, real (2000 = 100)", sel.map((s, k) => ({ pts: WEST[s].median, col: COL[k], lab: SHORT[s] })), { x0: 1980, x1: 2024, xt: [1980, 1990, 2000, 2010, 2020], ref: 100, time: true, hfmt: since(100, 2000) })
+      : chart(cvs[0], "Median income per adult (US$ PPP, 2025 prices)", sel.map((s, k) => ({ pts: WEST[s].medusd, col: COL[k], lab: SHORT[s] })), { x0: 1980, x1: 2024, xt: [1980, 1990, 2000, 2010, 2020], time: true, yfmt: usdk, hfmt: usd });
     const g = []; sel.forEach((s, k) => { const p = (a) => a.map((v, i) => [i, v]).slice(1, 99);
       g.push({ pts: p(WEST[s].gic80), col: COL[k], dot: [99.5, WEST[s].top1_80] }, { pts: p(WEST[s].gic07), col: COL[k], dash: [5, 4], w: 1.6, dot: [99.5, WEST[s].top1_07] }); });
     chart(cvs[1], "Growth at each percentile (% a year; dot = top 1%)", g, { x0: 0, x1: 100, xt: [0, 25, 50, 75, 100], ref: 0, legend: [["1980–2024", []], ["2007–2024", [5, 4]]] });
-    geo.wealth = chart(cvs[2], "Private wealth (% of national income)", sel.map((s, k) => ({ pts: WEST[s].wealth, col: COL[k], lab: SHORT[s] })), { x0: 1970, x1: 2024, xt: [1970, 1980, 1990, 2000, 2010, 2020], time: true });
+    geo.wealth = chart(cvs[2], "Private wealth (% of national income)", sel.map((s, k) => ({ pts: WEST[s].wealth, col: COL[k], lab: SHORT[s] })), { x0: 1970, x1: 2024, xt: [1970, 1980, 1990, 2000, 2010, 2020], time: true, yfmt: (v) => v.toFixed(0) + "%", hfmt: (v) => v.toFixed(0) + "% of income" });
     const pw = []; sel.forEach((s, k) => pw.push({ pts: WEST[s].prod, col: COL[k], lab: SHORT[s] + " output/hr" }, { pts: WEST[s].wage, col: COL[k], dash: [5, 4], w: 1.6, lab: SHORT[s] + " wage" }));
-    geo.pay = chart(cvs[3], "Output per hour vs average real wage (1995 = 100)", pw, { x0: 1995, x1: 2025, xt: [1995, 2005, 2015, 2025], ref: 100, time: true, legBottom: true, legend: [["output per hour", []], ["average wage", [5, 4]]] });
+    geo.pay = chart(cvs[3], "Output per hour vs average real wage (1995 = 100)", pw, { x0: 1995, x1: 2025, xt: [1995, 2005, 2015, 2025], ref: 100, time: true, hfmt: since(100, 1995), legBottom: true, legend: [["output per hour", []], ["average wage", [5, 4]]] });
   }
   [[0, "median"], [2, "wealth"], [3, "pay"]].forEach(([i, k]) => {
     cvs[i].addEventListener("pointermove", (e) => { const G = geo[k]; if (!G) return; const r = cvs[i].getBoundingClientRect(), x = e.clientX - r.left; const yr = Math.round(G.x0 + (G.x1 - G.x0) * (x - G.L) / (G.W - G.L - G.R)); hoverYear = Math.max(G.x0, Math.min(G.x1, yr)); drawCharts(); });

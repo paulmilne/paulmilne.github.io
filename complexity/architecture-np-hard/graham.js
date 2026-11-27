@@ -40,6 +40,13 @@ export function bestOrder(dur, edges, m) {
   }
   return { makespan: best, order: bestA, tried, lb };
 }
+// Critical path first: rank each package by the longest chain of work from its start to the end of the programme.
+export function criticalPathOrder(dur, edges) {
+  const n = dur.length, succ = Array.from({ length: n + 1 }, () => []), tail = new Array(n + 1).fill(0);
+  for (const [a, b] of edges) succ[a].push(b);
+  const memo = (j) => tail[j] || (tail[j] = dur[j - 1] + Math.max(0, ...succ[j].map(memo)));
+  return Array.from({ length: n }, (_, i) => i + 1).sort((a, b) => memo(b) - memo(a) || a - b);
+}
 export function mountGraham(host) {
   host.innerHTML = "";
   const el = (t, cls, h) => { const e = document.createElement(t); if (cls) e.className = cls; if (h != null) e.innerHTML = h; return e; };
@@ -47,8 +54,8 @@ export function mountGraham(host) {
   wrap.append(ctl, deps, cv, info); host.append(wrap);
   const tl = el("label", "gr-lab"), ts = el("span"), ti = el("input"); ti.type = "range"; Object.assign(ti, { min: 1, max: 6, step: 1, value: 3 }); tl.append(ts, ti);
   const sh = el("label", "gr-chk"), shi = el("input"); shi.type = "checkbox"; sh.append(shi, document.createTextNode(" every package one week shorter"));
-  const bBest = el("button", "gr-btn", "Find the best priority order"), bReset = el("button", "gr-btn", "Reset");
-  ctl.append(tl, sh, bBest, bReset);
+  const bBest = el("button", "gr-btn", "Find the best priority order"), bCP = el("button", "gr-btn", "Critical path first"), bReset = el("button", "gr-btn", "Reset");
+  ctl.append(tl, sh, bCP, bBest, bReset);
   const on = EDGES.map(() => true), boxes = EDGES.map(([a, b], i) => { const l = el("label", "gr-chk"), c = el("input"); c.type = "checkbox"; c.checked = true;
     c.onchange = () => { on[i] = c.checked; order = [1, 2, 3, 4, 5, 6, 7, 8, 9]; draw(); }; l.append(c, document.createTextNode(` T${a} before T${b}`)); deps.append(l); return c; });
   deps.prepend(el("span", "gr-dl", "Dependencies:"));
@@ -77,6 +84,8 @@ export function mountGraham(host) {
   }
   ti.oninput = () => { order = [1, 2, 3, 4, 5, 6, 7, 8, 9]; draw(); }; shi.onchange = ti.oninput;
   bReset.onclick = () => { ti.value = 3; shi.checked = false; boxes.forEach((c, i) => { c.checked = true; on[i] = true; }); order = [1, 2, 3, 4, 5, 6, 7, 8, 9]; draw(); };
+  bCP.onclick = () => { const { dur, edges } = state(); order = criticalPathOrder(dur, edges);
+    note = "Packages ranked by the longest chain of work from their start to the end of the programme."; draw(); };
   bBest.onclick = () => { const { dur, edges, m } = state(), t0 = performance.now(), b = bestOrder(dur, edges, m); order = b.order;
     note = `Searched ${b.tried.toLocaleString()} of the 362,880 priority orders in ${Math.round(performance.now() - t0)} ms${b.makespan === b.lb ? ", stopping when one reached the bound" : ""}.`; draw(); };
   draw();

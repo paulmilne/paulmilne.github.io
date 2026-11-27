@@ -115,7 +115,7 @@ determines the dependency graph, and the scope determines both.
 
 Because exact scheduling is hard, programmes are planned greedily: when a team becomes free, it picks up the most important piece
 of work that is ready. This is **list scheduling**, and Ronald Graham analysed it in 1966. He proved that it is never worse than
-$2 - 1/m$ times the best possible plan with $m$ teams, which is reassuring. He also found that it is not **monotone**, which is not.
+$2 - 1/m$ times the best possible plan with $m$ teams, which is reassuring. He also found that it is not **monotone**: giving the planner more teams, shorter work or fewer dependencies can make the programme finish later. That is not reassuring at all.
 
 Graham's example has nine work packages, T1 to T9, with T9 waiting for T1 and T5 to T8 waiting for T4. On three teams the greedy plan
 finishes in week 12, which is optimal. Then make three changes that any programme manager would expect to help:
@@ -143,6 +143,45 @@ grahamView = {
 ```
 
 Nine packages have 362,880 priority orders, which a browser can try in about a second. Twenty packages have $2.4 \times 10^{18}$.
+
+### How much work each approach takes
+
+Write $n$ for the number of work packages, $e$ for the number of dependencies and $m$ for the number of teams. The approaches in the toy cost very different amounts.
+
+| approach | what it guarantees | time |
+|---|---|---|
+| lower bound: critical path, and total work ÷ teams | no plan can finish sooner | $O(n + e)$ |
+| greedy list scheduling | within $2 - 1/m$ of the best plan | $O((n + e) \log n)$ |
+| greedy with critical-path-first priorities | the same guarantee; usually better | $O((n + e) \log n)$ |
+| try every priority order, as the button does | the best *greedy* plan | $O(n! \cdot (n + e) \log n)$ |
+| exact optimum (branch and bound, integer programming) | the best plan | exponential in $n$ in the worst case |
+
+The lower bound needs one pass over the dependency graph in topological order: each package's earliest finish is its own duration plus the latest finish among its predecessors, so every package and every dependency is looked at once.
+
+The greedy planner is almost as cheap. Keep a count of unfinished predecessors for each package, a priority queue of packages that are ready, and a queue of the times at which teams become free. Each package enters and leaves the ready queue once, at a cost of $O(\log n)$ each time; each dependency is ticked off once when its predecessor finishes; and there are at most $n$ moments when a team becomes free. That totals $O((n + e) \log n)$, a fraction of a second for a programme of a million packages. The toy uses a simpler version that rescans the priority list whenever a team is free, which costs $O(n(n + e))$ and does not matter at nine packages.
+
+Critical-path-first priorities cost one more $O(n + e)$ pass, backwards this time: each package's priority is the longest chain of work from its start to the end of the programme.
+
+Everything above the last two rows is polynomial. The last two are not, and the gap between them is the whole story of this post. Trying every priority order grows as $n!$, and even that only finds the best plan the greedy rule can produce, since a plan that deliberately keeps a team waiting is never among them. Exact methods do better in practice but remain exponential in the worst case.
+
+Two results show how hard it is to do better than greedy:
+
+- **Even the simplest version is unsolved.** If every package takes exactly one week, two teams can be planned optimally in polynomial time (Coffman and Graham, 1972), and with the number of teams as part of the input the problem is NP-hard (Ullman, 1975). For three teams nobody knows: whether it can be solved in polynomial time has been an open question since Garey and Johnson listed it in 1979, and the best exact algorithms known are still slower than polynomial (Nederlof, Swennenhuis and Węgrzycki, 2023).
+- **Graham's factor of 2 is probably the best anyone can guarantee.** It has been known since 1978 that guaranteeing better than $4/3$ is NP-hard. In 2010 Ola Svensson showed that, if a variant of the Unique Games Conjecture is true, guaranteeing $2 - \varepsilon$ for any $\varepsilon > 0$ is NP-hard too. A fast greedy plan that may be up to twice as long as necessary is then essentially the best that any fast method can promise.
+
+### Why the anomalies happen, and how bad they can get
+
+All three anomalies have the same cause. The greedy rule never leaves a team idle while work is ready. In Graham's example the critical path is T1 followed by the nine-week T9, 12 weeks in all. Anything that makes other work ready sooner (an extra team, shorter packages, fewer dependencies) lets the four-week packages T5 to T8 grab the teams first, and T9 starts late. The greedy rule is short-sighted: it sees that a team is free, not which piece of work the end date depends on.
+
+Graham also bounded the damage. If the work, the dependencies, the priority list or the number of teams change, from $m$ teams to $m'$, the greedy finish time can grow by a factor of at most
+
+$$\frac{\omega'}{\omega} \le 1 + \frac{m - 1}{m'}.$$
+
+The anomalies above are well inside this: 15/12 = 1.25 against a bound of 1.5 for the fourth team, and 13/12 and 16/12 against 1.67 for the other two. So an anomaly cannot be arbitrarily bad, but at worst it can nearly double the programme.
+
+The usual remedy is to rank work by the length of the chain behind it, not by an arbitrary order: **critical path first**. T. C. Hu showed in 1961 that this rule is optimal when every package takes the same time and the dependencies form a tree that converges on one final package. In Graham's example it removes all three anomalies. I checked each case against an exhaustive search over all schedules, including those that keep a team idle on purpose: critical path first finishes in 12, 10 and 12 weeks, exactly the optimum each time. Try it with the button below the chart.
+
+It is not a cure, though. Its worst case is still $2 - 1/m$, and anomalies remain possible. A random search of small programmes for this post found one where adding a third team pushed the critical-path-first plan from 25 weeks to 26. But such cases were rare and small, while Graham's arbitrary order lost up to four weeks in a programme of twelve. The practical lessons are to plan on the critical path, to compare every plan against the simple lower bound, and to plan again whenever teams, durations or dependencies change, because an improvement in any of them can make the greedy plan worse.
 
 ## Operating pushes it higher than NP
 
@@ -211,7 +250,7 @@ The [next post](../managing-complexity/index.qmd) takes each of these further an
 - NP-hardness belongs to formal problems, so the argument names problems that architecture and delivery must solve and shows hard problems as special cases.
 - Stack selection with requires and conflicts contains 3-SAT (the EDOS reduction). Scope, scheduling with shared resources, decomposition, placement, staffing and
   test selection contain knapsack, RCPSP, graph partitioning, bin packing, assignment and set cover. Together, designing and planning delivery is NP-hard.
-- Greedy planning is never worse than twice optimal but is not monotone: more teams, shorter tasks or fewer dependencies can each make a programme later.
+- Greedy planning takes $O((n + e)\log n)$ time and is never worse than twice optimal, which is probably the best any fast method can guarantee. It is not monotone: more teams, shorter tasks or fewer dependencies can each make a programme later, by up to a factor of $1 + (m-1)/m'$. Planning on the critical path avoids most of this.
 - Robust design is $\Sigma_2^p$, planning under partial observability is PSPACE-complete over finite horizons and undecidable over unbounded ones, and general
   verification is undecidable.
 - The objections are real: structure makes typical instances easy, approximability varies, the problem is often wicked, and practitioners satisfice. The last of
@@ -229,8 +268,13 @@ experiment), `graham.py` (the anomalies, with the optimal plans found by exhaust
 - R. M. Karp, "Reducibility among combinatorial problems", in *Complexity of Computer Computations* (Plenum, 1972).
 - J. Błażewicz, J. K. Lenstra and A. H. G. Rinnooy Kan, "Scheduling subject to resource constraints: classification and complexity", *Discrete Applied Mathematics* 5, 11 (1983).
 - J. D. Ullman, "NP-complete scheduling problems", *Journal of Computer and System Sciences* 10, 384 (1975).
-- R. L. Graham, "Bounds for certain multiprocessing anomalies", *Bell System Technical Journal* 45, 1563 (1966); "Bounds on multiprocessing timing anomalies",
-  *SIAM Journal on Applied Mathematics* 17, 416 (1969).
+- R. L. Graham, "Bounds for certain multiprocessing anomalies", *Bell System Technical Journal* 45, 1563 (1966), [doi:10.1002/j.1538-7305.1966.tb01709.x](https://doi.org/10.1002/j.1538-7305.1966.tb01709.x); "Bounds on multiprocessing timing anomalies",
+  *SIAM Journal on Applied Mathematics* 17, 416 (1969), [doi:10.1137/0117039](https://doi.org/10.1137/0117039).
+- T. C. Hu, "Parallel sequencing and assembly line problems", *Operations Research* 9, 841 (1961), [doi:10.1287/opre.9.6.841](https://doi.org/10.1287/opre.9.6.841).
+- E. G. Coffman and R. L. Graham, "Optimal scheduling for two-processor systems", *Acta Informatica* 1, 200 (1972), [doi:10.1007/BF00288685](https://doi.org/10.1007/BF00288685).
+- J. K. Lenstra and A. H. G. Rinnooy Kan, "Complexity of scheduling under precedence constraints", *Operations Research* 26, 22 (1978), [doi:10.1287/opre.26.1.22](https://doi.org/10.1287/opre.26.1.22).
+- O. Svensson, "Conditional hardness of precedence constrained scheduling on identical machines", *Proceedings of STOC* (2010), [PDF](https://www.csc.kth.se/tcs/projects/publications/PPrecCmax.pdf).
+- J. Nederlof, C. M. F. Swennenhuis and K. Węgrzycki, "A subexponential time algorithm for makespan scheduling of unit jobs with precedence constraints" (2023), [arXiv:2312.03495](https://arxiv.org/abs/2312.03495).
 - K. Andreev and H. Räcke, "Balanced graph partitioning", *Theory of Computing Systems* 39, 929 (2006).
 - I. Dinur and D. Steurer, "Analytical approach to parallel repetition", *Proceedings of STOC*, 624 (2014).
 - O. H. Ibarra and C. E. Kim, "Fast approximation algorithms for the knapsack and sum of subset problems", *Journal of the ACM* 22, 463 (1975).

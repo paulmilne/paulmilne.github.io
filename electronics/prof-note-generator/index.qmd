@@ -1,0 +1,284 @@
+---
+title: "The Prof's Musical Note Generator"
+subtitle: "A two-transistor relaxation oscillator from a 1970s children's electronics page, analysed, simulated in SPICE, and played in your browser"
+description: "A two-BC109 tone generator with a crystal earpiece and pencil-drawn graphite resistors. How the circuit is meant to work, why the component values as printed make it latch instead of oscillate, the one-resistor change that brings it to life, an approximate formula for its period, an ngspice model, and a live transient simulation that plays the tone through Web Audio."
+author: "Paul Milne"
+date: "2026-11-25"
+categories: [electronics, oscillators, transistors, spice, audio]
+image: note_gen.png
+bibliography: references.bib
+resources:
+  - notegen.js
+  - notegen-core.js
+  - notegen-worker.js
+  - spice_sweep.csv
+  - spice_wave.csv
+  - spice_latch.csv
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+---
+
+```{=html}
+<style>
+span.math.display { display: block; overflow-x: auto; max-width: 100%; }
+</style>
+```
+
+The circuit comes from a page in a 1970s children's magazine, in which the Prof shows Bob how to build a musical note generator. Two BC109 transistors, three resistors, two capacitors, a toggle switch and a crystal earpiece, all bolted to a square of Paxolin with 6BA nuts and solder tags, for about £1.50. The variable resistor sets the pitch, and the page suggests replacing it with resistors made from graphite, drawn with a soft pencil or made from powdered pencil lead, so that each strip of graphite plays a note.
+
+[Paul: add the magazine title, issue and page here, and anything you remember about building it.]
+
+It looks like the simplest of circuits. Analysing it turned up something unexpected: with the component values as printed, the circuit does not oscillate. It switches on, gives a single click, and settles into a steady state. This post works through why, finds the change that makes it work, and puts the result in the browser so you can hear both versions.
+
+## The circuit
+
+![The note generator, redrawn from the magazine's Fig. 1. TR1's collector drives TR2's base directly. Two paths feed back to TR1's base: VR1 from TR2's emitter, and C1 from TR2's collector. C2 couples TR1's collector to the crystal earpiece.](note_gen.svg){#fig-circuit width=95%}
+
+| Part | Value | Role |
+|---|---|---|
+| R1 | 33 kΩ | TR1 collector load |
+| R2 | 47 kΩ | TR2 collector load |
+| R3 | 2.2 kΩ | TR2 emitter resistor |
+| VR1 | 250 kΩ potentiometer, or a graphite resistor | DC feedback from TR2's emitter to TR1's base; sets the pitch |
+| C1 | 0.1 µF | Positive feedback from TR2's collector to TR1's base; with VR1, sets the pitch |
+| C2 | 0.1 µF | Couples the output to the earpiece |
+| TR1, TR2 | BC109 | Small-signal silicon NPN |
+| TL1 | Crystal earpiece | High-impedance, mostly capacitive load |
+| B1, S1 | 9 V battery, SPST toggle switch | Supply |
+
+: Components, as printed on the magazine page. {#tbl-parts}
+
+TR1 is a common-emitter stage with R1 as its load. TR2 is direct-coupled: its base is TR1's collector, and its emitter sits on R3. The interesting part is the two feedback paths back to TR1's base.
+
+- **VR1, from TR2's emitter.** TR2's emitter follows its base, which is TR1's collector. A rise at TR1's base lowers TR1's collector, so lowers TR2's emitter, so pulls TR1's base back down. One inversion: negative feedback. At DC this path sets the bias.
+- **C1, from TR2's collector.** If TR2 is in its active region, it inverts: a fall at its base raises its collector. A rise at TR1's base lowers TR1's collector, raises TR2's collector, and through C1 pushes TR1's base further up. Two inversions: positive feedback, but only for changes, since C1 blocks DC.
+
+At DC only the negative loop exists, so the circuit has a well-defined operating point. For changes, the positive loop has a gain of roughly $g_{m1}(R_1 \parallel r_{\text{in},2}) \cdot R_2/R_3$, far greater than one. The operating point is unstable, the circuit cannot sit there, and it oscillates. Because the gain is so high, it does not produce a sine wave: it snaps between two states, which makes it a relaxation oscillator.
+
+## How it is meant to oscillate
+
+The cycle is easiest to follow on the waveforms. @fig-wave shows them from ngspice, with R2 changed to 4.7 kΩ (the next section explains why) and VR1 at 47 kΩ.
+
+```{ojs}
+wave = FileAttachment("spice_wave.csv").csv({typed: true})
+waveLong = ["b1", "c1", "c2", "e2"].flatMap(k => wave.map(d => ({t: d.t * 1000, v: d[k], node: ({b1: "TR1 base", c1: "TR1 collector = TR2 base", c2: "TR2 collector", e2: "TR2 emitter"})[k]})))
+```
+
+```{ojs}
+//| label: fig-wave
+//| fig-cap: "ngspice waveforms over about three and a half cycles, with R2 = 4.7 kΩ, R3 = 2.2 kΩ, VR1 = 47 kΩ and C1 = 0.1 µF (118.6 Hz). The long phase is TR1's base recovering from about −5 V through VR1. The short phase is TR1 held on while C1 charges through R2."
+Plot.plot({
+  width: 760, height: 320, marginLeft: 45,
+  x: {label: "time (ms)"}, y: {label: "volts", grid: true, domain: [-6, 10]},
+  color: {legend: true, domain: ["TR1 base", "TR1 collector = TR2 base", "TR2 collector", "TR2 emitter"], range: ["#c1121f", "#1d4e89", "#2a7a2a", "#b07d00"]},
+  marks: [Plot.ruleY([0], {stroke: "#bbb"}), Plot.line(waveLong, {x: "t", y: "v", stroke: "node", strokeWidth: 1.6})]
+})
+```
+
+**Phase 1: TR1 off, TR2 on.** TR1's base has just been kicked negative, to about −5 V, so TR1 is cut off and its collector rises. R1 now drives TR2's base hard, and TR2 saturates. With TR2 saturated, its collector and emitter sit together at
+
+$$
+V_{E2}^{\text{off}} \approx \frac{R_3\left(\dfrac{V_{cc}-V_{CE,\text{sat}}}{R_2}+\dfrac{V_{cc}-V_{BE}}{R_1}\right)}{1+\dfrac{R_3}{R_2}+\dfrac{R_3}{R_1}} \approx 3.1\ \text{V},
+$$
+
+and TR2's low saturated resistance holds C1's right-hand plate there. C1's left-hand plate, TR1's base, charges through VR1 towards $V_{E2}^{\text{off}}$ with time constant $R_V C_1$, starting from $V_\text{min} \approx -5.2$ V. It reaches TR1's turn-on voltage $V_{BE}\approx 0.6$ V after
+
+$$
+t_1 \approx R_V C_1 \ln\frac{V_{E2}^{\text{off}}-V_\text{min}}{V_{E2}^{\text{off}}-V_{BE}} \approx 1.2\,R_V C_1 .
+$$
+
+**The first switch.** As TR1 starts to conduct, its collector falls, TR2's base and emitter fall with it, and TR2 comes out of saturation. Now the C1 path has gain, and the positive feedback finishes the job in microseconds: TR1 saturates, its collector drops to about 10 mV, TR2 cuts off and its emitter falls to zero.
+
+**Phase 2: TR1 on, TR2 off.** TR2's collector now charges towards 9 V through R2, and the charging current flows through C1 into TR1's base, holding TR1 on. It starts at about $(V_{cc}-V_{E2}^{\text{off}})/R_2 = 1.26$ mA and decays with time constant $R_2 C_1$. Meanwhile VR1 drains about $V_{BE}/R_V$ from TR1's base towards TR2's emitter, now at 0 V. TR1 needs only about 0.5 µA of net base current to stay saturated, so it lets go roughly when the two currents are equal:
+
+$$
+t_2 \approx R_2 C_1 \ln\frac{(V_{cc}-V_{E2}^{\text{off}})\,R_V}{V_{BE}\,R_2}.
+$$
+
+**The second switch.** TR1's collector rises, TR2 turns on, and TR2's collector falls from nearly 9 V back to about 3.1 V. That step of about −5.8 V goes straight through C1 to TR1's base, which goes from +0.6 V to about −5.2 V, and phase 1 begins again.
+
+So the period is approximately
+
+$$
+T \approx 1.2\,R_V C_1 + R_2 C_1 \ln\frac{5.9\,R_V}{0.6\,R_2}.
+$$
+
+With VR1 at 47 kΩ this gives 7.8 ms, or 129 Hz, against 118.6 Hz from ngspice. For large VR1 the first term dominates and the frequency falls as $1/R_V$; at VR1 = 1 MΩ the formula gives 8.1 Hz and ngspice gives 7.5 Hz. The approximation is worst at small VR1: at 4.7 kΩ it is 25 % high, because VR1 then loads TR2's emitter and TR1's base does not swing as far negative (only to about −4 V).
+
+Two details are worth noting:
+
+- **The output.** The earpiece is fed from TR1's collector, which switches between about 0 V and 3.8 V: a pulse wave whose duty cycle depends on the ratio of the two phases. At low notes, phase 1 dominates and the sound becomes a buzz of narrow pulses. At about 500 Hz the two phases are comparable and the tone is closer to a square wave.
+- **Reverse bias on TR1.** Each cycle drives TR1's base-emitter junction about 5 V into reverse bias. The BC109's guaranteed emitter-base breakdown voltage $V_{EBO}$ is 5 V minimum [@bc109]. Typical devices break down well above that, and in the simulation the junction never reaches the 7 V assumed for breakdown, but this is outside the rating. Repeated reverse breakdown slowly degrades a transistor's current gain, so a cautious design would add a diode to clamp the base.
+
+## Why it doesn't work as printed
+
+With the printed value of R2 = 47 kΩ, the simulation shows no oscillation at any setting of VR1. The circuit gives one kick at switch-on, then settles. ngspice's operating point shows why:
+
+| Quantity | Value |
+|---|---|
+| TR1 base | 0.589 V |
+| TR1 collector (TR2 base) | 1.254 V |
+| TR2 collector | 0.623 V |
+| TR2 emitter | 0.610 V |
+| TR2 $V_{CE}$ | **0.012 V** |
+| TR2 $I_C$, $I_B$ | 178 µA, 100 µA |
+
+: DC operating point from ngspice, component values as printed, VR1 = 47 kΩ. {#tbl-op}
+
+TR2 is saturated, with only 12 mV between collector and emitter and a forced current gain of less than 2. That is fatal. When TR2 is saturated, its collector no longer inverts; it just follows its emitter, which follows its base. The C1 path then goes: TR1's base up, TR1's collector down, TR2's emitter down, TR2's collector down, TR1's base down. That is negative feedback, like the VR1 path. With both loops negative, the operating point is stable, and the circuit sits there indefinitely.
+
+This doesn't depend on the transistors' gain, which varies by a factor of four across BC109s. It follows from the DC conditions alone:
+
+1. TR1 must be conducting. If it were off, its collector would be pulled high, TR2 would turn on hard, and its emitter would rise to nearly 0.9 V, which would push current into TR1's base through VR1 and turn it on.
+2. So TR1's base sits at $V_{BE} \approx 0.6$ V, and TR2's emitter at $V_{E2} = V_{BE} + I_{B1}R_V \geq V_{BE}$, since VR1 carries TR1's base current from TR2's emitter.
+3. TR2's emitter current is therefore at least $V_{BE}/R_3$, and nearly all of it flows through R2. For TR2 to stay out of saturation, its collector must sit at least $V_{CE,\text{sat}}$ above its emitter:
+
+$$
+V_{cc} - \frac{V_{E2}}{R_3}R_2 \;\geq\; V_{E2} + V_{CE,\text{sat}}
+\quad\Longrightarrow\quad
+\frac{R_2}{R_3} \;\lesssim\; \frac{V_{cc} - V_{CE,\text{sat}} - V_{BE}}{V_{BE}} \approx \frac{9 - 0.2 - 0.6}{0.6} \approx 13.7 .
+$$
+
+As printed, $R_2/R_3 = 47/2.2 = 21.4$. Even with VR1 at zero, 0.6 V across 2.2 kΩ is 0.27 mA, and 0.27 mA through 47 kΩ would drop 12.8 V, more than the battery supplies. TR2 has no choice but to saturate.
+
+@fig-r2 confirms the bound. With R3 = 2.2 kΩ the oscillation stops between R2 = 27 kΩ and 33 kΩ, ratios of 12.3 and 15.
+
+```{ojs}
+sweep = FileAttachment("spice_sweep.csv").csv({typed: true})
+```
+
+```{ojs}
+//| label: fig-r2
+//| fig-cap: "Oscillation frequency against R2 from ngspice, with VR1 = 47 kΩ and R3 = 2.2 kΩ. The amplitude shrinks as R2 rises, and above about 30 kΩ (R2/R3 ≈ 13.7, dashed) there is no oscillation at all. The printed value is 47 kΩ."
+Plot.plot({
+  width: 760, height: 280, marginLeft: 50,
+  x: {type: "log", label: "R2 (Ω)", tickFormat: d => d >= 1000 ? `${d / 1000}k` : d},
+  y: {label: "frequency (Hz)", grid: true, domain: [0, 130]},
+  marks: [
+    Plot.ruleX([13.7 * 2200], {stroke: "#c1121f", strokeDasharray: "4,3"}),
+    Plot.line(sweep.filter(d => d.sweep === "r2" && d.f_Hz > 0), {x: "R2", y: "f_Hz", stroke: "#1d4e89"}),
+    Plot.dot(sweep.filter(d => d.sweep === "r2"), {x: "R2", y: "f_Hz", fill: d => d.f_Hz > 0 ? "#1d4e89" : "#c1121f", r: 4}),
+    Plot.text([{x: 41000, y: 12}], {x: "x", y: "y", text: () => "latched", fill: "#c1121f"})
+  ]
+})
+```
+
+The likeliest explanation is a misprint. A slip of one decade in either resistor fixes it: R2 = 4.7 kΩ ($R_2/R_3 = 2.1$), or R3 = 22 kΩ ($R_2/R_3 = 2.1$ again, oscillating at about 54 Hz with VR1 = 47 kΩ). The colour bands on the resistors in the magazine's photograph are too blurred to say which value was actually fitted. The rest of this post uses R2 = 4.7 kΩ, which keeps the printed R3 and gives a useful range of pitch.
+
+[Paul: if you rebuild it, a note here on what your own circuit does would settle the question.]
+
+## Pitch against VR1
+
+```{ojs}
+//| label: fig-rv
+//| fig-cap: "Frequency against VR1 from ngspice, with R2 = 4.7 kΩ. Above about 100 kΩ the frequency falls almost exactly as 1/VR1. The full 250 kΩ pot reaches down to about 28 Hz, a buzz, and 1 MΩ gives individual clicks at 7.5 Hz. A musical range of about two octaves needs only 5–20 kΩ."
+Plot.plot({
+  width: 760, height: 300, marginLeft: 50,
+  x: {type: "log", label: "VR1 (Ω)", tickFormat: d => d >= 1e6 ? `${d / 1e6}M` : `${d / 1000}k`},
+  y: {type: "log", label: "frequency (Hz)", grid: true},
+  marks: [
+    Plot.line(sweep.filter(d => d.sweep === "rv"), {x: "RV", y: "f_Hz", stroke: "#1d4e89"}),
+    Plot.dot(sweep.filter(d => d.sweep === "rv"), {x: "RV", y: "f_Hz", fill: "#1d4e89", r: 3.5, tip: true})
+  ]
+})
+```
+
+## Pencil resistors
+
+The page's most charming idea is replacing VR1 with resistors made of graphite. A pencil line on paper is a thin film of graphite flakes held in a percolating network on the paper fibres [@lin2014]. Its resistance follows Pouillet's law, $R = \rho L / A$, in practice proportional to length and inversely proportional to width for a given pencil and a given number of passes [@damjanovic2021; @graphite2023]. Softer grades, with more graphite and less clay, conduct better, and a 6B pencil was found to be the best choice for drawn resistors [@inyeo2018]. Tuning a note is then a matter of extending the line or rubbing a little out.
+
+For R2 = 4.7 kΩ the scale of C major from middle C needs these values:
+
+| Note | C4 | D4 | E4 | F4 | G4 | A4 | B4 | C5 |
+|---|---|---|---|---|---|---|---|---|
+| Frequency (Hz) | 261.6 | 293.7 | 329.6 | 349.2 | 392.0 | 440.0 | 493.9 | 523.3 |
+| VR1 (kΩ) | 15.3 | 12.7 | 10.4 | 9.4 | 7.6 | 6.1 | 4.8 | 4.3 |
+
+: VR1 for each note, found by bisection on the browser model below (R2 = 4.7 kΩ, R3 = 2.2 kΩ, C1 = 0.1 µF). {#tbl-scale}
+
+A row of graphite strips with a flying lead to touch each one is a stylus organ. That is how the Dubreq Stylophone, launched in 1967, worked: a stylus on a metal keyboard connecting a different resistor for each note to a single oscillator [@stylophone].
+
+## Play it
+
+The simulation below runs the circuit in your browser and plays the voltage across the earpiece. It is not a recording or a synthesised approximation of the waveform. Each note is a transient simulation of the whole circuit: both transistors, with the Ebers–Moll model and base-emitter breakdown, five node voltages, solved by backward Euler at four times the audio sample rate, from the moment S1 closes. It runs in a background thread. Once the oscillation has settled, a whole number of cycles is cut out and looped seamlessly, so the note sustains for as long as you hold it.
+
+```{ojs}
+NG = import(new URL("notegen.js", document.baseURI).href)
+NG.mount(html`<div></div>`, {base: document.baseURI})
+```
+
+Things to try:
+
+- **Switch it on as printed.** Press *S1* with the defaults. You hear one click as the capacitors charge, then silence, and the scope shows the circuit settling. TR2's $V_{CE}$ is a few millivolts.
+- **Fix it.** Press *R2 = 4.7 kΩ* with S1 on, and it starts at once. Drag R2 up slowly: the tone drops in pitch and loses amplitude, then stops just above 30 kΩ.
+- **Fix it the other way.** Return to the printed values and raise R3 instead. It starts once $R_2/R_3$ drops below about 13.
+- **Play the strips.** The graphite keyboard sets R2 = 4.7 kΩ and VR1 to the values in @tbl-scale. Press a strip to sound it, and drag across them like a stylus.
+- **Explore the pot's range.** Turn VR1 up towards 1 MΩ. Above about 30 kΩ the note turns into a buzz, and near the top into separate clicks. The 250 kΩ potentiometer on the parts list spends most of its travel below the musical range.
+
+The browser model and ngspice agree to within 1 % on frequency across the whole VR1 sweep and on the latching threshold. The browser model's transistors are simpler: no Early effect, base resistance or junction capacitance.
+
+## The SPICE model
+
+The netlist, with the values as printed:
+
+```text
+* The Prof's Musical Note Generator -- ngspice netlist
+.param pR2=47k pR3=2.2k pRV=47k
+
+VB   vcc 0  DC 9            ; B1, 9 V battery (S1 closed at t = 0 via UIC)
+R1   vcc c1 33k             ; TR1 collector load
+R2   vcc c2 {pR2}           ; TR2 collector load
+R3   e2  0  {pR3}           ; TR2 emitter resistor
+RV   e2  b1 {pRV}           ; VR1 (or a pencil-drawn graphite resistor)
+C1   c2  b1 0.1u            ; positive feedback, TR2 collector -> TR1 base
+C2   c1  out 0.1u           ; output coupling to the earpiece
+CEAR out 0  10n             ; crystal earpiece: mostly capacitance...
+REAR out 0  1Meg            ; ...with some leakage
+
+*    C   B   E
+Q1   c1  b1  0   BC109C     ; TR1
+Q2   c2  c1  e2  BC109C     ; TR2 (base driven directly from TR1 collector)
+
+* Gummel-Poon has no base-emitter reverse breakdown; add it as a 7 V zener.
+DZ1  b1  0   DBEZ
+DZ2  c1  e2  DBEZ
+.model DBEZ D(IS=1e-20 BV=7 IBV=10u)
+
+* Generic BC109C (small-signal NPN, hFE 420-800)
+.model BC109C NPN(IS=1.8e-14 BF=520 VAF=80 IKF=0.1 ISE=5e-14 NE=1.5
++                 BR=5 VAR=20 RB=100 RC=1 CJE=12p CJC=4p TF=0.4n TR=50n)
+.end
+```
+
+A few modelling choices matter:
+
+- **The BC109C model is generic**, with a current gain in the middle of the C group's 420–800 range [@bc109]. The latching result does not depend on it, as the argument above shows. The frequencies depend on it only weakly, through $V_{BE}$.
+- **Gummel–Poon has no base-emitter breakdown,** so a zener diode is added across each base-emitter junction. In this circuit it never conducts, but without it a different design could silently drive a junction to −8 V.
+- **The earpiece** is a 10 nF capacitor with 1 MΩ of leakage. A crystal earpiece is a piezoelectric element, electrically a capacitor of a few nanofarads, and at this impedance it barely loads TR1's collector.
+- **`uic`** starts the transient with every node at 0 V, which is what closing S1 does.
+
+The transient simulation uses a 5 µs maximum step, with ngspice's own step control refining it around the switching edges [@nagel1975; @ngspice]. The JavaScript model uses step halving for the same reason: at each switching edge the loop gain exceeds one, and a fixed backward-Euler step of 10 µs cannot follow the jump. In the first version, without step control, Newton's method failed silently on those steps, and the model read 10–20 % slow.
+
+## Reproducing this post
+
+The ngspice netlist, sweep script and schematic source are in [`src/prof_note_generator`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/prof_note_generator). The browser model is in three ES modules beside this post.
+
+| File | Role |
+|---|---|
+| [`spice/note_gen.cir`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/prof_note_generator/spice/note_gen.cir) | The netlist above. |
+| [`spice/run.sh`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/prof_note_generator/spice/run.sh) | Runs the operating point, the waveforms and both sweeps in ngspice. |
+| [`spice/analyse.py`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/prof_note_generator/spice/analyse.py) | Measures frequencies and writes the CSV files used by the figures. |
+| [`circuits/note_gen.tex`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/prof_note_generator/circuits/note_gen.tex) | Schematic source (TikZ/`circuitikz`). |
+| [`circuits/build.sh`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/prof_note_generator/circuits/build.sh) | Compiles the schematic to SVG and PNG and copies them into the post. |
+| [`notegen-core.js`](notegen-core.js) | The circuit model: Ebers–Moll transistors, backward Euler, damped Newton with step halving. |
+| [`notegen-worker.js`](notegen-worker.js) | Renders a note in a Web Worker and cuts a seamless loop from the settled waveform. |
+| [`notegen.js`](notegen.js) | The player: controls, keyboard, scope and Web Audio [@webaudio]. |
+
+## References
+
+::: {#refs}
+:::

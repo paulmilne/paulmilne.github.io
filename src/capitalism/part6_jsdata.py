@@ -5,12 +5,17 @@ NAME = {'USA': 'United States', 'GBR': 'United Kingdom', 'DEU': 'Germany', 'FRA'
 pew = pd.read_csv('part6_pew_pip.csv').set_index('iso3')
 def s(d, y0=1970, y1=2025, k=1.0, nd=2):
     return [[int(y), round(k * v, nd)] for y, v in sorted(((int(a), b) for a, b in d.items()), key=lambda t: t[0]) if y0 <= y <= y1 and v is not None]
+# PPP conversion: WID incomes are in constant 2025 local currency; divide by the 2025 PPP rate (local currency per US$)
+ISO2 = {'USA': 'US', 'GBR': 'GB', 'DEU': 'DE', 'FRA': 'FR', 'ITA': 'IT', 'ESP': 'ES', 'NLD': 'NL', 'SWE': 'SE', 'CAN': 'CA', 'AUS': 'AU', 'JPN': 'JP', 'KOR': 'KR'}
+_w = pd.read_csv('data6/wid_west.csv', sep=';'); _x = _w[(_w.variable == 'xlcusp999i') & (_w.year == 2025)].set_index('country').value
+PPP = {i: float(_x[ISO2[i]]) for i in NAME}
 W = {}
 for i in NAME:
     med = R['median'][i]; b = med['2000']
     pr, aw = R['prod_hour'][i], R['avwage'][i]
     W[i] = {'name': NAME[i],
             'median': s({y: 100 * v / b for y, v in med.items()}, 1980, 2024, 1, 1),
+            'medusd': s({y: v / PPP[i] for y, v in med.items()}, 1980, 2024, 1, 0),
             'gic80': [None if v is None else round(v, 2) for v in R['gic'][i]['adiinc992j_1980_2024']['p']], 'gic07': [None if v is None else round(v, 2) for v in R['gic'][i]['adiinc992j_2007_2024']['p']],
             'top1_80': R['gic'][i]['adiinc992j_1980_2024']['top1'], 'top1_07': R['gic'][i]['adiinc992j_2007_2024']['top1'],
             'wealth': s(R['wealth_ratio'][i]['wpweal999i'], 1970, 2024, 100, 0),

@@ -1,0 +1,449 @@
+---
+title: "From Crystal Set to Superhet, Part 1: The Crystal Radio"
+subtitle: "A radio with no battery: where the energy comes from, how a tuned circuit picks a station, and the physics of the cat's whisker detector"
+description: "The first part of a series that builds up from the crystal set to the superheterodyne receiver. Amplitude modulation and its sidebands, the parallel tuned circuit and why a crystal set is so unselective, the metal-semiconductor detector from galena to the 1N34A, the square-law and linear regimes of the diode detector derived exactly with a Bessel function, and the RC trade-off between ripple and diagonal clipping. With interactive models at real broadcast frequencies and a live circuit simulation."
+author: "Paul Milne"
+date: "2026-11-24"
+categories: [electronics, radio, am, diodes, crystal-set-to-superhet]
+image: crystal_set.png
+resources:
+  - radio.js
+  - receiver.js
+  - audio/*
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+---
+
+```{=html}
+<style>
+.cr-panel { border: 1px solid var(--bs-border-color, #ddd); border-radius: 8px; padding: .6rem .8rem; margin: .75rem 0; background: var(--bs-body-bg, #fff); min-width: 0; }
+.cr-panel h4 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; margin: .1rem 0 .5rem; opacity: .7; }
+.cr-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .4rem 1rem; font-variant-numeric: tabular-nums; margin: .4rem 0; }
+.cr-kpis .k { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; opacity: .65; }
+.cr-kpis .v { font-size: 1.1rem; font-weight: 650; }
+.cr-kpis .s { font-size: .76rem; opacity: .7; }
+.cr-warn { color: #c1121f; }
+.cr-sim { width: 100%; height: 620px; border: 1px solid var(--bs-border-color, #ddd); border-radius: 8px; }
+.rx-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: .25rem 1.2rem; font-size: .88rem; }
+.rx-controls label { display: grid; grid-template-columns: 8.5rem minmax(80px, 1fr) 5rem; align-items: center; gap: .4rem; }
+.rx-controls label.rx-check { display: block; grid-column: 1 / -1; }
+.rx-controls output { font-variant-numeric: tabular-nums; text-align: right; }
+.rx-controls input[type=range] { width: 100%; min-width: 0; margin: 0; }
+.rx-buttons { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .6rem 0 .3rem; font-size: .85rem; }
+.rx-buttons button { font-size: .82rem; padding: .2rem .7rem; border: 1px solid #999; border-radius: 5px; background: #fff; color: #222; cursor: pointer; }
+.rx-file { font-size: .8rem; opacity: .85; }
+.rx-file input { font-size: .75rem; max-width: 220px; }
+.rx-status { font-size: .78rem; opacity: .65; }
+.rx-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .4rem 1rem; font-variant-numeric: tabular-nums; margin: .4rem 0; }
+.rx-kpis .k { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; opacity: .65; }
+.rx-kpis .v { font-size: 1.05rem; font-weight: 650; }
+.rx-kpis .s { font-size: .76rem; opacity: .7; }
+.rx-scope { width: 100%; height: 170px; border-radius: 6px; background: #fbfbf8; border: 1px solid var(--bs-border-color, #ddd); }
+.rx-legend { font-size: .78rem; opacity: .75; margin-top: .2rem; }
+span.math.display { display: block; overflow-x: auto; max-width: 100%; }
+</style>
+```
+
+```{ojs}
+//| output: false
+R = import(new URL("radio.js", document.baseURI).href)
+RX = import(new URL("receiver.js", document.baseURI).href)
+fmt = (x, d = 0) => x.toLocaleString("en-GB", {maximumFractionDigits: d, minimumFractionDigits: d})
+eng = (x, unit) => {
+  const p = [[1e6, "M"], [1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "µ"], [1e-9, "n"], [1e-12, "p"]];
+  const a = Math.abs(x);
+  for (const [s, n] of p) if (a >= s) return `${fmt(x / s, a / s < 10 ? 2 : a / s < 100 ? 1 : 0)} ${n}${unit}`;
+  return `${x.toExponential(2)} ${unit}`;
+}
+channels = [585, 693, 810, 909, 990, 1089, 1215, 1458]
+```
+
+I built my first crystal radio when I was about nine.
+
+::: {.callout-note appearance="simple"}
+I cannot recall where my early interest in electronics and radio came from. I was always taking things apart (much to the annoyance of my parents!), so I would guess that at some point, I dismantled a radio and was intrigued by the circuit I found inside. This was also a time, where if you had a television, you very likely rented it. As these were cathode ray tubes with valves, they would often break down. The TV Rental company would then send a TV Repair man around to fix the telly. I certainly remember being completely mesmerised watching them taking off the back of the telly to reveal the glowing valves, coils and wires and thinking this was almost like magic. Around about this time I was also given a Christmas present of a twenty-in-one electronics kit and one of the labs was how to build a crystal radio. I was living in Worcester Park, London and remember hanging a wire out of an upstairs window for an antenna and being thrilled when I could hear some local stations.
+:::
+
+![A Science Fair 150-in-One Electronic Project Kit. A bit grander than mine, but same idea. The radio-circuits panel along the bottom holds the parts for a crystal set: an aerial coil wound on a ferrite rod and a variable tuning capacitor.](150_in_1.jpeg){#fig-kit width=80%}
+
+A crystal set is the simplest radio receiver there is. It has no battery and no amplifier. Everything you hear in the earpiece is energy that left a transmitter tens or hundreds of kilometres away, was picked up by a length of wire, and was sorted and converted into sound by three or four passive components. Explaining why it works, and why it works as poorly as it does, leads directly to every improvement that followed. That is the plan for this series:
+
+1. **The crystal set** (this post): the signal, the tuned circuit and the detector.
+2. [**Gain and selectivity**](../radio-2-trf/): the tuned radio frequency (TRF) receiver.
+3. [**Regeneration**](../radio-3-regeneration/): Armstrong's positive feedback, negative resistance and the edge of oscillation.
+4. [**The superheterodyne principle**](../radio-4-superhet/): mixing as multiplication, the intermediate frequency and the image problem.
+5. [**A complete superhet**](../radio-5-complete/): oscillator tracking, the IF strip, AGC as a feedback loop, and the line from the 1920s to software-defined radio.
+
+The interactive models in this post run at real medium-wave frequencies. The live circuit simulation at the end runs at scaled-down frequencies so that the radio-frequency waveform and the audio can be seen on the same screen.
+
+## The circuit
+
+![A crystal set. The antenna and earth feed a parallel tuned circuit, the diode detects the selected signal, and the capacitor and phones recover the audio. With $L=230\,\mu$H, the variable capacitor tunes the medium-wave band.](crystal_set.svg){#fig-crystal width=95%}
+
+There are four parts: the **antenna and earth**, which collect energy from the passing wave; the **tuned circuit**, which responds strongly to one frequency and weakly to the rest; the **detector**, a one-way valve for current; and the **reservoir capacitor and phones**, which turn the detected signal into sound. We take them in the order the signal meets them.
+
+## Where the energy comes from
+
+A transmitter radiating power $P$ with antenna gain $G$ produces, at distance $d$ in free space, a field strength
+
+$$
+E \approx \frac{\sqrt{30\,P\,G}}{d}\ \ \text{V/m}.
+$$
+
+A 100 kW medium-wave station seen from 50 km gives about 40 mV/m before ground losses. Medium waves travel by the ground wave, which follows the curvature of the earth and is attenuated by the ground, so the real figure depends heavily on soil and sea. A wire whose effective height is $h_\text{eff}$ develops an open-circuit voltage $V = E\,h_\text{eff}$. A few metres of effective height gives a signal of order 0.1 V. The power that can be delivered to the set is microwatts, and a sensitive earpiece needs well under a microwatt to be heard.
+
+These numbers matter, because as we shall see the detector hardly responds at all below a few tenths of a volt. That is why crystal-set builders went to such trouble over a long, high aerial and a good earth.
+
+## The signal: amplitude modulation
+
+An AM transmitter varies the amplitude of a carrier at frequency $f_c$ in proportion to the audio signal. For a single audio tone at $f_m$, with modulation depth $m$,
+
+$$
+s(t) = A\,[1 + m\cos\omega_m t]\cos\omega_c t .
+$$
+
+The product of two cosines is a sum of cosines, $\cos a\cos b = \tfrac12[\cos(a-b) + \cos(a+b)]$, so
+
+$$
+s(t) = A\cos\omega_c t + \frac{mA}{2}\cos(\omega_c-\omega_m)t + \frac{mA}{2}\cos(\omega_c+\omega_m)t .
+$$
+
+The modulated signal is three steady sinusoids: the carrier and two **sidebands**, one on each side at a distance equal to the audio frequency. Speech or music produces a band of sidebands, so an AM station occupies twice its audio bandwidth. In Europe medium-wave channels are spaced 9 kHz apart across 531 to 1602 kHz, which limits the audio to about 4.5 kHz.
+
+The carrier carries no information, yet with $m=1$ it takes two thirds of the transmitted power, since the sidebands carry $m^2/2$ of the carrier's power between them. That is the price of a signal that can be demodulated by a crystal, and in Part 4 we will see the same trigonometric identity doing the work in the other direction.
+
+```{ojs}
+viewof amM = Inputs.range([0, 1.3], {value: 0.5, step: 0.01, label: "Modulation depth m"})
+viewof amFm = Inputs.range([300, 4500], {value: 1000, step: 50, label: "Audio tone (Hz)"})
+```
+
+```{ojs}
+amData = R.amWave({A: 1, m: amM, fm: amFm, fc: 25 * amFm, cycles: 2, n: 2000})
+Plot.plot({
+  height: 240, marginLeft: 50,
+  x: {label: "time (ms)"}, y: {label: "amplitude", domain: [-2.4, 2.4]},
+  marks: [
+    Plot.ruleY([0], {stroke: "#ccc"}),
+    Plot.line(amData, {x: "t", y: "v", stroke: "#457b9d", strokeWidth: 1}),
+    Plot.line(amData, {x: "t", y: "env", stroke: "#e76f51", strokeWidth: 2, strokeDasharray: "5,3"}),
+    Plot.line(amData, {x: "t", y: "nenv", stroke: "#e76f51", strokeWidth: 2, strokeDasharray: "5,3"}),
+  ],
+  caption: `The AM signal (blue) and its envelope (dashed). The carrier is drawn at 25 times the audio frequency so its cycles can be seen; a real station's carrier is several hundred times faster.${amM > 1 ? " With m > 1 the envelope crosses zero: the signal is over-modulated and an envelope detector will distort." : ""}`
+})
+```
+
+```{ojs}
+amLines = R.amLines({A: 1, m: amM, fm: amFm, fc: 909000})
+Plot.plot({
+  height: 200, marginLeft: 50,
+  x: {label: "frequency (kHz)", domain: [896, 922]},
+  y: {label: "amplitude", domain: [0, 1.2]},
+  marks: [
+    Plot.rectX([{x1: 909 - 4.5, x2: 909 + 4.5}], {x1: "x1", x2: "x2", y1: 0, y2: 1.2, fill: "#2a9d8f", fillOpacity: 0.08}),
+    Plot.ruleX(amLines, {x: "f", y: "a", stroke: d => d.kind === "carrier" ? "#1d3557" : "#e76f51", strokeWidth: 3}),
+    Plot.dot(amLines, {x: "f", y: "a", fill: d => d.kind === "carrier" ? "#1d3557" : "#e76f51", r: 4}),
+    Plot.text(amLines.filter(d => d.kind === "carrier"), {x: "f", y: "a", text: "kind", dy: -16, fontSize: 11}),
+    Plot.text(amLines.filter(d => d.kind === "lower sideband"), {x: "f", y: "a", text: "kind", dy: -12, dx: -6, textAnchor: "end", fontSize: 11}),
+    Plot.text(amLines.filter(d => d.kind === "upper sideband"), {x: "f", y: "a", text: "kind", dy: -12, dx: 6, textAnchor: "start", fontSize: 11}),
+    Plot.text([{x: 904.7, y: 1.14}], {x: "x", y: "y", text: () => "9 kHz channel", textAnchor: "start", fill: "#2a9d8f", fontSize: 11}),
+  ],
+  caption: `Spectrum of a station on 909 kHz. The sidebands sit at ±${fmt(amFm / 1000, 2)} kHz and stay inside the 9 kHz channel only while the audio is below 4.5 kHz.`
+})
+```
+
+## The tuned circuit
+
+The antenna delivers every station at once, plus noise. The tuned circuit, an inductor and capacitor in parallel, selects one. Driven by a current, its impedance is
+
+$$
+Z(\omega) = \left(\frac{1}{R} + j\omega C + \frac{1}{j\omega L}\right)^{-1},
+$$
+
+where $R$ lumps together everything that dissipates energy: the coil's own losses, the antenna, and, most importantly, the detector and phones. The reactive terms cancel at resonance,
+
+$$
+\omega_0 = \frac{1}{\sqrt{LC}},
+$$
+
+where $Z$ is purely resistive and equal to $R$. Away from resonance the impedance falls, and the voltage developed across the circuit falls with it. The sharpness of the peak is measured by the quality factor
+
+$$
+Q = \frac{R}{\omega_0 L} = R\sqrt{\frac{C}{L}}, \qquad \text{bandwidth (−3 dB)} = \frac{f_0}{Q}.
+$$
+
+With $L = 230\,\mu$H, a variable capacitor running from 50 to 500 pF tunes from about 470 kHz to 1480 kHz, which is most of the medium-wave band.
+
+The problem is $Q$. To separate stations 9 kHz apart at 1 MHz needs a bandwidth of about 9 kHz, so $Q \approx 110$. A good coil on its own manages 100 to 200. But the detector loads the circuit. A peak detector with load $R_\text{ph}$ takes power $V^2/R_\text{ph}$ when its output is close to the peak $V$, and the tuned circuit sees that as a resistance $R_\text{in}$ with $V^2/(2R_\text{in}) = V^2/R_\text{ph}$, so
+
+$$
+R_\text{in} \approx \frac{R_\text{ph}}{2}.
+$$
+
+At 1 MHz, $\omega_0 L = 1445\ \Omega$. A coil with $Q=150$ has an equivalent parallel resistance of 217 kΩ; put a 100 kΩ load across the detector and the 50 kΩ it presents brings the total down to 41 kΩ, and $Q$ to 28. The bandwidth is now 36 kHz: four channels at once. The antenna loads the circuit further. This is the crystal set's great weakness, and the reason why on a strong local station it is hard to hear anything else, and away from one it is hard to hear anything at all. Tapping the antenna and the detector part-way down the coil helps, because a tap at a fraction $k$ of the turns transforms a resistance by $1/k^2$. But it also passes less signal, and selectivity and sensitivity trade against each other.
+
+```{ojs}
+viewof tuneC = Inputs.range([50, 500], {value: 120, step: 1, label: "Tuning capacitor (pF)"})
+viewof coilQ = Inputs.range([20, 300], {value: 150, step: 5, label: "Coil Q (unloaded)"})
+viewof rPh = Inputs.range([1, 1000], {value: 100, step: 1, label: "Detector load Rph (kΩ)"})
+```
+
+```{ojs}
+tank = {
+  const L = 230e-6, C = tuneC * 1e-12;
+  const fr = R.f0(L, C), w0L = 2 * Math.PI * fr * L;
+  const Rc = coilQ * w0L, Rd = rPh * 1e3 / 2;
+  const Rt = 1 / (1 / Rc + 1 / Rd);
+  const Q = Rt / w0L;
+  const att = df => 20 * Math.log10(R.tankZ(fr + df, {L, C, R: Rt}) / Rt);
+  return {L, C, fr, Rt, Q, bw: fr / Q, a9: att(9e3), a18: att(18e3),
+          curve: R.tankResponse({L, C, R: Rt, fmin: 450e3, fmax: 1650e3, n: 1200}),
+          marks: channels.map(f => ({f, db: 20 * Math.log10(R.tankZ(f * 1e3, {L, C, R: Rt}) / Rt)}))};
+}
+html`<div class="cr-kpis">
+  <div><div class="k">Tuned to</div><div class="v">${fmt(tank.fr / 1e3)} kHz</div></div>
+  <div><div class="k">Loaded Q</div><div class="v">${fmt(tank.Q, 0)}</div><div class="s">total R ${eng(tank.Rt, "Ω")}</div></div>
+  <div><div class="k">Bandwidth</div><div class="v">${fmt(tank.bw / 1e3, 1)} kHz</div><div class="s">${fmt(tank.bw / 9e3, 1)} channels wide</div></div>
+  <div><div class="k">Next channel (±9 kHz)</div><div class="v">${fmt(tank.a9, 1)} dB</div><div class="s">±18 kHz: ${fmt(tank.a18, 1)} dB</div></div>
+</div>`
+```
+
+```{ojs}
+Plot.plot({
+  height: 260, marginLeft: 50,
+  x: {label: "frequency (kHz)", domain: [450, 1650]},
+  y: {label: "response (dB)", domain: [-45, 2]},
+  marks: [
+    Plot.ruleY([-3], {stroke: "#ccc", strokeDasharray: "3,3"}),
+    Plot.ruleX(channels, {stroke: "#ddd"}),
+    Plot.line(tank.curve, {x: "f", y: "db", stroke: "#1d3557", strokeWidth: 2}),
+    Plot.dot(tank.marks, {x: "f", y: "db", fill: "#e76f51", r: 4}),
+    Plot.text(tank.marks, {x: "f", y: () => -42, text: d => `${d.f}`, fontSize: 10, fill: "#888"}),
+  ],
+  caption: "Response of the loaded tuned circuit across the medium-wave band. The dots are channels on the 9 kHz raster; how far each sits below the peak is how much it is suppressed. Raise the load resistance or the coil Q to see how much selectivity the detector is costing."
+})
+```
+
+## The detector
+
+### From galena to germanium
+
+The tuned circuit hands on a radio-frequency voltage whose amplitude carries the audio. Its average is zero, so on its own it does nothing to an earpiece: the diaphragm cannot follow a million cycles a second, and the pushes and pulls cancel. The signal has to be **rectified**, and that was the job of the crystal.
+
+In 1874 Ferdinand Braun found that contacts between a metal point and certain metal sulfides conducted better in one direction than the other. Two decades later Jagadish Chandra Bose used point contacts on galena, lead sulfide, as detectors in his millimetre-wave experiments, and patented a galena detector in 1904. Greenleaf Whittier Pickard patented a silicon point-contact detector in 1906, and Henry Dunwoody one using carborundum the same year. The classic form was the **cat's whisker**: a fine springy wire touching a crystal of galena, moved around by hand until it found a sensitive spot.
+
+Nobody knew why it worked. The explanation came in the late 1930s from Walter Schottky and Nevill Mott, and the point-contact detector came back in the Second World War, in germanium and silicon, as the radar mixer diode. One result was the germanium point-contact diode in a glass envelope, the 1N34 family in America and types such as the OA81 and OA91 in Britain: a cat's whisker sealed in place, with no adjustment needed.
+
+### Why the contact rectifies
+
+Where a metal meets a semiconductor, electrons flow across until the two Fermi levels line up. If the metal's work function is larger, electrons leave the semiconductor near the junction, leaving a thin depletion layer of fixed positive charge and an energy barrier $\phi_B$ to electrons. A forward voltage lowers the barrier for electrons in the semiconductor; a reverse voltage leaves the barrier seen from the metal unchanged. Thermionic emission over the barrier gives the diode equation
+
+$$
+I = I_s\left(e^{V/nV_T} - 1\right), \qquad I_s \propto T^2 e^{-\phi_B/V_T},
+$$
+
+where $V_T = kT/q \approx 25.9$ mV at room temperature and the ideality factor $n$ runs from 1 for an ideal junction to a little over 2 for real point contacts. A point contact has a tiny area, so its capacitance is small, which is why it works at radio frequencies. The models below use the parameters for a 1N34A: $I_s = 200$ pA and $n = 2.19$, so $nV_T = 56.6$ mV.
+
+### Square law and linear detection
+
+Suppose the reservoir capacitor is large enough that the output $V$ hardly changes during one carrier cycle. Then the average diode current over a cycle must equal the current $V/R$ drawn by the load. With $v = A\cos\theta$ across the circuit,
+
+$$
+\frac{1}{2\pi}\int_0^{2\pi} I_s\left(e^{(A\cos\theta - V)/nV_T} - 1\right) d\theta = \frac{V}{R}.
+$$
+
+The integral of $e^{x\cos\theta}$ over a cycle is $2\pi I_0(x)$, where $I_0$ is the modified Bessel function of order zero. The output therefore satisfies, exactly,
+
+$$
+I_s\left(e^{-V/nV_T}\,I_0\!\left(\frac{A}{nV_T}\right) - 1\right) = \frac{V}{R}.
+$$
+
+The two limits show the two kinds of behaviour. Write $x = A/nV_T$.
+
+**Weak signals, $x \ll 1$.** $I_0(x) \approx 1 + x^2/4$, and since $I_sR$ is tiny compared with $nV_T$,
+
+$$
+V \approx \frac{I_s R}{4}\,x^2 = \frac{I_s R}{4\,(nV_T)^2}\,A^2 .
+$$
+
+The output is proportional to the *square* of the amplitude. With AM, $A^2 \propto (1+m\cos\omega_m t)^2 = 1 + \tfrac{m^2}{2} + 2m\cos\omega_m t + \tfrac{m^2}{2}\cos 2\omega_m t$, so a square-law detector adds second-harmonic distortion of $m/4$: 12.5 % at 50 % modulation. Worse, halving the signal quarters the output, so weak stations fade away much faster than they should.
+
+**Strong signals, $x \gg 1$.** $I_0(x) \approx e^x/\sqrt{2\pi x}$, and
+
+$$
+V \approx A - nV_T\,\ln\!\left(\sqrt{2\pi x}\;\frac{V}{I_s R}\right).
+$$
+
+The output follows the peak of the input, less a drop of a few times $nV_T$ that changes only logarithmically. This is the linear, or envelope, detector, and it reproduces the modulation faithfully.
+
+The change-over happens where the output becomes comparable with $nV_T$, which is roughly where $I_0(x) \approx nV_T/(I_s R)$, or
+
+$$
+\frac{A_\text{knee}}{nV_T} \approx \ln\frac{nV_T}{I_sR} + \tfrac12\ln(2\pi x).
+$$
+
+For a 1N34A with a 100 kΩ load, $nV_T/I_sR \approx 2800$ and the knee is at about 0.6 V. That is no more than the antenna delivers, which is why the crystal set is so insensitive. The formula also shows why high-impedance phones mattered: below the knee the output is proportional to $I_sR$. A diode with a larger saturation current lowers the knee too, but its small-signal resistance $nV_T/I_s$ falls with it and loads the tuned circuit. Hunting with a cat's whisker was in effect a search for the spot on the crystal with the best compromise.
+
+```{ojs}
+viewof tcR = Inputs.range([0, 3], {value: 2, step: 0.05, label: "Load log₁₀(Rph / 1 kΩ)"})
+viewof tcIs = Inputs.range([-11, -5], {value: Math.log10(200e-12), step: 0.1, label: "Diode log₁₀(Is / A)"})
+```
+
+```{ojs}
+tc = {
+  const Rl = 1e3 * 10 ** tcR, Is = 10 ** tcIs;
+  return {Rl, Is, pts: R.transferCurve({R: Rl, Is, n: R.D1N34.n, amin: 1e-3, amax: 10, pts: 200})
+    .map(p => ({...p, square: Math.min(p.square, 20)}))};
+}
+Plot.plot({
+  height: 300, marginLeft: 60,
+  x: {type: "log", label: "RF amplitude A (V)", domain: [1e-3, 10]},
+  y: {type: "log", label: "DC output V (V)", domain: [1e-9, 10]},
+  marks: [
+    Plot.line(tc.pts, {x: "A", y: "linear", stroke: "#bbb", strokeDasharray: "5,3"}),
+    Plot.line(tc.pts, {x: "A", y: "square", stroke: "#e9c46a", strokeWidth: 2, strokeDasharray: "5,3"}),
+    Plot.line(tc.pts.filter(p => p.V > 1e-10), {x: "A", y: "V", stroke: "#1d3557", strokeWidth: 2.5}),
+    Plot.text([{A: 2e-3, V: 3}], {x: "A", y: "V", text: () => "V = A (ideal peak detector)", textAnchor: "start", fill: "#888", fontSize: 11}),
+  ],
+  caption: `Detector output for an unmodulated carrier, from the Bessel-function equation (solid), with the square-law approximation (yellow dashed) and the ideal peak detector (grey dashed). Load ${eng(tc.Rl, "Ω")}, Is = ${eng(tc.Is, "A")}, n = ${R.D1N34.n}. On logarithmic axes the square law is a line of slope 2 and linear detection a line of slope 1.`
+})
+```
+
+### Recovering the audio
+
+After the diode, the reservoir capacitor $C_\text{d}$ charges to the peaks of the carrier and discharges through the phones between them. Two conditions fix $R C_\text{d}$.
+
+**It must be long compared with a carrier cycle**, or the output will sag between peaks. The capacitor loses a fraction of roughly $1/(f_c R C_\text{d})$ of its voltage per cycle, which appears as ripple at the carrier frequency.
+
+**It must be short enough to follow the envelope down.** The envelope $E(t) = A(1+m\cos\omega_m t)$ falls fastest at some point in each audio cycle, and the capacitor can fall no faster than $E/RC_\text{d}$. If it falls behind, the output cuts across the troughs of the envelope in straight exponential lines, the distortion called **diagonal clipping**. Following the envelope needs $|dE/dt| \le E/RC_\text{d}$ at every instant:
+
+$$
+R C_\text{d} \le \min_\theta \frac{1 + m\cos\theta}{m\,\omega_m |\sin\theta|} .
+$$
+
+Differentiating, the minimum is at $\cos\theta = -m$, which gives
+
+$$
+\frac{1}{f_c} \ll R C_\text{d} \le \frac{\sqrt{1-m^2}}{m\,\omega_m} .
+$$
+
+For medium wave with $f_c = 1$ MHz, audio up to 4.5 kHz and $m = 0.8$, the window is $1\ \mu\text{s} \ll RC_\text{d} \le 26.5\ \mu\text{s}$. With 100 kΩ phones, $C_\text{d}$ of a couple of hundred picofarads does both. In many sets the capacitance of the phone cord and windings did the job unaided.
+
+The simulation below solves the circuit numerically at a real 1 MHz carrier, forty time steps per radio-frequency cycle, using backward Euler with Newton iteration for the diode. Turn the amplitude down below the knee to hear the set go quiet; make $C_\text{d}$ large to see diagonal clipping, and small to see ripple.
+
+```{ojs}
+viewof dA = Inputs.range([-1.3, 0.7], {value: 0.5, step: 0.05, label: "RF amplitude log₁₀(A / 1 V)"})
+viewof dM = Inputs.range([0.05, 0.95], {value: 0.5, step: 0.05, label: "Modulation depth m"})
+viewof dFm = Inputs.range([500, 4500], {value: 2000, step: 100, label: "Audio tone (Hz)"})
+viewof dC = Inputs.range([1, 3.7], {value: Math.log10(220), step: 0.05, label: "Reservoir log₁₀(Cd / 1 pF)"})
+viewof dR = Inputs.range([10, 500], {value: 100, step: 5, label: "Phones Rph (kΩ)"})
+```
+
+```{ojs}
+det = {
+  const A = 10 ** dA, C = 1e-12 * 10 ** dC, Rl = dR * 1e3;
+  const pts = R.simulateDetector({A, m: dM, fm: dFm, fc: 1e6, R: Rl, C, cycles: 2, settle: 1});
+  const rc = Rl * C, rcMax = R.rcMax(dM, dFm);
+  return {A, C, Rl, pts, rc, rcMax, clip: rc > rcMax, ripple: rc < 5e-6};
+}
+html`<div class="cr-kpis">
+  <div><div class="k">RF amplitude</div><div class="v">${eng(det.A, "V")}</div></div>
+  <div><div class="k">Cd</div><div class="v">${eng(det.C, "F")}</div></div>
+  <div><div class="k">R·Cd</div><div class="v ${det.clip || det.ripple ? "cr-warn" : ""}">${eng(det.rc, "s")}</div>
+    <div class="s">${det.clip ? "too long: diagonal clipping" : det.ripple ? "short: carrier ripple" : "inside the window"}</div></div>
+  <div><div class="k">Clipping limit</div><div class="v">${eng(det.rcMax, "s")}</div><div class="s">√(1−m²)/(m ωm)</div></div>
+</div>`
+```
+
+```{ojs}
+Plot.plot({
+  height: 300, marginLeft: 55,
+  x: {label: "time (ms)"}, y: {label: "volts"},
+  marks: [
+    Plot.areaY(det.pts, {x: "t", y1: "lo", y2: "hi", fill: "#a8dadc", fillOpacity: 0.6}),
+    Plot.line(det.pts, {x: "t", y: "env", stroke: "#e76f51", strokeDasharray: "5,3", strokeWidth: 1.5}),
+    Plot.line(det.pts, {x: "t", y: "vout", stroke: "#1d3557", strokeWidth: 2.5}),
+    Plot.ruleY([0], {stroke: "#ccc"}),
+  ],
+  caption: "Simulated detector at 1 MHz. Pale band: the RF across the tuned circuit (too fast to draw cycle by cycle). Dashed: its envelope. Dark line: the output across the phones, averaged over each pixel. Below about half a volt the output collapses towards zero and becomes a distorted, squared copy of the envelope. Even a strong station is flattened in the troughs if deep modulation takes the envelope below the knee."
+})
+```
+
+## Listen to the crystal set
+
+Graphs only go so far. The player below puts two programmes on the air, on adjacent medium-wave channels, and runs them through a tuned circuit and a 1N34A detector so you can hear the result.
+
+- **Station A, 909 kHz:** *Gone with the Wind*, a 1940s programme looking back at the golden days of British cinema-going.
+- **Station B, 918 kHz:** the soundtrack of *Voice of Britain* (1936), the sights and sounds of London's West End.
+
+[Paul: add the source and licence for the two recordings here.]
+
+Running the full radio-frequency simulation above for forty seconds of audio would take forty million time steps per second of sound. The player uses two results from earlier instead. Near resonance, the tuned circuit acts on each station's envelope as a single-pole filter whose response falls off as $1/\sqrt{1+(2Q\,\Delta f/f_0)^2}$. The detector uses the Bessel-function equation made time-dependent: averaged over a carrier cycle, the diode delivers a current $I_s\left(e^{-V/nV_T} I_0(|z|/nV_T) - 1\right)$ for an envelope $|z|$, so
+
+$$
+C_\text{d}\frac{dV}{dt} = I_s\left(e^{-V/nV_T}\,I_0\!\left(\frac{|z(t)|}{nV_T}\right) - 1\right) - \frac{V}{R}.
+$$
+
+That keeps the square law, the knee and diagonal clipping, and leaves out only the carrier ripple, which is ultrasonic anyway. Solved at 48 kHz, forty seconds take well under a second. Everything runs in your browser, including your own file if you choose one.
+
+```{ojs}
+RX.mount(html`<div></div>`, {R,
+  urls: [new URL("audio/station_a.mp3", document.baseURI).href, new URL("audio/station_b.mp3", document.baseURI).href],
+  names: ["Station A", "Station B"]})
+```
+
+Things to listen for:
+
+- **The whistle.** With the default settings both stations get through, and their carriers, 9 kHz apart, beat together in the detector into a steady 9 kHz whistle. That whistle was the sound of crowded medium-wave evenings for decades. Raise the loaded $Q$ towards 150 and it fades with station B.
+- **Selectivity by tuning.** Tune to 918 kHz and station B takes over, but at the low $Q$ of a real crystal set you never quite lose the other.
+- **The knee.** Turn station A's signal down past about 0.6 V. The programme does not simply get quieter: it collapses. Tick *Equalise loudness* to hear what is left at the same volume, coarse and distorted by the square law.
+- **Diagonal clipping.** Push the reservoir capacitor past a few nanofarads with deep modulation. The sibilants and the top of the music go first, then the loud passages break up.
+- **A strong neighbour.** Set station B 10 dB stronger than A and stay tuned to 909 kHz. The tuned circuit takes only about a decibel off station B, so it dominates, and it does more than add itself to the programme: an envelope detector given two signals favours the stronger and suppresses the modulation of the weaker. In the model station A's audio drops to about a third of its level with B absent.
+
+The scope traces the last 25 ms at the playback position: the RF envelope across the tuned circuit and the voltage across the phones.
+
+## A live crystal set
+
+The simulation below is the same circuit running in [CircuitJS](https://www.falstad.com/circuit/), Paul Falstad and Iain Sharp's circuit simulator, with every component modelled and current shown as moving dots. Two stations share the antenna. Each is built literally from the equation for AM above: a carrier and two sideband generators in series. Station A has a 20 kHz carrier modulated by a 400 Hz tone and station B has a 26 kHz carrier with a 900 Hz tone, both at 50 % modulation.
+
+The frequencies are scaled down by a factor of about 50, with $L = 10$ mH and $C \approx 6.3$ nF tuning to 20 kHz. At real broadcast frequencies the simulator would need tens of thousands of time steps per audio cycle and the scopes would show only a solid band. The detector is CircuitJS's model of a 1N34 germanium diode, and $R C_\text{d} = 0.3$ ms sits inside the scaled window, only just for station B: the clipping limit is 0.69 ms for station A and 0.31 ms for station B.
+
+```{=html}
+<iframe class="cr-sim" loading="lazy" title="Crystal set in CircuitJS"
+  src="https://www.falstad.com/circuit/circuitjs.html?ctz=CQAgjOCmC0Bs4AYB0AmEBWBGNfTMYAUAG7hhroCcaBFKAHCFhCgm1gCxPfLoll1GtEB1hdm4SrDbhuYJOgDsCRVIDMKWKo70p8Xv2GiuRmRNYcZELNHlKV6zdt2x9Cw+RFXPatftma7CI8TO6kwr7wwiiKaOboYFZyCsqqsBpalDp6oXzhnjE0BQiM5rCUSTZ2qY6Z2a65hADmAhjUrbAo4oQADiKMrIw6bTRMhADu-SCDrTMIE1NURRTt85PRJa1gHN0ATls70+hRh5zKbAsox+CHkTfdADYgd9tcd0s8SAjWhADGImATlwOICRtxYEhfDBKDxCPsOFJ7iJER8sChWOwFi9DiCgWNJrikQi8fMACbIvHSISHGgAOTUHD+ICpSJZqOe0Nh+2UJkOPLBzHYF0mLNeIH5YrWrQ+71WWL8YMJqIWSvaxIFKpR7TZcpFmw+-OVAA9wBpkWg1DIEWgTIwAMoAFwAhg6AJYAewAdgAdADOAEFCCawGaEhaZGHgsU-QBrAASAC8ADR+ywIP2Jv0Or2QIOm8NYS2Fq3ge3Ot1ev0AITzIYtrGeMg0nHAaE0scTKd9FXTvszvuzntzweu5DR0lbLc8Ts9Dsgns9Trzakwk5EyjXJjQDoArkPSX7fq7dr8d66HXn0A2x8yrA2tyBSZA579s7s87B6MwG4oJzeHz0AAWOa+nmljMmI4oyK4wKtiAdq-E6DyQAevoAGa7JAACOO7zkekC+gAXH6Tp+phSF+r6z5+uM7q7DGvokQ6fq8LYSCwH6ACy-bjOegF+mo0AcB2CYkTupIekghDuuKzxxACCA0FgyDsNYsgznOC5LjJ2xydwIKKdgKlsBApkgLu+6Hsep7ntJ0yFvJBkUKEqnTLIQEgYQajUtwKAKJyYAwIwAAqe6up6TSHk6PROkeb5eUIMJovgyXQIwAAiz6QK+dFRTFcV0YQQA"></iframe>
+<p style="font-size:.85rem;opacity:.75">If the simulation does not appear, <a href="https://www.falstad.com/circuit/circuitjs.html?ctz=CQAgjOCmC0Bs4AYB0AmEBWBGNfTMYAUAG7hhroCcaBFKAHCFhCgm1gCxPfLoll1GtEB1hdm4SrDbhuYJOgDsCRVIDMKWKo70p8Xv2GiuRmRNYcZELNHlKV6zdt2x9Cw+RFXPatftma7CI8TO6kwr7wwiiKaOboYFZyCsqqsBpalDp6oXzhnjE0BQiM5rCUSTZ2qY6Z2a65hADmAhjUrbAo4oQADiKMrIw6bTRMhADu-SCDrTMIE1NURRTt85PRJa1gHN0ATls70+hRh5zKbAsox+CHkTfdADYgd9tcd0s8SAjWhADGImATlwOICRtxYEhfDBKDxCPsOFJ7iJER8sChWOwFi9DiCgWNJrikQi8fMACbIvHSISHGgAOTUHD+ICpSJZqOe0Nh+2UJkOPLBzHYF0mLNeIH5YrWrQ+71WWL8YMJqIWSvaxIFKpR7TZcpFmw+-OVAA9wBpkWg1DIEWgTIwAMoAFwAhg6AJYAewAdgAdADOAEFCCawGaEhaZGHgsU-QBrAASAC8ADR+ywIP2Jv0Or2QIOm8NYS2Fq3ge3Ot1ev0AITzIYtrGeMg0nHAaE0scTKd9FXTvszvuzntzweu5DR0lbLc8Ts9Dsgns9Trzakwk5EyjXJjQDoArkPSX7fq7dr8d66HXn0A2x8yrA2tyBSZA579s7s87B6MwG4oJzeHz0AAWOa+nmljMmI4oyK4wKtiAdq-E6DyQAevoAGa7JAACOO7zkekC+gAXH6Tp+phSF+r6z5+uM7q7DGvokQ6fq8LYSCwH6ACy-bjOegF+mo0AcB2CYkTupIekghDuuKzxxACCA0FgyDsNYsgznOC5LjJ2xydwIKKdgKlsBApkgLu+6Hsep7ntJ0yFvJBkUKEqnTLIQEgYQajUtwKAKJyYAwIwAAqe6up6TSHk6PROkeb5eUIMJovgyXQIwAAiz6QK+dFRTFcV0YQQA" target="_blank" rel="noopener">open it in a new tab</a>. Use the Simulation Speed slider if it runs slowly.</p>
+```
+
+Things to try:
+
+- **Listen to station A.** The *phones* scope shows the 400 Hz tone, with a little 20 kHz ripple riding on it. The *tuned circuit* scope shows the RF with its envelope, slightly disturbed by station B leaking through.
+- **Tune to station B.** Drag the *Tuning capacitor* slider to about 3.75 nF. The tone changes to 900 Hz. Halfway between, you get both stations at once, a direct view of the poor selectivity from the tuned-circuit section.
+- **Make diagonal clipping happen.** Move the *Detector capacitor* slider towards 20 nF. The output can no longer follow the troughs of the envelope, and station B's faster tone suffers first.
+- **Make ripple.** Move the *Detector capacitor* slider towards its minimum. The output now carries a large share of the carrier.
+- **Weaken the signal.** Double-click the 47k antenna resistor and change it to 1.5 MΩ. The amplitude across the tuned circuit falls by a factor of about six, but the audio at the phones falls by more than a hundred: the detector has dropped below its knee into the square-law region. (The tuned circuit is also less heavily loaded by the antenna, so station B intrudes less. Sensitivity and selectivity trade against each other again.)
+
+## What the crystal set cannot do
+
+The crystal set does three things with no power supply at all: it selects, it rectifies, and it recovers the audio. Its limits are the subject of the rest of the series.
+
+- **Sensitivity.** Every microwatt in the earpiece came from the antenna, and below a few tenths of a volt the detector falls into its square-law region and the output collapses.
+- **Selectivity.** The detector and antenna load the tuned circuit, so its $Q$ is far too low to separate stations 9 kHz apart.
+- **Fidelity at low levels.** A square-law detector distorts, and makes weak stations disproportionately weak.
+
+All three come down to the lack of gain. Part 2 adds an amplifier ahead of the detector, so that the tuned circuits can be isolated from the load and the detector is driven above its knee, and runs straight into the next problem: several tuned circuits must be tuned together, and they must track each other across the band.
+
+## Reproducing this post
+
+The models are in [`radio.js`](radio.js) beside this post, written as a small ES module and called from Observable JS cells: the AM spectrum, the tuned-circuit response, the Bessel-function transfer curve, the time-domain detector simulation, and the averaged receiver behind the player. The player's interface and Web Audio code are in [`receiver.js`](receiver.js); the two clips in `audio/` were cut to forty seconds, mixed to mono and band-limited to 4.5 kHz with `ffmpeg`, as an AM transmitter would. The schematic is drawn with TikZ/`circuitikz` and the CircuitJS circuit is generated by a script; both are in [`src/crystal_radio`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/crystal_radio):
+
+| File | Role |
+|---|---|
+| [`circuits/crystal_set.tex`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/crystal_radio/circuits/crystal_set.tex) | Schematic source (TikZ/`circuitikz`). |
+| [`circuits/build.sh`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/crystal_radio/circuits/build.sh) | Compiles the schematics to PDF and SVG and copies the SVGs into the posts. |
+| [`circuitjs/gen_circuit.js`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/crystal_radio/circuitjs/gen_circuit.js) | Generates the CircuitJS circuit and its `?ctz=` link. |
+| [`circuitjs/crystal_set.txt`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/crystal_radio/circuitjs/crystal_set.txt) | The CircuitJS circuit as text (*File > Import From Text*). |
+
+The time-domain simulation and the Bessel-function result agree to better than 0.2 % across amplitudes from 10 mV to 3 V, which is a useful check on both.

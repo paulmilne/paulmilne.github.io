@@ -1,0 +1,55 @@
+\documentclass[border=6pt]{standalone}
+\usepackage[siunitx,american]{circuitikz}
+\usetikzlibrary{calc}
+\begin{document}
+\begin{circuitikz}[line width=0.6pt]
+  % ---- front end ----
+  \draw (0,8.2) node[antenna] {} to[C, l={$C_a$}] (0,6) -- (1.4,6);
+  \draw (1.4,6) to[L, l_={$L_1$}] (1.4,0);
+  \draw (1.4,6) -- (2.8,6) to[vC, l={$C_1$}] (2.8,0);
+  \draw (1.4,6) node[circ] {} (2.8,6) node[circ] {};
+  \node[gray, font=\small] at (2.1,6.5) {front end};
+
+  % ---- mixer ----
+  \draw (2.8,6) -- (4.2,6) node[mixer, anchor=west] (M) {};
+  \node[above, font=\small] at ($(M.north)+(0,0.1)$) {mixer};
+
+  % ---- local oscillator tuned circuit, tracked by padder and trimmer ----
+  \draw (M.south) -- ($(M.south |- 0,4.6)$) coordinate (T);
+  \draw (T) -- (4.3,4.6) to[L, l={$L_2$}] (4.3,1.6);
+  \draw (T) -- (5.8,4.6) to[C, l={$C_p$ padder}] (5.8,3.1) coordinate (Mn) to[vC, l_={$C_2$}] (5.8,1.6);
+  \draw (Mn) node[circ] {} -- (7.2,3.1) to[C, l={$C_t$ trimmer}] (7.2,1.6) -- (4.3,1.6);
+  \draw (5.8,1.6) node[circ] {} -- (5.8,0);
+  \node[gray, font=\small, align=center] at (5.8,1.0) {local oscillator\\ ($C_1$ and $C_2$ ganged)};
+
+  % ---- IF transformer ----
+  \draw (M.east) -- (9.6,6) coordinate (I1);
+  \draw (I1) to[L, l_={$L_3$}] (I1 |- 0,0);
+  \draw (I1) -- ++(1.2,0) coordinate (I1c) to[C, l={$C_3$}] (I1c |- 0,0);
+  \draw (I1c) -- ++(0.4,0) to[C, l={$C_k$}] ++(1.4,0) coordinate (I2);
+  \draw (I2) to[L, l_={$L_4$}] (I2 |- 0,0);
+  \draw (I2) -- ++(1.2,0) coordinate (I2c) to[C, l={$C_4$}] (I2c |- 0,0);
+  \draw (I1) node[circ] {} (I1c) node[circ] {} (I2) node[circ] {} (I2c) node[circ] {};
+  \node[gray, font=\small] at ($(I1)!0.5!(I2c)+(0,0.9)$) {IF transformer, 455 kHz};
+
+  % ---- IF amplifier ----
+  \draw (I2c) -- ++(0.6,0) to[amp, l_={IF amp}, name=A1] ++(1.8,0) coordinate (AO);
+
+  % ---- detector, volume, audio ----
+  \draw (AO) -- ++(0.4,0) to[D*, l={$D$}] ++(1.6,0) coordinate (DO);
+  \draw (DO) node[circ] {} to[C, l_={$C_\mathrm{d}$}] (DO |- 0,0);
+  \draw (DO) -- ++(1.8,0) coordinate (VR) to[pR, l_={volume}, n=pot] (VR |- 0,0);
+  \draw (pot.wiper) -- ++(0.6,0) to[amp, l={audio}] ++(1.8,0) coordinate (SP);
+  \node[right, font=\small] at (SP) {to speaker};
+
+  % ---- AGC ----
+  \path (A1.center) ++(0,1.8) coordinate (AN);
+  \draw (DO) -- (DO |- AN) to[R, l={$R_\mathrm{agc}$}] (AN);
+  \draw (AN) node[circ] {} to[C, l_={$C_\mathrm{agc}$}] ++(0,1.4) node[ground, rotate=180] {};
+  \draw[-latex] (AN) -- ($(A1.center)+(0,0.55)$);
+  \node[font=\small, anchor=east] at ($(AN)+(-0.15,-0.6)$) {AGC bias};
+
+  % ---- ground ----
+  \draw (-0.2,0) node[ground] {} -- (VR |- 0,0);
+\end{circuitikz}
+\end{document}

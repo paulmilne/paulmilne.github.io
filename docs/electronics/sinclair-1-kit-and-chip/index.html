@@ -1,0 +1,1505 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.7.29">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Paul Milne">
+<meta name="dcterms.date" content="2026-11-25">
+<meta name="description" content="The first of two posts on the Sinclair Scientific, the calculator Sinclair Radionics sold as a kit in 1974. The history and prices against the HP-35, the board, and the architecture of the TMS0805: 11-bit instructions with built-in masks and constants, three 11-digit BCD registers, a single condition bit and no subroutine calls. How a number is stored, why there is no Enter key, how multiplication and division are done by counting, and how one scan register multiplexes both the LED display and the keyboard. With a register-level model of the calculator that runs in the browser.">
+
+<title>The Sinclair Scientific, Part 1: A Scientific Calculator on a Four-Function Chip – math-blog</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+/* CSS for citations */
+div.csl-bib-body { }
+div.csl-entry {
+  clear: both;
+  margin-bottom: 0em;
+}
+.hanging-indent div.csl-entry {
+  margin-left:2em;
+  text-indent:-2em;
+}
+div.csl-left-margin {
+  min-width:2em;
+  float:left;
+}
+div.csl-right-inline {
+  margin-left:2em;
+  padding-left:1em;
+}
+div.csl-indent {
+  margin-left: 2em;
+}</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-0815c480559380816a4d1ea211a47e91.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-c1fac2584b48ed01fb6e278e36375074.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script type="module" src="../../site_libs/quarto-ojs/quarto-ojs-runtime.js"></script>
+<link href="../../site_libs/quarto-ojs/quarto-ojs.css" rel="stylesheet">
+<script data-goatcounter="https://pmilne.goatcounter.com/count" async="" src="//gc.zgo.at/count.js"></script>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN") {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content="The Sinclair Scientific, Part 1: A Scientific Calculator on a Four-Function Chip – math-blog">
+<meta property="og:description" content="The first of two posts on the Sinclair Scientific, the calculator Sinclair Radionics sold as a kit in 1974. The history and prices against the HP-35, the board, and the architecture of the TMS0805: 11-bit instructions with built-in masks and constants, three 11-digit BCD registers, a single condition bit and no subroutine calls. How a number is stored, why there is no Enter key, how multiplication and division are done by counting, and how one scan register multiplexes both the LED display and the keyboard. With a register-level model of the calculator that runs in the browser.">
+<meta property="og:image" content="https://paulmilne.github.io/electronics/sinclair-1-kit-and-chip/board.png">
+<meta property="og:site_name" content="math-blog">
+<meta property="og:image:height" content="860">
+<meta property="og:image:width" content="1520">
+<meta name="twitter:title" content="The Sinclair Scientific, Part 1: A Scientific Calculator on a Four-Function Chip – math-blog">
+<meta name="twitter:description" content="The first of two posts on the Sinclair Scientific, the calculator Sinclair Radionics sold as a kit in 1974. The history and prices against the HP-35, the board, and the architecture of the TMS0805: 11-bit instructions with built-in masks and constants, three 11-digit BCD registers, a single condition bit and no subroutine calls. How a number is stored, why there is no Enter key, how multiplication and division are done by counting, and how one scan register multiplexes both the LED display and the keyboard. With a register-level model of the calculator that runs in the browser.">
+<meta name="twitter:image" content="https://paulmilne.github.io/electronics/sinclair-1-kit-and-chip/board.png">
+<meta name="twitter:image-height" content="860">
+<meta name="twitter:image-width" content="1520">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+
+<body class="nav-fixed quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top quarto-banner">
+    <nav class="navbar navbar-expand-xl " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">math-blog</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../index.html"> 
+<span class="menu-text">Posts</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../explainers/index.html"> 
+<span class="menu-text">Explainers</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../papers/index.html"> 
+<span class="menu-text">Papers</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-maths" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Maths</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-maths">    
+        <li>
+    <a class="dropdown-item" href="../../maths/index.html">
+ <span class="dropdown-text">Group Theory</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../probability/index.html">
+ <span class="dropdown-text">Probability</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../geb/index.html">
+ <span class="dropdown-text">GEB</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../intelligence/index.html">
+ <span class="dropdown-text">Intelligence</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../complexity/index.html">
+ <span class="dropdown-text">Complexity</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-physics--space" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Physics &amp; Space</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-physics--space">    
+        <li>
+    <a class="dropdown-item" href="../../cosmology/index.html">
+ <span class="dropdown-text">Cosmology</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../astronomy/index.html">
+ <span class="dropdown-text">Astronomy</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../space/index.html">
+ <span class="dropdown-text">Space</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../mechanics/index.html">
+ <span class="dropdown-text">Mechanics</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-engineering" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Engineering</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-engineering">    
+        <li>
+    <a class="dropdown-item" href="../../electronics/index.html">
+ <span class="dropdown-text">Electronics</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../ai/index.html">
+ <span class="dropdown-text">AI</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../../economics/index.html"> 
+<span class="menu-text">Economics</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../sci-fi/index.html"> 
+<span class="menu-text">Sci-Fi</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../advent/index.html"> 
+<span class="menu-text">Advent</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../about.html"> 
+<span class="menu-text">About</span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://www.linkedin.com/in/paulmilne/"> <i class="bi bi-linkedin" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/paulmilne"> <i class="bi bi-github" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<header id="title-block-header" class="quarto-title-block default page-columns page-full">
+  <div class="quarto-title-banner page-columns page-full">
+    <div class="quarto-title column-body">
+      <h1 class="title">The Sinclair Scientific, Part 1: A Scientific Calculator on a Four-Function Chip</h1>
+            <p class="subtitle lead">The 1974 kit, what is on its circuit board, and the Texas Instruments TMS0805 inside it: 320 words of program, three decimal registers, a display that lights one digit at a time, and arithmetic without a multiplier</p>
+                  <div>
+        <div class="description">
+          The first of two posts on the Sinclair Scientific, the calculator Sinclair Radionics sold as a kit in 1974. The history and prices against the HP-35, the board, and the architecture of the TMS0805: 11-bit instructions with built-in masks and constants, three 11-digit BCD registers, a single condition bit and no subroutine calls. How a number is stored, why there is no Enter key, how multiplication and division are done by counting, and how one scan register multiplexes both the LED display and the keyboard. With a register-level model of the calculator that runs in the browser.
+        </div>
+      </div>
+                          <div class="quarto-categories">
+                <div class="quarto-category">electronics</div>
+                <div class="quarto-category">calculators</div>
+                <div class="quarto-category">microcontrollers</div>
+                <div class="quarto-category">sinclair-scientific</div>
+              </div>
+                  </div>
+  </div>
+    
+  
+  <div class="quarto-title-meta">
+
+      <div>
+      <div class="quarto-title-meta-heading">Author</div>
+      <div class="quarto-title-meta-contents">
+               <p>Paul Milne </p>
+            </div>
+    </div>
+      
+      <div>
+      <div class="quarto-title-meta-heading">Published</div>
+      <div class="quarto-title-meta-contents">
+        <p class="date">November 25, 2026</p>
+      </div>
+    </div>
+    
+      
+    </div>
+    
+  
+  </header><div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#a-scientific-calculator-for-49.95" id="toc-a-scientific-calculator-for-49.95" class="nav-link active" data-scroll-target="#a-scientific-calculator-for-49.95">1974: a scientific calculator for £49.95</a></li>
+  <li><a href="#what-is-on-the-board" id="toc-what-is-on-the-board" class="nav-link" data-scroll-target="#what-is-on-the-board">What is on the board</a>
+  <ul class="collapse">
+  <li><a href="#the-circuit" id="toc-the-circuit" class="nav-link" data-scroll-target="#the-circuit">The circuit</a></li>
+  </ul></li>
+  <li><a href="#inside-the-tms0805" id="toc-inside-the-tms0805" class="nav-link" data-scroll-target="#inside-the-tms0805">Inside the TMS0805</a>
+  <ul class="collapse">
+  <li><a href="#how-fast-it-runs" id="toc-how-fast-it-runs" class="nav-link" data-scroll-target="#how-fast-it-runs">How fast it runs</a></li>
+  </ul></li>
+  <li><a href="#how-a-number-is-stored" id="toc-how-a-number-is-stored" class="nav-link" data-scroll-target="#how-a-number-is-stored">How a number is stored</a>
+  <ul class="collapse">
+  <li><a href="#no-enter-key" id="toc-no-enter-key" class="nav-link" data-scroll-target="#no-enter-key">No Enter key</a></li>
+  </ul></li>
+  <li><a href="#arithmetic-by-counting" id="toc-arithmetic-by-counting" class="nav-link" data-scroll-target="#arithmetic-by-counting">Arithmetic by counting</a></li>
+  <li><a href="#a-display-that-only-ever-lights-one-digit" id="toc-a-display-that-only-ever-lights-one-digit" class="nav-link" data-scroll-target="#a-display-that-only-ever-lights-one-digit">A display that only ever lights one digit</a></li>
+  <li><a href="#next" id="toc-next" class="nav-link" data-scroll-target="#next">Next: the functions</a></li>
+  <li><a href="#reproducing-this-post" id="toc-reproducing-this-post" class="nav-link" data-scroll-target="#reproducing-this-post">Reproducing this post</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content quarto-banner-title-block page-columns page-full" id="quarto-document-content">
+
+
+
+
+
+<style>
+.sc-panel { border: 1px solid var(--bs-border-color, #ddd); border-radius: 8px; padding: .6rem .8rem; margin: .75rem 0; min-width: 0; }
+.sc-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .4rem 1rem; font-variant-numeric: tabular-nums; margin: .4rem 0; }
+.sc-kpis .k { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; opacity: .65; }
+.sc-kpis .v { font-size: 1.1rem; font-weight: 650; }
+.sc-kpis .s { font-size: .76rem; opacity: .7; }
+table.sc-trace { font-size: .82rem; font-variant-numeric: tabular-nums; width: 100%; }
+table.sc-trace td, table.sc-trace th { padding: .15rem .4rem; vertical-align: middle; }
+table.sc-trace .sc-reg { font-size: .74rem; margin: 0; }
+table.sc-trace .sc-d { width: 1.1em; margin-right: 0; }
+table.sc-trace .sc-rn { display: none; }
+table.sc-layout td { text-align: center; padding: .2rem .45rem; font-variant-numeric: tabular-nums; }
+.bg-s { background: #f4d6d6; } .bg-es { background: #f6e3c4; } .bg-e { background: #fbf0c0; } .bg-m { background: #d6e7f4; } .bg-x { background: #eee; color: #888; }
+.sc-lg span { padding: 0 .35em; border-radius: 3px; }
+table.sc-trace code { white-space: nowrap; }
+.sc-mux { width: 100%; max-width: 560px; height: auto; background: #1b1b1f; border-radius: 8px; display: block; }
+span.math.display { display: block; overflow-x: auto; max-width: 100%; }
+</style>
+<div class="cell hidden">
+<div class="sourceCode cell-code hidden" id="cb1" data-startfrom="46" data-source-offset="-0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 45;"><span id="cb1-46"><a href="#cb1-46" aria-hidden="true" tabindex="-1"></a>S <span class="op">=</span> <span class="im">import</span>(<span class="kw">new</span> <span class="fu">URL</span>(<span class="st">"sinclair.js"</span><span class="op">,</span> <span class="bu">document</span><span class="op">.</span><span class="at">baseURI</span>)<span class="op">.</span><span class="at">href</span>)</span>
+<span id="cb1-47"><a href="#cb1-47" aria-hidden="true" tabindex="-1"></a>CU <span class="op">=</span> <span class="im">import</span>(<span class="kw">new</span> <span class="fu">URL</span>(<span class="st">"calcui.js"</span><span class="op">,</span> <span class="bu">document</span><span class="op">.</span><span class="at">baseURI</span>)<span class="op">.</span><span class="at">href</span>)</span>
+<span id="cb1-48"><a href="#cb1-48" aria-hidden="true" tabindex="-1"></a>cssOnce <span class="op">=</span> { <span class="kw">const</span> s <span class="op">=</span> <span class="bu">document</span><span class="op">.</span><span class="fu">createElement</span>(<span class="st">"style"</span>)<span class="op">;</span> s<span class="op">.</span><span class="at">textContent</span> <span class="op">=</span> CU<span class="op">.</span><span class="at">CSS</span><span class="op">;</span> <span class="bu">document</span><span class="op">.</span><span class="at">head</span><span class="op">.</span><span class="fu">appendChild</span>(s)<span class="op">;</span> <span class="cf">return</span> <span class="kw">true</span><span class="op">;</span> }</span>
+<span id="cb1-49"><a href="#cb1-49" aria-hidden="true" tabindex="-1"></a>fmt <span class="op">=</span> (x<span class="op">,</span> d <span class="op">=</span> <span class="dv">0</span>) <span class="kw">=&gt;</span> x<span class="op">.</span><span class="fu">toLocaleString</span>(<span class="st">"en-GB"</span><span class="op">,</span> {<span class="dt">maximumFractionDigits</span><span class="op">:</span> d<span class="op">,</span> <span class="dt">minimumFractionDigits</span><span class="op">:</span> d})</span>
+<span id="cb1-50"><a href="#cb1-50" aria-hidden="true" tabindex="-1"></a>keyName <span class="op">=</span> k <span class="kw">=&gt;</span> ({<span class="dt">up</span><span class="op">:</span> <span class="st">"▲"</span><span class="op">,</span> <span class="dt">down</span><span class="op">:</span> <span class="st">"▼"</span><span class="op">,</span> <span class="dt">x</span><span class="op">:</span> <span class="st">"×"</span><span class="op">,</span> <span class="st">"/"</span><span class="op">:</span> <span class="st">"÷"</span><span class="op">,</span> <span class="st">"-"</span><span class="op">:</span> <span class="st">"−"</span>})[k] <span class="op">??</span> k</span>
+<span id="cb1-51"><a href="#cb1-51" aria-hidden="true" tabindex="-1"></a>parseKeys <span class="op">=</span> s <span class="kw">=&gt;</span> s<span class="op">.</span><span class="fu">trim</span>()<span class="op">.</span><span class="fu">split</span>(<span class="ss">/</span><span class="sc">\s+</span><span class="ss">/</span>)<span class="op">.</span><span class="fu">filter</span>(<span class="bu">Boolean</span>)<span class="op">.</span><span class="fu">map</span>(k <span class="kw">=&gt;</span></span>
+<span id="cb1-52"><a href="#cb1-52" aria-hidden="true" tabindex="-1"></a>  ({<span class="st">"▲"</span><span class="op">:</span> <span class="st">"up"</span><span class="op">,</span> <span class="st">"^"</span><span class="op">:</span> <span class="st">"up"</span><span class="op">,</span> <span class="st">"u"</span><span class="op">:</span> <span class="st">"up"</span><span class="op">,</span> <span class="st">"▼"</span><span class="op">:</span> <span class="st">"down"</span><span class="op">,</span> <span class="st">"v"</span><span class="op">:</span> <span class="st">"down"</span><span class="op">,</span> <span class="st">"d"</span><span class="op">:</span> <span class="st">"down"</span><span class="op">,</span> <span class="st">"×"</span><span class="op">:</span> <span class="st">"x"</span><span class="op">,</span> <span class="st">"*"</span><span class="op">:</span> <span class="st">"x"</span><span class="op">,</span> <span class="st">"÷"</span><span class="op">:</span> <span class="st">"/"</span><span class="op">,</span> <span class="st">"−"</span><span class="op">:</span> <span class="st">"-"</span><span class="op">,</span> <span class="st">"e"</span><span class="op">:</span> <span class="st">"E"</span><span class="op">,</span> <span class="st">"c"</span><span class="op">:</span> <span class="st">"C"</span>})[k] <span class="op">??</span> k)</span>
+<span id="cb1-53"><a href="#cb1-53" aria-hidden="true" tabindex="-1"></a>  <span class="op">.</span><span class="fu">filter</span>(k <span class="kw">=&gt;</span> <span class="ss">/</span><span class="sc">^([0-9]|</span><span class="ss">E</span><span class="sc">|</span><span class="ss">C</span><span class="sc">|\+|</span><span class="ss">-</span><span class="sc">|</span><span class="ss">x</span><span class="sc">|\/|</span><span class="ss">up</span><span class="sc">|</span><span class="ss">down</span><span class="sc">)$</span><span class="ss">/</span><span class="op">.</span><span class="fu">test</span>(k))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display hidden">
+<div>
+<div id="ojs-cell-1-1" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display hidden">
+<div>
+<div id="ojs-cell-1-2" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display hidden">
+<div>
+<div id="ojs-cell-1-3" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display hidden">
+<div>
+<div id="ojs-cell-1-4" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display hidden">
+<div>
+<div id="ojs-cell-1-5" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display hidden">
+<div>
+<div id="ojs-cell-1-6" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+</div>
+<div class="callout callout-style-simple callout-note">
+<div class="callout-body d-flex">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-body-container">
+<p><strong>Paul: your story goes here.</strong> When and where you built the kit, how long it took, whether it worked first time, and what you used it for.</p>
+</div>
+</div>
+</div>
+<div id="fig-front" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-front-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="sinclair_scientific_front.jpg" class="img-fluid figure-img" style="width:38.0%">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-front-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;1: The Sinclair Scientific. Beside the display are the constants it has no keys for, ready to be typed in: one radian in degrees, ln 10, <em>e</em> and π. The four keys in the right-hand column are the operations, and after ▲ or ▼ they become the eight scientific functions.
+</figcaption>
+</figure>
+</div>
+<p>A few years after <a href="../radio-1-crystal-set/">the crystal set</a>, I built a calculator from a kit: the Sinclair Scientific, which Sinclair Radionics sold from 1974 both ready-made and as a kit. It is a remarkable piece of engineering, though not for its hardware, which is a single Texas Instruments chip, a display, a keyboard and a few parts for the power supply. The chip was designed for a four-function calculator. Its program memory holds 320 instructions, and Texas Instruments’ own engineers thought a scientific calculator on it was impossible. Sinclair’s Nigel Searle fitted sine, cosine, tangent, their inverses, logarithms and antilogarithms into that space by giving up speed and accuracy, and the result sold for a fraction of the price of anything else that could do the same <span class="citation" data-cites="shirriff-sinclair wiki-sinclair">(<a href="#ref-shirriff-sinclair" role="doc-biblioref">Shirriff 2013a</a>; <a href="#ref-wiki-sinclair" role="doc-biblioref">Wikipedia n.d.</a>)</span>.</p>
+<p>This series takes the calculator apart in two stages:</p>
+<ol type="1">
+<li><strong>The kit and the chip</strong> (this post): the history, the board, and the architecture of the TMS0805; how numbers are stored, why there is no Enter key, how the chip multiplies and divides with no multiplier, and how one scan register runs both the display and the keyboard.</li>
+<li><a href="../sinclair-2-functions/"><strong>Scientific functions in 320 instructions</strong></a>: the algorithms for the trigonometric functions and logarithms, where their errors come from, why they are so slow, and their bugs, with a working calculator to try.</li>
+</ol>
+<p>Everything here rests on Ken Shirriff’s reverse engineering of the calculator in 2013, which recovered the program in the chip’s read-only memory (ROM) and explained it line by line <span class="citation" data-cites="shirriff-sinclair">(<a href="#ref-shirriff-sinclair" role="doc-biblioref">Shirriff 2013a</a>)</span>. The interactive parts of both posts use a model of the calculator written for this series: it carries out the same operations on the same three decimal registers, in the same order, as the program in the ROM. I checked it against an instruction-level emulation of the original program on 4,200 calculations, covering every function across its working range and the four arithmetic operations, and the displayed results agree digit for digit (see <a href="#reproducing-this-post">Reproducing this post</a>).</p>
+<section id="a-scientific-calculator-for-49.95" class="level2">
+<h2 class="anchored" data-anchor-id="a-scientific-calculator-for-49.95">1974: a scientific calculator for £49.95</h2>
+<p>Hewlett-Packard launched the first pocket scientific calculator, the HP-35, in 1972. It used five chips, took twenty engineers two years and about a million dollars to develop, and cost $395 <span class="citation" data-cites="shirriff-sinclair">(<a href="#ref-shirriff-sinclair" role="doc-biblioref">Shirriff 2013a</a>)</span>. HP’s engineers put a great deal of work into accuracy: the HP-35’s scientific functions are good to between 7 and 11 digits <span class="citation" data-cites="shirriff-sinclair cochran-hp35">(<a href="#ref-shirriff-sinclair" role="doc-biblioref">Shirriff 2013a</a>; <a href="#ref-cochran-hp35" role="doc-biblioref">Cochran 1972</a>)</span>.</p>
+<p>Clive Sinclair wanted a scientific calculator that would undercut it by a wide margin. The story, as Shirriff tells it, is that Texas Instruments offered Sinclair a chip from its TMS0800 family, the parts used in its own simple four-function calculators, and Sinclair asked whether it could be made to do scientific functions. TI’s engineers said no: the chip could barely manage four-function arithmetic. Nigel Searle, who had a PhD in mathematics, wrote the program in a few days, in a hotel room in Texas <span class="citation" data-cites="shirriff-sinclair">(<a href="#ref-shirriff-sinclair" role="doc-biblioref">Shirriff 2013a</a>)</span>. The key decision was to accept about three significant figures, roughly what a slide rule gives, and to let some functions take many seconds. That made very simple algorithms possible, and they fitted.</p>
+<div id="tbl-prices" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-prices-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;1: The price of a scientific calculator, 1972–1976. Sources disagree on the US launch price of the assembled Sinclair (figures between $99.95 and $139.95 appear), so it is left out.
+</figcaption>
+<div aria-describedby="tbl-prices-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Date</th>
+<th>Calculator</th>
+<th>Price</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1972</td>
+<td>HP-35, assembled (US)</td>
+<td>$395</td>
+<td><span class="citation" data-cites="shirriff-sinclair">(<a href="#ref-shirriff-sinclair" role="doc-biblioref">Shirriff 2013a</a>)</span></td>
+</tr>
+<tr class="even">
+<td>1974</td>
+<td>Sinclair Scientific, assembled (UK)</td>
+<td>£49.95</td>
+<td><span class="citation" data-cites="wiki-sinclair">(<a href="#ref-wiki-sinclair" role="doc-biblioref">Wikipedia n.d.</a>)</span></td>
+</tr>
+<tr class="odd">
+<td>January 1975</td>
+<td>Sinclair Scientific kit (US)</td>
+<td>$49.95</td>
+<td><span class="citation" data-cites="wiki-sinclair">(<a href="#ref-wiki-sinclair" role="doc-biblioref">Wikipedia n.d.</a>)</span></td>
+</tr>
+<tr class="even">
+<td>December 1975</td>
+<td>Sinclair Scientific kit (UK)</td>
+<td>£9.95</td>
+<td><span class="citation" data-cites="wiki-sinclair chc-board">(<a href="#ref-wiki-sinclair" role="doc-biblioref">Wikipedia n.d.</a>; <a href="#ref-chc-board" role="doc-biblioref">Centre for Computing History n.d.</a>)</span></td>
+</tr>
+<tr class="odd">
+<td>July 1976</td>
+<td>Sinclair Scientific (UK)</td>
+<td>£7</td>
+<td><span class="citation" data-cites="wiki-sinclair">(<a href="#ref-wiki-sinclair" role="doc-biblioref">Wikipedia n.d.</a>)</span></td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p>The kit came as eight groups of components and a carrying case, with an advertised build time of about three hours using a soldering iron and a pair of cutters <span class="citation" data-cites="wiki-sinclair">(<a href="#ref-wiki-sinclair" role="doc-biblioref">Wikipedia n.d.</a>)</span>. Its price fell by a factor of five in two years, which says as much about the calculator market of the mid-1970s as about Sinclair.</p>
+</section>
+<section id="what-is-on-the-board" class="level2 page-columns page-full">
+<h2 class="anchored" data-anchor-id="what-is-on-the-board">What is on the board</h2>
+<p>There is not much. The heart is the TMS0805, marked TMS0805NC, in a 28-pin package. Two smaller Texas Instruments chips, labelled only IFC1 and IFC2, drive the display and the power supply. A Bowmar LED display sits along one edge, and there are a coil, three diodes, three electrolytic capacitors and five resistors. Four AAA cells provide the power, and at rest the calculator draws about 35 mA <span class="citation" data-cites="hackaday-teardown">(<a href="#ref-hackaday-teardown" role="doc-biblioref">List 2017</a>)</span>. The board is hand-laid-out, with the flowing tracks of the period.</p>
+<div id="fig-board-photo" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-board-photo-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="sinclair_scientific_back_cover_off.jpg" class="img-fluid figure-img" style="width:100.0%">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-board-photo-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;2: The circuit board with the back cover off. The battery contacts are on the left; the large chip in the middle is the TMS0805NC, with the date code 7418, the 18th week of 1974. To its right are the two driver chips IFC2 (top) and IFC1, the coil L1 (the black cylinder at the top), the three electrolytic capacitors, and the display’s connections along the right-hand edge.
+</figcaption>
+</figure>
+</div>
+<div id="fig-underside" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-underside-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="sinclair_scientific_front_cover_off.jpg" class="img-fluid figure-img" style="width:90.0%">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-underside-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;3: The other side, with the front cover off. The bubble display’s lenses are on the left, and the keyboard plate on the right. The key contacts are on this side of the board, between it and the plate, so the plate presses straight onto the circuit <span class="citation" data-cites="wilson-repair">(<a href="#ref-wilson-repair" role="doc-biblioref">Wilson 2022</a>)</span>.
+</figcaption>
+</figure>
+</div>
+<div id="fig-board" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-board-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="board.svg" class="img-fluid figure-img" style="width:100.0%">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-board-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;4: Block diagram of the Sinclair Scientific. The TMS0805 does everything: it holds the program, does the arithmetic and drives the display and keyboard through the same ten scan lines. IFC2 runs the power supply’s inverter and IFC1 drives the display’s digits.
+</figcaption>
+</figure>
+</div>
+<section id="the-circuit" class="level3 page-columns page-full">
+<h3 class="anchored" data-anchor-id="the-circuit">The circuit</h3>
+<p><a href="#fig-schematic" class="quarto-xref">Figure&nbsp;5</a> redraws the complete circuit from the schematic in Sinclair’s assembly manual. I worked from the copy Adam Wilson published with his repair and restoration of a Sinclair Scientific <span class="citation" data-cites="wilson-repair">(<a href="#ref-wilson-repair" role="doc-biblioref">Wilson 2022</a>)</span>, which comes from a scan of the manual by the Datamath Calculator Museum <span class="citation" data-cites="datamath">(<a href="#ref-datamath" role="doc-biblioref">Woerner, n.d.</a>)</span>. Component values are from the manual’s parts list, which Wilson also reproduces, and the power-supply voltages are his measurements. The drawing is simplified: instead of running every one of the scan and segment wires across the page, it uses net labels, so pins with the same label are connected.</p>
+<div id="fig-schematic" class="quarto-float quarto-figure quarto-figure-center anchored page-columns page-full">
+<figure class="quarto-float quarto-float-fig figure page-columns page-full">
+<div aria-describedby="fig-schematic-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca" class="page-columns page-full">
+<img src="schematic.svg" class="img-fluid figure-img column-page">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-schematic-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;5: Schematic of the Sinclair Scientific, redrawn and simplified from the kit manual’s schematic as published by Wilson (2022), from the Datamath Calculator Museum’s scan. Component values are from the manual’s parts list.
+</figcaption>
+</figure>
+</div>
+<p>The circuit has four parts.</p>
+<p><strong>The power supply.</strong> The TMS0805 is a PMOS chip and needs supplies well below the battery’s negative terminal: V<sub>DD</sub> about 8 V and V<sub>GG</sub> about 16 V below the +6 V rail, which serves as the chip’s reference, V<sub>SS</sub>. Four AAA cells give 6 V, and the on/off switch breaks the negative side. IFC2 works as a simple switching regulator. Its pin 7 drives an alternating current into the primary of the coil L1, and the secondary feeds a full-wave voltage multiplier, D1, C1, D2 and C2. V<sub>DD</sub> is taken between D1 and C1 and fed back to IFC2’s pin 8, presumably to regulate it; V<sub>GG</sub> is taken between D2 and C2 <span class="citation" data-cites="wilson-repair">(<a href="#ref-wilson-repair" role="doc-biblioref">Wilson 2022</a>)</span>. Wilson’s calculator had a shorted coil, a failed IFC2 and two shorted resistors, R1 and R5. The rails had collapsed to −0.81 V and −0.01 V, and the board could not be saved; he finished the restoration with the main board from a second calculator <span class="citation" data-cites="wilson-repair">(<a href="#ref-wilson-repair" role="doc-biblioref">Wilson 2022</a>)</span>. IFC1 and IFC2 are custom Texas Instruments parts with no equivalents <span class="citation" data-cites="wilson-repair">(<a href="#ref-wilson-repair" role="doc-biblioref">Wilson 2022</a>)</span>, so a failed driver chip cannot simply be replaced.</p>
+<p><strong>The clock.</strong> The TMS0805 makes its own clock, with its frequency set by a single resistor, R4 (150 kΩ), on the clock pin ØC. The manual’s parts list notes that R4 “will be sent in some kits” <span class="citation" data-cites="wilson-repair">(<a href="#ref-wilson-repair" role="doc-biblioref">Wilson 2022</a>)</span>. This matters for the speed estimate below.</p>
+<p><strong>The display.</strong> The seven segment lines, a to g, run straight from the TMS0805 to the display, shared by all nine digits. The scan lines D1 to D9 go through the driver chips, mostly IFC1, which switch the current for each digit in turn, with R1 and R2 in two of the digit lines.</p>
+<p><strong>The keyboard.</strong> The 18 keys sit in a two-by-nine matrix. Each scan line D<em>n</em> serves one digit key, sensed on the chip’s KN input, and one function key, sensed on KO: D1 carries 1 and C, D2 carries 2 and ▼, and so on up to D9 with 9 and 0. The keys are paired on the scan lines exactly as in Shirriff’s simulator, which was worked out from the ROM <span class="citation" data-cites="shirriff-github">(<a href="#ref-shirriff-github" role="doc-biblioref">Shirriff 2013c</a>)</span>.</p>
+<p>The TMS0805’s pins, from the schematic: segments d, e, f and g on pins 1 to 4 and a, b and c on pins 26 to 28; key inputs KO and KN on pins 7 and 8; V<sub>DD</sub> and V<sub>GG</sub> on pins 11 and 12; the clock on 14; V<sub>SS</sub> on 15; and the scan lines D9 down to D1 on pins 16 to 24. Five pins are unconnected and one, STEST, is a test input. The whole calculator runs on the program, three registers and 22 working pins.</p>
+</section>
+</section>
+<section id="inside-the-tms0805" class="level2">
+<h2 class="anchored" data-anchor-id="inside-the-tms0805">Inside the TMS0805</h2>
+<p>The TMS0800 family are among the earliest single-chip computers: program, data and input-output on one piece of silicon, in metal-gate PMOS. Texas Instruments described the design in detail in US patent 3,934,233, including the complete schematic and the program of its own calculator, and Shirriff reconstructed the architecture from it <span class="citation" data-cites="shirriff-ti patent">(<a href="#ref-shirriff-ti" role="doc-biblioref">Shirriff 2013b</a>; <a href="#ref-patent" role="doc-biblioref">Texas Instruments, n.d.</a>)</span>.</p>
+<p><strong>Program.</strong> The ROM holds 320 instructions of 11 bits each, addressed by a 9-bit program counter. There is no RAM beyond the registers, no stack, and no subroutine call. When the same block of code is needed from two places, the program sets a flag first and the block tests the flag at the end to decide where to jump back to <span class="citation" data-cites="shirriff-ti shirriff-sinclair">(<a href="#ref-shirriff-ti" role="doc-biblioref">Shirriff 2013b</a>, <a href="#ref-shirriff-sinclair" role="doc-biblioref">2013a</a>)</span>.</p>
+<p><strong>Registers.</strong> Three registers, A, B and C, each hold 11 decimal digits in binary-coded decimal (BCD), 44 bits each. Two more registers, AF and BF, hold 11 single-bit flags, which the program uses to remember things like which function key was pressed. The arithmetic is done in decimal, one digit at a time, so a multi-digit addition takes a single instruction <span class="citation" data-cites="shirriff-ti">(<a href="#ref-shirriff-ti" role="doc-biblioref">Shirriff 2013b</a>)</span>.</p>
+<p><strong>Masks and constants.</strong> Every register instruction carries a 4-bit field that selects one of 16 masks. A mask says which digits the instruction works on, from a single digit up to all 11, and carries a constant to add, subtract or load. So “add 1 to the exponent” or “set the units digit to 5” is a single instruction with no separate operand word <span class="citation" data-cites="shirriff-ti">(<a href="#ref-shirriff-ti" role="doc-biblioref">Shirriff 2013b</a>)</span>.</p>
+<div id="tbl-format" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-format-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;2: The TMS0800 instruction format <span class="citation" data-cites="shirriff-ti">(<a href="#ref-shirriff-ti" role="doc-biblioref">Shirriff 2013b</a>)</span>. The class bits leave 9 bits for a branch address, enough for 512 words.
+</figcaption>
+<div aria-describedby="tbl-format-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Bits 10–9</th>
+<th>Bits 8–4</th>
+<th>Bits 3–0</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>11</code></td>
+<td>operation (0–31)</td>
+<td>mask</td>
+<td>register operation: add, subtract, compare, copy, exchange or shift, on the digits the mask selects</td>
+</tr>
+<tr class="even">
+<td><code>10</code></td>
+<td>operation</td>
+<td>mask</td>
+<td>flag operation: set, clear, test, flip or exchange flag bits; wait for the keyboard</td>
+</tr>
+<tr class="odd">
+<td><code>00</code> or <code>01</code></td>
+<td>address (9 bits, with bit 9)</td>
+<td></td>
+<td>branch if the condition bit is clear, or set</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p><strong>One condition bit.</strong> There is a single condition bit. Depending on the instruction it records a carry, a borrow, a flag that was set, or a key that is down, and the next conditional branch tests it and clears it <span class="citation" data-cites="shirriff-ti">(<a href="#ref-shirriff-ti" role="doc-biblioref">Shirriff 2013b</a>)</span>. A carry or borrow from an arithmetic step stays in the bit until a branch uses it, and several of the calculator’s bugs come from exactly that, as Part 2 shows.</p>
+<p>The chip’s behaviour was set by its masks: Texas Instruments could customise the instruction ROM, the masks and constants, the display decoding and even the instruction set for each customer. Sinclair’s version, the TMS0805, has two arithmetic instructions the TI calculators did not have, such as adding A to B with the result in C <span class="citation" data-cites="shirriff-sinclair">(<a href="#ref-shirriff-sinclair" role="doc-biblioref">Shirriff 2013a</a>)</span>.</p>
+<section id="how-fast-it-runs" class="level3">
+<h3 class="anchored" data-anchor-id="how-fast-it-runs">How fast it runs</h3>
+<p>Shirriff gives the TI calculator chip’s speed as about 4,000 instructions per second <span class="citation" data-cites="shirriff-ti">(<a href="#ref-shirriff-ti" role="doc-biblioref">Shirriff 2013b</a>)</span>. The Sinclair’s speed can be estimated from three published timings. Running the original program in an emulator counts the instructions each calculation takes, and dividing the time by the count gives the time per instruction:</p>
+<div id="tbl-speed" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-speed-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;3: Instruction counts from an emulation of the calculator’s ROM, against timings measured on real calculators.
+</figcaption>
+<div aria-describedby="tbl-speed-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Calculation</th>
+<th>Instructions</th>
+<th>Published time</th>
+<th>Time per instruction</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>sin 1</td>
+<td>21,100</td>
+<td>about 7.5 s <span class="citation" data-cites="shirriff-sinclair">(<a href="#ref-shirriff-sinclair" role="doc-biblioref">Shirriff 2013a</a>)</span></td>
+<td>0.36 ms</td>
+</tr>
+<tr class="even">
+<td>arccos 0.2</td>
+<td>39,830</td>
+<td>about 15 s <span class="citation" data-cites="wiki-sinclair">(<a href="#ref-wiki-sinclair" role="doc-biblioref">Wikipedia n.d.</a>)</span></td>
+<td>0.38 ms</td>
+</tr>
+<tr class="odd">
+<td>arccos 0.0005</td>
+<td>290,080</td>
+<td>1 min 48 s <span class="citation" data-cites="shirriff-sinclair">(<a href="#ref-shirriff-sinclair" role="doc-biblioref">Shirriff 2013a</a>)</span></td>
+<td>0.37 ms</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p>The three agree well, at about 0.37 ms per instruction, or 2,700 instructions per second. That is about two-thirds of the TI figure. On the Sinclair board the clock frequency is set by the single resistor R4 on the chip’s clock pin (see <a href="#the-circuit">the circuit</a>), so a slower clock than TI’s own calculators is a plausible explanation. I have not found the frequency documented, and since R4 was supplied only with some kits, individual calculators may differ. The models in both posts use 0.37 ms per instruction.</p>
+</section>
+</section>
+<section id="how-a-number-is-stored" class="level2">
+<h2 class="anchored" data-anchor-id="how-a-number-is-stored">How a number is stored</h2>
+<p>Each register holds a number in scientific notation, laid out so that the arithmetic is as simple as possible rather than in display order <span class="citation" data-cites="shirriff-sinclair">(<a href="#ref-shirriff-sinclair" role="doc-biblioref">Shirriff 2013a</a>)</span>:</p>
+<table class="sc-layout">
+<tbody><tr>
+<th>
+digit
+</th>
+<td>
+0
+</td>
+<td>
+1
+</td>
+<td>
+2
+</td>
+<td>
+3
+</td>
+<td>
+4
+</td>
+<td>
+5
+</td>
+<td>
+6
+</td>
+<td>
+7
+</td>
+<td>
+8
+</td>
+<td>
+9
+</td>
+<td>
+10
+</td>
+</tr>
+<tr>
+<th>
+holds
+</th>
+<td class="bg-s">
+sign
+</td>
+<td class="bg-es">
+exp. sign
+</td>
+<td class="bg-e" colspan="2">
+exponent
+</td>
+<td class="bg-x">
+spare
+</td>
+<td class="bg-m">
+units
+</td>
+<td class="bg-m" colspan="5">
+five decimal places
+</td>
+</tr>
+<tr>
+<th>
+1.2345×10⁻³
+</th>
+<td>
+0
+</td>
+<td>
+5
+</td>
+<td>
+0
+</td>
+<td>
+3
+</td>
+<td>
+0
+</td>
+<td>
+1
+</td>
+<td>
+2
+</td>
+<td>
+3
+</td>
+<td>
+4
+</td>
+<td>
+5
+</td>
+<td>
+0
+</td>
+</tr>
+</tbody></table>
+<p>A few details matter later:</p>
+<ul>
+<li><strong>Signs are stored as 0 for positive and 5 for negative.</strong> Adding two signs as decimal digits and discarding the carry then gives the sign of a product: 0 + 0 = 0, 0 + 5 = 5, 5 + 5 = 10, which leaves 0. Flipping a sign is “add 5”. The display decoder shows a stored 5 as a minus sign.</li>
+<li><strong>The mantissa is 6 digits, and 5 are shown.</strong> The display has a sign, five mantissa digits with a fixed decimal point after the first, an exponent sign and two exponent digits. Everything is in scientific notation: 2,500 appears as <code>2.5000 03</code>. A sixth digit is kept internally, and a sixth digit can be typed even though it never appears <span class="citation" data-cites="wiki-sinclair">(<a href="#ref-wiki-sinclair" role="doc-biblioref">Wikipedia n.d.</a>)</span>.</li>
+<li><strong>There is a spare digit above the units.</strong> During a calculation the mantissa’s units sit in digit 5, leaving digit 4 free to catch a carry: 9.0 + 2.0 = 11.0 overflows into digit 4, and the final normalisation shifts it back. The program also borrows digit 4 to count things, which you can see in the trace below. While the calculator waits for a key, it shifts the mantissa one place left so that digits 4 to 8 feed the display, and shifts it back when a key arrives.</li>
+</ul>
+<p>Typed digits go in from the left: the first digit typed is always the units, so <code>2 3</code> means 2.3, and 23 has to be typed as <code>2 3 E 1</code>. A digit after <code>E</code> goes into the exponent, and <code>−</code> straight after <code>E</code> makes the exponent negative.</p>
+<section id="no-enter-key" class="level3">
+<h3 class="anchored" data-anchor-id="no-enter-key">No Enter key</h3>
+<p>The Sinclair has no Enter key and no equals key. The four operation keys do both jobs: each combines the number on the display with the previous result and makes the answer the new previous result. Register A holds the number being typed, register C holds the previous result, and B is scratch space. So 17 ÷ 3 is typed <code>1 7 E 1 + 3 ÷</code>: the <code>+</code> adds 17 to the previous result, zero, leaving 17 in C, and the <code>÷</code> divides C by the new number in A <span class="citation" data-cites="shirriff-sinclair">(<a href="#ref-shirriff-sinclair" role="doc-biblioref">Shirriff 2013a</a>)</span>. Without brackets or operator precedence, the program needs no expression parser, which is just as well in 320 words. In effect this is reverse Polish notation with a stack two deep <span class="citation" data-cites="spectrum-replica">(<a href="#ref-spectrum-replica" role="doc-biblioref">Cass 2020</a>)</span>.</p>
+<p>The trace below runs the model one key at a time. Type a sequence, or pick an example, to see the display and the three registers after every key, along with the instructions the key took and the time it would have taken on the real calculator.</p>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb2" data-startfrom="178" data-source-offset="-0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 177;"><span id="cb2-178"><a href="#cb2-178" aria-hidden="true" tabindex="-1"></a>viewof traceEx <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">select</span>(<span class="kw">new</span> <span class="bu">Map</span>([</span>
+<span id="cb2-179"><a href="#cb2-179" aria-hidden="true" tabindex="-1"></a>  [<span class="st">"17 ÷ 3"</span><span class="op">,</span> <span class="st">"1 7 E 1 + 3 ÷"</span>]<span class="op">,</span></span>
+<span id="cb2-180"><a href="#cb2-180" aria-hidden="true" tabindex="-1"></a>  [<span class="st">"2.3 × 3.4"</span><span class="op">,</span> <span class="st">"2 3 + 3 4 ×"</span>]<span class="op">,</span></span>
+<span id="cb2-181"><a href="#cb2-181" aria-hidden="true" tabindex="-1"></a>  [<span class="st">"(2 × 3) × 4, chaining"</span><span class="op">,</span> <span class="st">"2 + 3 × 4 ×"</span>]<span class="op">,</span></span>
+<span id="cb2-182"><a href="#cb2-182" aria-hidden="true" tabindex="-1"></a>  [<span class="st">"1.6×10⁻¹⁹ × 6.02×10²³"</span><span class="op">,</span> <span class="st">"1 6 E - 1 9 + 6 0 2 E 2 3 ×"</span>]<span class="op">,</span></span>
+<span id="cb2-183"><a href="#cb2-183" aria-hidden="true" tabindex="-1"></a>  [<span class="st">"sin 0.5"</span><span class="op">,</span> <span class="st">"0 5 ▲ +"</span>]<span class="op">,</span></span>
+<span id="cb2-184"><a href="#cb2-184" aria-hidden="true" tabindex="-1"></a>  [<span class="st">"log 2"</span><span class="op">,</span> <span class="st">"2 ▲ ×"</span>]<span class="op">,</span></span>
+<span id="cb2-185"><a href="#cb2-185" aria-hidden="true" tabindex="-1"></a>  [<span class="st">"10^0.5, from the manual"</span><span class="op">,</span> <span class="st">"5 E - 1 ▼ ×"</span>]<span class="op">,</span></span>
+<span id="cb2-186"><a href="#cb2-186" aria-hidden="true" tabindex="-1"></a>  [<span class="st">"10 − 10: a zero result resets"</span><span class="op">,</span> <span class="st">"1 E 1 + 1 E 1 −"</span>]</span>
+<span id="cb2-187"><a href="#cb2-187" aria-hidden="true" tabindex="-1"></a>])<span class="op">,</span> {<span class="dt">label</span><span class="op">:</span> <span class="st">"Example"</span>})</span>
+<span id="cb2-188"><a href="#cb2-188" aria-hidden="true" tabindex="-1"></a>viewof traceKeys <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">text</span>({<span class="dt">label</span><span class="op">:</span> <span class="st">"Keys"</span><span class="op">,</span> <span class="dt">value</span><span class="op">:</span> traceEx<span class="op">,</span> <span class="dt">width</span><span class="op">:</span> <span class="dv">340</span><span class="op">,</span> <span class="dt">submit</span><span class="op">:</span> <span class="kw">false</span>})</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-2-1" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-2-2" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb3" data-startfrom="192" data-source-offset="-0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 191;"><span id="cb3-192"><a href="#cb3-192" aria-hidden="true" tabindex="-1"></a>traceRows <span class="op">=</span> {</span>
+<span id="cb3-193"><a href="#cb3-193" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> c <span class="op">=</span> <span class="kw">new</span> S<span class="op">.</span><span class="fu">Sinclair</span>()<span class="op">,</span> rows <span class="op">=</span> []<span class="op">;</span></span>
+<span id="cb3-194"><a href="#cb3-194" aria-hidden="true" tabindex="-1"></a>  <span class="cf">for</span> (<span class="kw">const</span> k <span class="kw">of</span> <span class="fu">parseKeys</span>(traceKeys)) {</span>
+<span id="cb3-195"><a href="#cb3-195" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> n <span class="op">=</span> c<span class="op">.</span><span class="fu">press</span>(k)<span class="op">;</span></span>
+<span id="cb3-196"><a href="#cb3-196" aria-hidden="true" tabindex="-1"></a>    rows<span class="op">.</span><span class="fu">push</span>({k<span class="op">,</span> n<span class="op">,</span> <span class="dt">disp</span><span class="op">:</span> c<span class="op">.</span><span class="fu">display</span>()<span class="op">,</span> <span class="dt">A</span><span class="op">:</span> c<span class="op">.</span><span class="at">A</span><span class="op">,</span> <span class="dt">B</span><span class="op">:</span> c<span class="op">.</span><span class="at">B</span><span class="op">,</span> <span class="dt">C</span><span class="op">:</span> c<span class="op">.</span><span class="at">C</span>})<span class="op">;</span></span>
+<span id="cb3-197"><a href="#cb3-197" aria-hidden="true" tabindex="-1"></a>  }</span>
+<span id="cb3-198"><a href="#cb3-198" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> rows<span class="op">;</span></span>
+<span id="cb3-199"><a href="#cb3-199" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb3-200"><a href="#cb3-200" aria-hidden="true" tabindex="-1"></a><span class="fu">html</span><span class="vs">`&lt;div class="sc-panel" style="overflow-x:auto"&gt;&lt;table class="sc-trace"&gt;</span></span>
+<span id="cb3-201"><a href="#cb3-201" aria-hidden="true" tabindex="-1"></a><span class="vs">&lt;thead&gt;&lt;tr&gt;&lt;th&gt;key&lt;/th&gt;&lt;th&gt;display&lt;/th&gt;&lt;th&gt;register A&lt;/th&gt;&lt;th&gt;register C&lt;/th&gt;&lt;th style="text-align:right"&gt;instructions&lt;/th&gt;&lt;th style="text-align:right"&gt;time&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;</span></span>
+<span id="cb3-202"><a href="#cb3-202" aria-hidden="true" tabindex="-1"></a><span class="vs">&lt;tbody&gt;</span><span class="sc">${</span>traceRows<span class="op">.</span><span class="fu">map</span>(r <span class="kw">=&gt;</span> <span class="fu">html</span><span class="vs">`&lt;tr&gt;&lt;td&gt;&lt;b&gt;</span><span class="sc">${</span><span class="fu">keyName</span>(r<span class="op">.</span><span class="at">k</span>)<span class="sc">}</span><span class="vs">&lt;/b&gt;&lt;/td&gt;&lt;td&gt;&lt;code&gt;</span><span class="sc">${</span>r<span class="op">.</span><span class="at">disp</span><span class="sc">}</span><span class="vs">&lt;/code&gt;&lt;/td&gt;</span></span>
+<span id="cb3-203"><a href="#cb3-203" aria-hidden="true" tabindex="-1"></a><span class="vs">&lt;td&gt;</span><span class="sc">${</span><span class="fu">html</span>([CU<span class="op">.</span><span class="fu">regHTML</span>(<span class="st">""</span><span class="op">,</span> r<span class="op">.</span><span class="at">A</span>)])<span class="sc">}</span><span class="vs">&lt;/td&gt;&lt;td&gt;</span><span class="sc">${</span><span class="fu">html</span>([CU<span class="op">.</span><span class="fu">regHTML</span>(<span class="st">""</span><span class="op">,</span> r<span class="op">.</span><span class="at">C</span>)])<span class="sc">}</span><span class="vs">&lt;/td&gt;</span></span>
+<span id="cb3-204"><a href="#cb3-204" aria-hidden="true" tabindex="-1"></a><span class="vs">&lt;td style="text-align:right"&gt;</span><span class="sc">${</span><span class="fu">fmt</span>(r<span class="op">.</span><span class="at">n</span>)<span class="sc">}</span><span class="vs">&lt;/td&gt;&lt;td style="text-align:right"&gt;</span><span class="sc">${</span>r<span class="op">.</span><span class="at">n</span> <span class="op">*</span> S<span class="op">.</span><span class="at">T_INSTR</span> <span class="op">&lt;</span> <span class="fl">0.1</span> <span class="op">?</span> <span class="fu">fmt</span>(r<span class="op">.</span><span class="at">n</span> <span class="op">*</span> S<span class="op">.</span><span class="at">T_INSTR</span> <span class="op">*</span> <span class="dv">1000</span>) <span class="op">+</span> <span class="st">" ms"</span> <span class="op">:</span> <span class="fu">fmt</span>(r<span class="op">.</span><span class="at">n</span> <span class="op">*</span> S<span class="op">.</span><span class="at">T_INSTR</span><span class="op">,</span> <span class="dv">1</span>) <span class="op">+</span> <span class="st">" s"</span><span class="sc">}</span><span class="vs">&lt;/td&gt;&lt;/tr&gt;`</span>)<span class="sc">}</span><span class="vs">&lt;/tbody&gt;&lt;/table&gt;</span></span>
+<span id="cb3-205"><a href="#cb3-205" aria-hidden="true" tabindex="-1"></a><span class="vs">&lt;div class="sc-lg" style="font-size:.74rem;margin-top:.5rem"&gt;&lt;span class="bg-s"&gt;sign&lt;/span&gt; &lt;span class="bg-es"&gt;exponent sign&lt;/span&gt; &lt;span class="bg-e"&gt;exponent&lt;/span&gt; &lt;span class="bg-m"&gt;mantissa&lt;/span&gt;. Registers are shown in their working form, units in digit 5. Keys: digits, E, + − × ÷, ▲ (or ^) and ▼ (or v), C.&lt;/div&gt;&lt;/div&gt;`</span></span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-3-1" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-3-2" data-nodetype="expression">
+
+</div>
+</div>
+</div>
+</div>
+<p>Things to look for:</p>
+<ul>
+<li><strong>The working form.</strong> After <code>2 3</code>, register A holds <code>00000230000</code>: units 2 in digit 5, then 3. After an operation the result is <em>normalised</em>, with one non-zero digit in front of the decimal point, and copied to C.</li>
+<li><strong>The sign digits.</strong> In the 1.6×10⁻¹⁹ example, the exponent sign is a 5. Its product with 6.02×10²³ has a positive exponent: 23 − 19 = 4, worked out by comparing the two exponents and subtracting the smaller.</li>
+<li><strong>Zero resets.</strong> The normalisation step treats a zero mantissa as a reason to restart the program from the top, so 10 − 10 clears both registers, as does dividing by zero.</li>
+</ul>
+</section>
+</section>
+<section id="arithmetic-by-counting" class="level2">
+<h2 class="anchored" data-anchor-id="arithmetic-by-counting">Arithmetic by counting</h2>
+<p>The chip can add, subtract, compare and shift registers by one decimal place. Everything else is built from those.</p>
+<p><strong>Addition and subtraction.</strong> The exponents are compared, and the mantissa of the number with the smaller exponent is shifted right by the difference so the digits line up, losing whatever falls off the end. Then the mantissas are added. If the signs differ, they are subtracted instead; if the subtraction borrows, the result was negative, so the program adds back, swaps the operands and subtracts the other way round. Finally the result is normalised.</p>
+<p><strong>Multiplication.</strong> There is no multiplier, so the program multiplies the way it would be done on paper, but by repeated addition. It takes the multiplier’s digits from the lowest up. For each digit it adds the multiplicand into the running total that many times, then shifts the total one place right, losing a digit, before moving on to the next. For 2.3 × 3.4 the multiplier 2.3 has digits 3 and 2 (after four trailing zeros, which cost nothing but a shift each):</p>
+<p><span class="math display">\[
+3.4 \times 2.3 = (3.4 + 3.4) + \tfrac{1}{10}(3.4 + 3.4 + 3.4) = 6.8 + 1.02 = 7.82 .
+\]</span></p>
+<p>The exponents are added separately and the signs combined by adding the sign digits. Because each unit of each multiplier digit costs one addition, the time depends on the digits themselves: 1 × 1 takes 87 instructions, 9.99999 × 9.99999 takes 335. The plot below runs the model on random products.</p>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb4" data-startfrom="229" data-source-offset="-0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 228;"><span id="cb4-229"><a href="#cb4-229" aria-hidden="true" tabindex="-1"></a>mulData <span class="op">=</span> {</span>
+<span id="cb4-230"><a href="#cb4-230" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> rnd <span class="op">=</span> (seed <span class="kw">=&gt;</span> () <span class="kw">=&gt;</span> (seed <span class="op">=</span> (seed <span class="op">*</span> <span class="dv">16807</span>) <span class="op">%</span> <span class="dv">2147483647</span>) <span class="op">/</span> <span class="dv">2147483647</span>)(<span class="dv">7</span>)<span class="op">;</span></span>
+<span id="cb4-231"><a href="#cb4-231" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> pts <span class="op">=</span> []<span class="op">;</span></span>
+<span id="cb4-232"><a href="#cb4-232" aria-hidden="true" tabindex="-1"></a>  <span class="cf">for</span> (<span class="kw">let</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> <span class="dv">400</span><span class="op">;</span> i<span class="op">++</span>) {</span>
+<span id="cb4-233"><a href="#cb4-233" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> a <span class="op">=</span> <span class="dv">1</span> <span class="op">+</span> <span class="fl">8.99999</span> <span class="op">*</span> <span class="fu">rnd</span>()<span class="op">,</span> b <span class="op">=</span> <span class="dv">1</span> <span class="op">+</span> <span class="fl">8.99999</span> <span class="op">*</span> <span class="fu">rnd</span>()<span class="op">;</span></span>
+<span id="cb4-234"><a href="#cb4-234" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> ka <span class="op">=</span> a<span class="op">.</span><span class="fu">toFixed</span>(<span class="dv">5</span>)<span class="op">.</span><span class="fu">replace</span>(<span class="st">"."</span><span class="op">,</span> <span class="st">""</span>)<span class="op">.</span><span class="fu">split</span>(<span class="st">""</span>)<span class="op">,</span> kb <span class="op">=</span> b<span class="op">.</span><span class="fu">toFixed</span>(<span class="dv">5</span>)<span class="op">.</span><span class="fu">replace</span>(<span class="st">"."</span><span class="op">,</span> <span class="st">""</span>)<span class="op">.</span><span class="fu">split</span>(<span class="st">""</span>)<span class="op">;</span></span>
+<span id="cb4-235"><a href="#cb4-235" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> c <span class="op">=</span> <span class="kw">new</span> S<span class="op">.</span><span class="fu">Sinclair</span>()<span class="op">;</span></span>
+<span id="cb4-236"><a href="#cb4-236" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> (<span class="kw">const</span> k <span class="kw">of</span> ka) c<span class="op">.</span><span class="fu">press</span>(k)<span class="op">;</span></span>
+<span id="cb4-237"><a href="#cb4-237" aria-hidden="true" tabindex="-1"></a>    c<span class="op">.</span><span class="fu">press</span>(<span class="st">"+"</span>)<span class="op">;</span></span>
+<span id="cb4-238"><a href="#cb4-238" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> (<span class="kw">const</span> k <span class="kw">of</span> kb) c<span class="op">.</span><span class="fu">press</span>(k)<span class="op">;</span></span>
+<span id="cb4-239"><a href="#cb4-239" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> n <span class="op">=</span> c<span class="op">.</span><span class="fu">press</span>(<span class="st">"x"</span>)<span class="op">;</span></span>
+<span id="cb4-240"><a href="#cb4-240" aria-hidden="true" tabindex="-1"></a>    pts<span class="op">.</span><span class="fu">push</span>({<span class="dt">sum</span><span class="op">:</span> ka<span class="op">.</span><span class="fu">reduce</span>((s<span class="op">,</span> d) <span class="kw">=&gt;</span> s <span class="op">+</span> <span class="op">+</span>d<span class="op">,</span> <span class="dv">0</span>)<span class="op">,</span> n<span class="op">,</span> <span class="dt">ms</span><span class="op">:</span> n <span class="op">*</span> S<span class="op">.</span><span class="at">T_INSTR</span> <span class="op">*</span> <span class="dv">1000</span>})<span class="op">;</span></span>
+<span id="cb4-241"><a href="#cb4-241" aria-hidden="true" tabindex="-1"></a>  }</span>
+<span id="cb4-242"><a href="#cb4-242" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> pts<span class="op">;</span></span>
+<span id="cb4-243"><a href="#cb4-243" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb4-244"><a href="#cb4-244" aria-hidden="true" tabindex="-1"></a>Plot<span class="op">.</span><span class="fu">plot</span>({</span>
+<span id="cb4-245"><a href="#cb4-245" aria-hidden="true" tabindex="-1"></a>  <span class="dt">height</span><span class="op">:</span> <span class="dv">260</span><span class="op">,</span> <span class="dt">marginLeft</span><span class="op">:</span> <span class="dv">55</span><span class="op">,</span> <span class="dt">grid</span><span class="op">:</span> <span class="kw">true</span><span class="op">,</span></span>
+<span id="cb4-246"><a href="#cb4-246" aria-hidden="true" tabindex="-1"></a>  <span class="dt">x</span><span class="op">:</span> {<span class="dt">label</span><span class="op">:</span> <span class="st">"sum of the multiplier's six digits"</span>}<span class="op">,</span> <span class="dt">y</span><span class="op">:</span> {<span class="dt">label</span><span class="op">:</span> <span class="st">"time for × (ms)"</span>}<span class="op">,</span></span>
+<span id="cb4-247"><a href="#cb4-247" aria-hidden="true" tabindex="-1"></a>  <span class="dt">marks</span><span class="op">:</span> [Plot<span class="op">.</span><span class="fu">dot</span>(mulData<span class="op">,</span> {<span class="dt">x</span><span class="op">:</span> <span class="st">"sum"</span><span class="op">,</span> <span class="dt">y</span><span class="op">:</span> <span class="st">"ms"</span><span class="op">,</span> <span class="dt">r</span><span class="op">:</span> <span class="fl">2.5</span><span class="op">,</span> <span class="dt">fill</span><span class="op">:</span> <span class="st">"#2f6fb0"</span><span class="op">,</span> <span class="dt">fillOpacity</span><span class="op">:</span> <span class="fl">0.6</span>})<span class="op">,</span></span>
+<span id="cb4-248"><a href="#cb4-248" aria-hidden="true" tabindex="-1"></a>          Plot<span class="op">.</span><span class="fu">linearRegressionY</span>(mulData<span class="op">,</span> {<span class="dt">x</span><span class="op">:</span> <span class="st">"sum"</span><span class="op">,</span> <span class="dt">y</span><span class="op">:</span> <span class="st">"ms"</span><span class="op">,</span> <span class="dt">stroke</span><span class="op">:</span> <span class="st">"#e76f51"</span>})]<span class="op">,</span></span>
+<span id="cb4-249"><a href="#cb4-249" aria-hidden="true" tabindex="-1"></a>  <span class="dt">caption</span><span class="op">:</span> <span class="st">"Time to multiply two random six-digit numbers on the Sinclair Scientific, from the model. Each unit in the multiplier's digits costs one addition of about 1.7 ms; the scatter comes from the normalisation and exponent handling."</span></span>
+<span id="cb4-250"><a href="#cb4-250" aria-hidden="true" tabindex="-1"></a>})</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-4-1" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-4-2" data-nodetype="expression">
+
+</div>
+</div>
+</div>
+</div>
+<p><strong>Division</strong> is the same idea in reverse, long division by repeated subtraction. The divisor is normalised first, then subtracted from the dividend until it no longer fits, counting the subtractions into the lowest digit of the quotient. The remainder is shifted left one place and the process repeats, six times in all, giving six quotient digits. For 17 ÷ 3: 3 goes into 1.7 zero times, into 17 five times leaving 2, into 20 six times leaving 2, and so on, giving 5.66666. The digit counter for those six passes is kept in the spare digit 4 of register A, which is the kind of economy the whole program depends on.</p>
+<p>Notice that 17 ÷ 3 shows <code>5.6666</code>, not 5.6667. The calculator never rounds; it truncates. Throwing away the sixth digit costs nothing, while rounding would cost instructions it did not have.</p>
+</section>
+<section id="a-display-that-only-ever-lights-one-digit" class="level2">
+<h2 class="anchored" data-anchor-id="a-display-that-only-ever-lights-one-digit">A display that only ever lights one digit</h2>
+<p>The display has nine positions: two signs, five mantissa digits and two exponent digits. Wiring each segment of each digit separately would need 9 × 7 = 63 lines, plus the decimal point. Instead the chip <em>multiplexes</em> the display. Every digit’s matching segments are wired together, so there are only seven segment lines plus the decimal point, and the digits take turns. A scan register D steps through ten scan lines, D1 to D10. While line D<em>n</em> is active, digit <em>n</em> is lit and the segment lines carry its pattern <span class="citation" data-cites="shirriff-ti">(<a href="#ref-shirriff-ti" role="doc-biblioref">Shirriff 2013b</a>)</span>.</p>
+<p>The same scan lines read the keyboard. The 18 keys sit at the crossings of nine scan lines and two key-sense inputs, so a key connects one scan line to one input. When an input sees a pulse, the chip knows which key it is from which scan line was active <span class="citation" data-cites="shirriff-ti">(<a href="#ref-shirriff-ti" role="doc-biblioref">Shirriff 2013b</a>)</span>. The program uses this neatly to read a digit key: one instruction adds 1 to register A on every scan until the pressed key’s line comes round, so A ends up holding the digit’s value.</p>
+<p>In Shirriff’s model of the chip, the scan advances by one line per instruction. At about 2,700 instructions per second, each digit is lit for 0.37 ms out of every 3.7 ms. That is a duty cycle of one-tenth and a refresh rate of about 270 Hz, fast enough that the eye sees a steady display. Reduce the instruction rate below to see the illusion fail.</p>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb5" data-startfrom="265" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 264;"><span id="cb5-265"><a href="#cb5-265" aria-hidden="true" tabindex="-1"></a>viewof muxHz <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="dv">10</span><span class="op">,</span> <span class="dv">3000</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="dv">2700</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="dv">1</span><span class="op">,</span> <span class="dt">transform</span><span class="op">:</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">log</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"Instructions per second"</span>})</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div id="ojs-cell-5" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb6" data-startfrom="270" data-source-offset="-0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 269;"><span id="cb6-270"><a href="#cb6-270" aria-hidden="true" tabindex="-1"></a>muxText <span class="op">=</span> <span class="st">" 12345-03"</span></span>
+<span id="cb6-271"><a href="#cb6-271" aria-hidden="true" tabindex="-1"></a>mux <span class="op">=</span> {</span>
+<span id="cb6-272"><a href="#cb6-272" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> W <span class="op">=</span> <span class="dv">560</span><span class="op">,</span> H <span class="op">=</span> <span class="dv">120</span><span class="op">,</span> canvas <span class="op">=</span> <span class="fu">html</span><span class="vs">`&lt;canvas class="sc-mux" width=</span><span class="sc">${</span>W <span class="op">*</span> <span class="dv">2</span><span class="sc">}</span><span class="vs"> height=</span><span class="sc">${</span>H <span class="op">*</span> <span class="dv">2</span><span class="sc">}</span><span class="vs">&gt;&lt;/canvas&gt;`</span><span class="op">;</span></span>
+<span id="cb6-273"><a href="#cb6-273" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> ctx <span class="op">=</span> canvas<span class="op">.</span><span class="fu">getContext</span>(<span class="st">"2d"</span>)<span class="op">;</span> ctx<span class="op">.</span><span class="fu">scale</span>(<span class="dv">2</span><span class="op">,</span> <span class="dv">2</span>)<span class="op">;</span></span>
+<span id="cb6-274"><a href="#cb6-274" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> SEGS <span class="op">=</span> {<span class="st">"0"</span><span class="op">:</span> <span class="st">"abcdef"</span><span class="op">,</span> <span class="st">"1"</span><span class="op">:</span> <span class="st">"bc"</span><span class="op">,</span> <span class="st">"2"</span><span class="op">:</span> <span class="st">"abdeg"</span><span class="op">,</span> <span class="st">"3"</span><span class="op">:</span> <span class="st">"abcdg"</span><span class="op">,</span> <span class="st">"4"</span><span class="op">:</span> <span class="st">"bcfg"</span><span class="op">,</span> <span class="st">"5"</span><span class="op">:</span> <span class="st">"acdfg"</span><span class="op">,</span> <span class="st">"-"</span><span class="op">:</span> <span class="st">"g"</span><span class="op">,</span> <span class="st">" "</span><span class="op">:</span> <span class="st">""</span>}<span class="op">;</span></span>
+<span id="cb6-275"><a href="#cb6-275" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> seg <span class="op">=</span> {<span class="dt">a</span><span class="op">:</span> [[<span class="dv">6</span><span class="op">,</span> <span class="dv">0</span>]<span class="op">,</span> [<span class="dv">26</span><span class="op">,</span> <span class="dv">0</span>]]<span class="op">,</span> <span class="dt">b</span><span class="op">:</span> [[<span class="dv">28</span><span class="op">,</span> <span class="dv">2</span>]<span class="op">,</span> [<span class="dv">26</span><span class="op">,</span> <span class="dv">30</span>]]<span class="op">,</span> <span class="dt">c</span><span class="op">:</span> [[<span class="dv">26</span><span class="op">,</span> <span class="dv">34</span>]<span class="op">,</span> [<span class="dv">24</span><span class="op">,</span> <span class="dv">62</span>]]<span class="op">,</span> <span class="dt">d</span><span class="op">:</span> [[<span class="dv">2</span><span class="op">,</span> <span class="dv">64</span>]<span class="op">,</span> [<span class="dv">22</span><span class="op">,</span> <span class="dv">64</span>]]<span class="op">,</span></span>
+<span id="cb6-276"><a href="#cb6-276" aria-hidden="true" tabindex="-1"></a>               <span class="dt">e</span><span class="op">:</span> [[<span class="dv">2</span><span class="op">,</span> <span class="dv">34</span>]<span class="op">,</span> [<span class="dv">0</span><span class="op">,</span> <span class="dv">62</span>]]<span class="op">,</span> <span class="dt">f</span><span class="op">:</span> [[<span class="dv">4</span><span class="op">,</span> <span class="dv">2</span>]<span class="op">,</span> [<span class="dv">2</span><span class="op">,</span> <span class="dv">30</span>]]<span class="op">,</span> <span class="dt">g</span><span class="op">:</span> [[<span class="dv">4</span><span class="op">,</span> <span class="dv">32</span>]<span class="op">,</span> [<span class="dv">24</span><span class="op">,</span> <span class="dv">32</span>]]}<span class="op">;</span></span>
+<span id="cb6-277"><a href="#cb6-277" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> glow <span class="op">=</span> <span class="kw">new</span> <span class="bu">Float32Array</span>(<span class="dv">9</span>)<span class="op">;</span></span>
+<span id="cb6-278"><a href="#cb6-278" aria-hidden="true" tabindex="-1"></a>  <span class="kw">let</span> last <span class="op">=</span> <span class="bu">performance</span><span class="op">.</span><span class="fu">now</span>()<span class="op">,</span> phase <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
+<span id="cb6-279"><a href="#cb6-279" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> draw <span class="op">=</span> (now) <span class="kw">=&gt;</span> {</span>
+<span id="cb6-280"><a href="#cb6-280" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> rate <span class="op">=</span> muxHz<span class="op">,</span> dt <span class="op">=</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">min</span>((now <span class="op">-</span> last) <span class="op">/</span> <span class="dv">1000</span><span class="op">,</span> <span class="fl">0.1</span>)<span class="op">;</span> last <span class="op">=</span> now<span class="op">;</span></span>
+<span id="cb6-281"><a href="#cb6-281" aria-hidden="true" tabindex="-1"></a>    <span class="co">// which scan slots fell within this frame, and for how long was each digit lit?</span></span>
+<span id="cb6-282"><a href="#cb6-282" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> lit <span class="op">=</span> <span class="kw">new</span> <span class="bu">Float32Array</span>(<span class="dv">10</span>)<span class="op">,</span> start <span class="op">=</span> phase<span class="op">,</span> end <span class="op">=</span> phase <span class="op">+</span> rate <span class="op">*</span> dt<span class="op">;</span></span>
+<span id="cb6-283"><a href="#cb6-283" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> (<span class="kw">let</span> k <span class="op">=</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">floor</span>(start)<span class="op">;</span> k <span class="op">&lt;</span> end<span class="op">;</span> k<span class="op">++</span>) {</span>
+<span id="cb6-284"><a href="#cb6-284" aria-hidden="true" tabindex="-1"></a>      <span class="kw">const</span> a <span class="op">=</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">max</span>(k<span class="op">,</span> start)<span class="op">,</span> b <span class="op">=</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">min</span>(k <span class="op">+</span> <span class="dv">1</span><span class="op">,</span> end)<span class="op">;</span></span>
+<span id="cb6-285"><a href="#cb6-285" aria-hidden="true" tabindex="-1"></a>      lit[((k <span class="op">%</span> <span class="dv">10</span>) <span class="op">+</span> <span class="dv">10</span>) <span class="op">%</span> <span class="dv">10</span>] <span class="op">+=</span> (b <span class="op">-</span> a)<span class="op">;</span></span>
+<span id="cb6-286"><a href="#cb6-286" aria-hidden="true" tabindex="-1"></a>    }</span>
+<span id="cb6-287"><a href="#cb6-287" aria-hidden="true" tabindex="-1"></a>    phase <span class="op">=</span> end <span class="op">%</span> <span class="fl">1e6</span><span class="op">;</span></span>
+<span id="cb6-288"><a href="#cb6-288" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> tau <span class="op">=</span> <span class="fl">0.02</span><span class="op">;</span>                       <span class="co">// persistence: about 20 ms</span></span>
+<span id="cb6-289"><a href="#cb6-289" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> (<span class="kw">let</span> j <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> j <span class="op">&lt;</span> <span class="dv">9</span><span class="op">;</span> j<span class="op">++</span>) {</span>
+<span id="cb6-290"><a href="#cb6-290" aria-hidden="true" tabindex="-1"></a>      <span class="kw">const</span> share <span class="op">=</span> rate <span class="op">*</span> dt <span class="op">&gt;</span> <span class="dv">0</span> <span class="op">?</span> lit[j] <span class="op">/</span> (rate <span class="op">*</span> dt) <span class="op">:</span> <span class="dv">0</span><span class="op">;</span>   <span class="co">// fraction of the frame lit</span></span>
+<span id="cb6-291"><a href="#cb6-291" aria-hidden="true" tabindex="-1"></a>      <span class="kw">const</span> target <span class="op">=</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">min</span>(<span class="dv">1</span><span class="op">,</span> share <span class="op">*</span> <span class="dv">10</span>)<span class="op">;</span>                   <span class="co">// a steady 1/10 duty reads as full</span></span>
+<span id="cb6-292"><a href="#cb6-292" aria-hidden="true" tabindex="-1"></a>      glow[j] <span class="op">+=</span> (target <span class="op">-</span> glow[j]) <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">exp</span>(<span class="op">-</span>dt <span class="op">/</span> tau))<span class="op">;</span></span>
+<span id="cb6-293"><a href="#cb6-293" aria-hidden="true" tabindex="-1"></a>      <span class="cf">if</span> (share <span class="op">&gt;</span> <span class="dv">0</span>) glow[j] <span class="op">=</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">max</span>(glow[j]<span class="op">,</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">min</span>(<span class="dv">1</span><span class="op">,</span> share <span class="op">*</span> <span class="dv">10</span>))<span class="op">;</span></span>
+<span id="cb6-294"><a href="#cb6-294" aria-hidden="true" tabindex="-1"></a>    }</span>
+<span id="cb6-295"><a href="#cb6-295" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span><span class="at">fillStyle</span> <span class="op">=</span> <span class="st">"#1b1b1f"</span><span class="op">;</span> ctx<span class="op">.</span><span class="fu">fillRect</span>(<span class="dv">0</span><span class="op">,</span> <span class="dv">0</span><span class="op">,</span> W<span class="op">,</span> H)<span class="op">;</span></span>
+<span id="cb6-296"><a href="#cb6-296" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> cur <span class="op">=</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">floor</span>(phase) <span class="op">%</span> <span class="dv">10</span><span class="op">;</span></span>
+<span id="cb6-297"><a href="#cb6-297" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> (<span class="kw">let</span> j <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> j <span class="op">&lt;</span> <span class="dv">9</span><span class="op">;</span> j<span class="op">++</span>) {</span>
+<span id="cb6-298"><a href="#cb6-298" aria-hidden="true" tabindex="-1"></a>      <span class="kw">const</span> x0 <span class="op">=</span> <span class="dv">22</span> <span class="op">+</span> j <span class="op">*</span> <span class="dv">56</span> <span class="op">+</span> (j <span class="op">&gt;=</span> <span class="dv">6</span> <span class="op">?</span> <span class="dv">14</span> <span class="op">:</span> <span class="dv">0</span>)<span class="op">,</span> y0 <span class="op">=</span> <span class="dv">22</span><span class="op">;</span></span>
+<span id="cb6-299"><a href="#cb6-299" aria-hidden="true" tabindex="-1"></a>      <span class="cf">for</span> (<span class="kw">const</span> [s<span class="op">,</span> pts] <span class="kw">of</span> <span class="bu">Object</span><span class="op">.</span><span class="fu">entries</span>(seg)) {</span>
+<span id="cb6-300"><a href="#cb6-300" aria-hidden="true" tabindex="-1"></a>        <span class="kw">const</span> on <span class="op">=</span> SEGS[muxText[j]]<span class="op">.</span><span class="fu">includes</span>(s)<span class="op">;</span></span>
+<span id="cb6-301"><a href="#cb6-301" aria-hidden="true" tabindex="-1"></a>        ctx<span class="op">.</span><span class="at">strokeStyle</span> <span class="op">=</span> on <span class="op">?</span> <span class="vs">`rgba(255,42,42,</span><span class="sc">${</span><span class="fl">0.08</span> <span class="op">+</span> <span class="fl">0.92</span> <span class="op">*</span> glow[j]<span class="sc">}</span><span class="vs">)`</span> <span class="op">:</span> <span class="st">"rgba(255,42,42,0.06)"</span><span class="op">;</span></span>
+<span id="cb6-302"><a href="#cb6-302" aria-hidden="true" tabindex="-1"></a>        ctx<span class="op">.</span><span class="at">lineWidth</span> <span class="op">=</span> <span class="dv">5</span><span class="op">;</span> ctx<span class="op">.</span><span class="at">lineCap</span> <span class="op">=</span> <span class="st">"round"</span><span class="op">;</span></span>
+<span id="cb6-303"><a href="#cb6-303" aria-hidden="true" tabindex="-1"></a>        ctx<span class="op">.</span><span class="fu">beginPath</span>()<span class="op">;</span> ctx<span class="op">.</span><span class="fu">moveTo</span>(x0 <span class="op">+</span> pts[<span class="dv">0</span>][<span class="dv">0</span>]<span class="op">,</span> y0 <span class="op">+</span> pts[<span class="dv">0</span>][<span class="dv">1</span>])<span class="op">;</span> ctx<span class="op">.</span><span class="fu">lineTo</span>(x0 <span class="op">+</span> pts[<span class="dv">1</span>][<span class="dv">0</span>]<span class="op">,</span> y0 <span class="op">+</span> pts[<span class="dv">1</span>][<span class="dv">1</span>])<span class="op">;</span> ctx<span class="op">.</span><span class="fu">stroke</span>()<span class="op">;</span></span>
+<span id="cb6-304"><a href="#cb6-304" aria-hidden="true" tabindex="-1"></a>      }</span>
+<span id="cb6-305"><a href="#cb6-305" aria-hidden="true" tabindex="-1"></a>      <span class="cf">if</span> (j <span class="op">===</span> <span class="dv">1</span>) { ctx<span class="op">.</span><span class="at">fillStyle</span> <span class="op">=</span> <span class="vs">`rgba(255,42,42,</span><span class="sc">${</span><span class="fl">0.08</span> <span class="op">+</span> <span class="fl">0.92</span> <span class="op">*</span> glow[j]<span class="sc">}</span><span class="vs">)`</span><span class="op">;</span> ctx<span class="op">.</span><span class="fu">beginPath</span>()<span class="op">;</span> ctx<span class="op">.</span><span class="fu">arc</span>(x0 <span class="op">+</span> <span class="dv">34</span><span class="op">,</span> y0 <span class="op">+</span> <span class="dv">64</span><span class="op">,</span> <span class="dv">3</span><span class="op">,</span> <span class="dv">0</span><span class="op">,</span> <span class="dv">7</span>)<span class="op">;</span> ctx<span class="op">.</span><span class="fu">fill</span>()<span class="op">;</span> }</span>
+<span id="cb6-306"><a href="#cb6-306" aria-hidden="true" tabindex="-1"></a>      ctx<span class="op">.</span><span class="at">fillStyle</span> <span class="op">=</span> rate <span class="op">&lt;</span> <span class="dv">60</span> <span class="op">&amp;&amp;</span> cur <span class="op">===</span> j <span class="op">?</span> <span class="st">"#ffd166"</span> <span class="op">:</span> <span class="st">"#555"</span><span class="op">;</span></span>
+<span id="cb6-307"><a href="#cb6-307" aria-hidden="true" tabindex="-1"></a>      ctx<span class="op">.</span><span class="at">font</span> <span class="op">=</span> <span class="st">"10px system-ui"</span><span class="op">;</span> ctx<span class="op">.</span><span class="fu">fillText</span>(<span class="vs">`D</span><span class="sc">${</span>j <span class="op">+</span> <span class="dv">1</span><span class="sc">}</span><span class="vs">`</span><span class="op">,</span> x0 <span class="op">+</span> <span class="dv">6</span><span class="op">,</span> <span class="dv">104</span>)<span class="op">;</span></span>
+<span id="cb6-308"><a href="#cb6-308" aria-hidden="true" tabindex="-1"></a>    }</span>
+<span id="cb6-309"><a href="#cb6-309" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span><span class="at">fillStyle</span> <span class="op">=</span> rate <span class="op">&lt;</span> <span class="dv">60</span> <span class="op">&amp;&amp;</span> cur <span class="op">===</span> <span class="dv">9</span> <span class="op">?</span> <span class="st">"#ffd166"</span> <span class="op">:</span> <span class="st">"#555"</span><span class="op">;</span> ctx<span class="op">.</span><span class="fu">fillText</span>(<span class="st">"D10"</span><span class="op">,</span> <span class="dv">22</span> <span class="op">+</span> <span class="dv">9</span> <span class="op">*</span> <span class="dv">56</span> <span class="op">+</span> <span class="dv">6</span><span class="op">,</span> <span class="dv">104</span>)<span class="op">;</span></span>
+<span id="cb6-310"><a href="#cb6-310" aria-hidden="true" tabindex="-1"></a>    frame <span class="op">=</span> <span class="fu">requestAnimationFrame</span>(draw)<span class="op">;</span></span>
+<span id="cb6-311"><a href="#cb6-311" aria-hidden="true" tabindex="-1"></a>  }<span class="op">;</span></span>
+<span id="cb6-312"><a href="#cb6-312" aria-hidden="true" tabindex="-1"></a>  <span class="kw">let</span> frame <span class="op">=</span> <span class="fu">requestAnimationFrame</span>(draw)<span class="op">;</span></span>
+<span id="cb6-313"><a href="#cb6-313" aria-hidden="true" tabindex="-1"></a>  invalidation<span class="op">.</span><span class="fu">then</span>(() <span class="kw">=&gt;</span> <span class="fu">cancelAnimationFrame</span>(frame))<span class="op">;</span></span>
+<span id="cb6-314"><a href="#cb6-314" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> canvas<span class="op">;</span></span>
+<span id="cb6-315"><a href="#cb6-315" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-6-1" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-6-2" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb7" data-startfrom="318" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 317;"><span id="cb7-318"><a href="#cb7-318" aria-hidden="true" tabindex="-1"></a><span class="fu">html</span><span class="vs">`&lt;div class="sc-kpis"&gt;</span></span>
+<span id="cb7-319"><a href="#cb7-319" aria-hidden="true" tabindex="-1"></a><span class="vs">&lt;div&gt;&lt;div class="k"&gt;instruction rate&lt;/div&gt;&lt;div class="v"&gt;</span><span class="sc">${</span><span class="fu">fmt</span>(muxHz)<span class="sc">}</span><span class="vs"> /s&lt;/div&gt;&lt;div class="s"&gt;one scan line per instruction&lt;/div&gt;&lt;/div&gt;</span></span>
+<span id="cb7-320"><a href="#cb7-320" aria-hidden="true" tabindex="-1"></a><span class="vs">&lt;div&gt;&lt;div class="k"&gt;each digit lit for&lt;/div&gt;&lt;div class="v"&gt;</span><span class="sc">${</span><span class="fu">fmt</span>(<span class="dv">1000</span> <span class="op">/</span> muxHz<span class="op">,</span> <span class="dv">2</span>)<span class="sc">}</span><span class="vs"> ms&lt;/div&gt;&lt;div class="s"&gt;then dark for nine slots&lt;/div&gt;&lt;/div&gt;</span></span>
+<span id="cb7-321"><a href="#cb7-321" aria-hidden="true" tabindex="-1"></a><span class="vs">&lt;div&gt;&lt;div class="k"&gt;refresh rate&lt;/div&gt;&lt;div class="v"&gt;</span><span class="sc">${</span><span class="fu">fmt</span>(muxHz <span class="op">/</span> <span class="dv">10</span><span class="op">,</span> <span class="dv">1</span>)<span class="sc">}</span><span class="vs"> Hz&lt;/div&gt;&lt;div class="s"&gt;ten scan slots per sweep&lt;/div&gt;&lt;/div&gt;</span></span>
+<span id="cb7-322"><a href="#cb7-322" aria-hidden="true" tabindex="-1"></a><span class="vs">&lt;div&gt;&lt;div class="k"&gt;duty cycle&lt;/div&gt;&lt;div class="v"&gt;10 %&lt;/div&gt;&lt;div class="s"&gt;so 10× the current while lit&lt;/div&gt;&lt;/div&gt;</span></span>
+<span id="cb7-323"><a href="#cb7-323" aria-hidden="true" tabindex="-1"></a><span class="vs">&lt;/div&gt;`</span></span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div id="ojs-cell-7" data-nodetype="expression">
+
+</div>
+</div>
+</div>
+<p>The animation imitates a 20 ms persistence of vision: at the calculator’s real rate every digit is refreshed many times within that window and the display looks steady. Below a few hundred instructions per second the digits begin to pulse, and below about 60 per second you can follow the scan (the active line is highlighted). Nine lines are enough for the nine digits; the program uses the tenth, D10, as a timing mark, waiting for the end of D10 when it needs to synchronise with the keyboard scan <span class="citation" data-cites="shirriff-sinclair">(<a href="#ref-shirriff-sinclair" role="doc-biblioref">Shirriff 2013a</a>)</span>.</p>
+<p>Multiplexing has a cost: a digit lit for a tenth of the time needs about ten times the current while it is on to look as bright as one lit continuously, so the LEDs are pulsed hard. With 35 mA drawn from four AAA cells even at rest, the practical advice was to switch the calculator off as soon as a calculation was done <span class="citation" data-cites="hackaday-teardown">(<a href="#ref-hackaday-teardown" role="doc-biblioref">List 2017</a>)</span>.</p>
+</section>
+<section id="next" class="level2">
+<h2 class="anchored" data-anchor-id="next">Next: the functions</h2>
+<p>Everything so far is what a four-function calculator needs: number entry, the four operations and a display. By my count of the annotated listing that takes about 180 of the 320 instructions. <a href="../sinclair-2-functions/">Part 2</a> looks at how the remaining 140 or so hold eight scientific functions. It explains the algorithms: rotating a vector one milliradian at a time for the trigonometric functions, and counting multiplications by 0.99 for the logarithms. It also explains where the three-figure accuracy goes and why arccos 0.2 takes fifteen seconds, and has a working calculator to try.</p>
+<p><strong>Continue to <a href="../sinclair-2-functions/">Part 2: Scientific Functions in 320 Instructions →</a></strong></p>
+</section>
+<section id="reproducing-this-post" class="level2">
+<h2 class="anchored" data-anchor-id="reproducing-this-post">Reproducing this post</h2>
+<p>The model is in <a href="sinclair.js"><code>sinclair.js</code></a>, an ES module that keeps the three registers as 11-digit integers and performs the same register operations as the ROM program, including its single condition bit and its instruction counts. <a href="calcui.js"><code>calcui.js</code></a> draws the registers and, in Part 2, the calculator. The checking tools are in <a href="https://github.com/paulmilne/paulmilne.github.io/tree/main/src/sinclair_scientific"><code>src/sinclair_scientific</code></a>:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>File</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><a href="https://github.com/paulmilne/paulmilne.github.io/blob/main/src/sinclair_scientific/tms0805.py"><code>tms0805.py</code></a></td>
+<td>An instruction-level emulator of the TMS0805, written for this series from the instruction semantics in the patent and Shirriff’s simulator. It runs the original ROM, which is not included here: it reads the ROM transcription published with Shirriff’s simulator <span class="citation" data-cites="shirriff-github">(<a href="#ref-shirriff-github" role="doc-biblioref">Shirriff 2013c</a>)</span>.</td>
+</tr>
+<tr class="even">
+<td><a href="https://github.com/paulmilne/paulmilne.github.io/blob/main/src/sinclair_scientific/gen_ref.py"><code>gen_ref.py</code></a></td>
+<td>Runs 4,200 calculations through the emulator: all eight functions across their ranges and the four arithmetic operations with random operands and exponents.</td>
+</tr>
+<tr class="odd">
+<td><a href="https://github.com/paulmilne/paulmilne.github.io/blob/main/src/sinclair_scientific/test_model.mjs"><code>test_model.mjs</code></a></td>
+<td>Runs the same calculations through <code>sinclair.js</code> and compares the displays. All 4,200 agree, and the instruction counts agree to within about 50 instructions, the keyboard-scan overhead the model does not track.</td>
+</tr>
+</tbody>
+</table>
+<p>The instruction counts in <a href="#tbl-speed" class="quarto-xref">Table&nbsp;3</a> come from the emulator. The schematic in <a href="#fig-schematic" class="quarto-xref">Figure&nbsp;5</a> is drawn by <a href="https://github.com/paulmilne/paulmilne.github.io/blob/main/src/sinclair_scientific/schematic.py"><code>schematic.py</code></a>, which writes <code>schematic.svg</code>.</p>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<div id="refs" class="references csl-bib-body hanging-indent" data-entry-spacing="0" role="list">
+<div id="ref-spectrum-replica" class="csl-entry" role="listitem">
+Cass, Stephen. 2020. <span>“This Classic Calculator Was Literally Reverse Engineered from the Bare Metal.”</span> IEEE Spectrum. May 2020. <a href="https://spectrum.ieee.org/this-classic-calculator-was-literally-reverse-engineered-from-the-bare-metal">https://spectrum.ieee.org/this-classic-calculator-was-literally-reverse-engineered-from-the-bare-metal</a>.
+</div>
+<div id="ref-chc-board" class="csl-entry" role="listitem">
+Centre for Computing History. n.d. <span>“Sinclair <span>Scientific</span> Circuit Board.”</span> Accessed November 25, 2026. <a href="https://www.computinghistory.org.uk/det/76707/Sinclair-Scientific-Circuit-Board/">https://www.computinghistory.org.uk/det/76707/Sinclair-Scientific-Circuit-Board/</a>.
+</div>
+<div id="ref-cochran-hp35" class="csl-entry" role="listitem">
+Cochran, David S. 1972. <span>“Algorithms and Accuracy in the <span>HP-35</span>.”</span> <em>Hewlett-Packard Journal</em> 23 (10): 10–11. <a href="https://museufaraday.tecnico.ulisboa.pt/~museufaraday.daemon/HistTecnology/HP35_%20HP_journal_1972-06.pdf">https://museufaraday.tecnico.ulisboa.pt/~museufaraday.daemon/HistTecnology/HP35_%20HP_journal_1972-06.pdf</a>.
+</div>
+<div id="ref-hackaday-teardown" class="csl-entry" role="listitem">
+List, Jenny. 2017. <span>“A Teardown with a Twist: 1975 <span>Sinclair Scientific</span> Calculator.”</span> Hackaday. 2017. <a href="https://hackaday.com/2017/11/01/a-teardown-with-a-twist-1975-sinclair-scientific-calculator">https://hackaday.com/2017/11/01/a-teardown-with-a-twist-1975-sinclair-scientific-calculator</a>.
+</div>
+<div id="ref-shirriff-sinclair" class="csl-entry" role="listitem">
+Shirriff, Ken. 2013a. <span>“Reversing <span>Sinclair</span>’s Amazing 1974 Calculator Hack: Half the <span>ROM</span> of the <span>HP-35</span>.”</span> 2013. <a href="https://static.righto.com/calculator/sinclair_scientific_simulator.html">https://static.righto.com/calculator/sinclair_scientific_simulator.html</a>.
+</div>
+<div id="ref-shirriff-ti" class="csl-entry" role="listitem">
+———. 2013b. <span>“Simulating a <span>TI</span> Calculator with Crazy 11-Bit Opcodes.”</span> 2013. <a href="https://static.righto.com/calculator/TI_calculator_simulator.html">https://static.righto.com/calculator/TI_calculator_simulator.html</a>.
+</div>
+<div id="ref-shirriff-github" class="csl-entry" role="listitem">
+———. 2013c. <span>“<span>TICalculatorJSSimulator</span>: <span>TI</span> Calculator and <span>Sinclair Scientific</span> Simulators.”</span> 2013. <a href="https://github.com/shirriff/TICalculatorJSSimulator">https://github.com/shirriff/TICalculatorJSSimulator</a>.
+</div>
+<div id="ref-patent" class="csl-entry" role="listitem">
+Texas Instruments. n.d. Read-only-memory for electronic calculator. US 3,934,233. <a href="https://patents.google.com/patent/US3934233">https://patents.google.com/patent/US3934233</a>.
+</div>
+<div id="ref-wiki-sinclair" class="csl-entry" role="listitem">
+Wikipedia. n.d. <span>“Sinclair <span>Scientific</span>.”</span> Accessed November 25, 2026. <a href="https://en.wikipedia.org/wiki/Sinclair_Scientific">https://en.wikipedia.org/wiki/Sinclair_Scientific</a>.
+</div>
+<div id="ref-wilson-repair" class="csl-entry" role="listitem">
+Wilson, Adam. 2022. <span>“1974 <span>Sinclair Scientific</span> Calculator Repair and Restoration.”</span> Retro Repairs; Refurbs (Adam’s Vintage Computer Restorations). April 2022. <a href="https://retrorepairsandrefurbs.com/2022/04/29/1974-sinclair-scientific-calculator-repair-restoration/">https://retrorepairsandrefurbs.com/2022/04/29/1974-sinclair-scientific-calculator-repair-restoration/</a>.
+</div>
+<div id="ref-datamath" class="csl-entry" role="listitem">
+Woerner, Joerg. n.d. <span>“Datamath <span>Calculator</span> <span>Museum</span>.”</span> <a href="http://www.datamath.org/">http://www.datamath.org/</a>.
+</div>
+</div>
+
+
+</section>
+
+</main> <!-- /main -->
+<script type="ojs-module-contents">
+eyJjb250ZW50cyI6W3sibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtMSIsImlubGluZSI6ZmFsc2UsInNvdXJjZSI6IlMgPSBpbXBvcnQobmV3IFVSTChcInNpbmNsYWlyLmpzXCIsIGRvY3VtZW50LmJhc2VVUkkpLmhyZWYpXG5DVSA9IGltcG9ydChuZXcgVVJMKFwiY2FsY3VpLmpzXCIsIGRvY3VtZW50LmJhc2VVUkkpLmhyZWYpXG5jc3NPbmNlID0geyBjb25zdCBzID0gZG9jdW1lbnQuY3JlYXRlRWxlbWVudChcInN0eWxlXCIpOyBzLnRleHRDb250ZW50ID0gQ1UuQ1NTOyBkb2N1bWVudC5oZWFkLmFwcGVuZENoaWxkKHMpOyByZXR1cm4gdHJ1ZTsgfVxuZm10ID0gKHgsIGQgPSAwKSA9PiB4LnRvTG9jYWxlU3RyaW5nKFwiZW4tR0JcIiwge21heGltdW1GcmFjdGlvbkRpZ2l0czogZCwgbWluaW11bUZyYWN0aW9uRGlnaXRzOiBkfSlcbmtleU5hbWUgPSBrID0+ICh7dXA6IFwi4payXCIsIGRvd246IFwi4pa8XCIsIHg6IFwiw5dcIiwgXCIvXCI6IFwiw7dcIiwgXCItXCI6IFwi4oiSXCJ9KVtrXSA/PyBrXG5wYXJzZUtleXMgPSBzID0+IHMudHJpbSgpLnNwbGl0KC9cXHMrLykuZmlsdGVyKEJvb2xlYW4pLm1hcChrID0+XG4gICh7XCLilrJcIjogXCJ1cFwiLCBcIl5cIjogXCJ1cFwiLCBcInVcIjogXCJ1cFwiLCBcIuKWvFwiOiBcImRvd25cIiwgXCJ2XCI6IFwiZG93blwiLCBcImRcIjogXCJkb3duXCIsIFwiw5dcIjogXCJ4XCIsIFwiKlwiOiBcInhcIiwgXCLDt1wiOiBcIi9cIiwgXCLiiJJcIjogXCItXCIsIFwiZVwiOiBcIkVcIiwgXCJjXCI6IFwiQ1wifSlba10gPz8gaylcbiAgLmZpbHRlcihrID0+IC9eKFswLTldfEV8Q3xcXCt8LXx4fFxcL3x1cHxkb3duKSQvLnRlc3QoaykpXG4ifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXQiLCJjZWxsTmFtZSI6Im9qcy1jZWxsLTIiLCJpbmxpbmUiOmZhbHNlLCJzb3VyY2UiOiJ2aWV3b2YgdHJhY2VFeCA9IElucHV0cy5zZWxlY3QobmV3IE1hcChbXG4gIFtcIjE3IMO3IDNcIiwgXCIxIDcgRSAxICsgMyDDt1wiXSxcbiAgW1wiMi4zIMOXIDMuNFwiLCBcIjIgMyArIDMgNCDDl1wiXSxcbiAgW1wiKDIgw5cgMykgw5cgNCwgY2hhaW5pbmdcIiwgXCIyICsgMyDDlyA0IMOXXCJdLFxuICBbXCIxLjbDlzEw4oG7wrnigbkgw5cgNi4wMsOXMTDCssKzXCIsIFwiMSA2IEUgLSAxIDkgKyA2IDAgMiBFIDIgMyDDl1wiXSxcbiAgW1wic2luIDAuNVwiLCBcIjAgNSDilrIgK1wiXSxcbiAgW1wibG9nIDJcIiwgXCIyIOKWsiDDl1wiXSxcbiAgW1wiMTBeMC41LCBmcm9tIHRoZSBtYW51YWxcIiwgXCI1IEUgLSAxIOKWvCDDl1wiXSxcbiAgW1wiMTAg4oiSIDEwOiBhIHplcm8gcmVzdWx0IHJlc2V0c1wiLCBcIjEgRSAxICsgMSBFIDEg4oiSXCJdXG5dKSwge2xhYmVsOiBcIkV4YW1wbGVcIn0pXG52aWV3b2YgdHJhY2VLZXlzID0gSW5wdXRzLnRleHQoe2xhYmVsOiBcIktleXNcIiwgdmFsdWU6IHRyYWNlRXgsIHdpZHRoOiAzNDAsIHN1Ym1pdDogZmFsc2V9KVxuIn0seyJtZXRob2ROYW1lIjoiaW50ZXJwcmV0IiwiY2VsbE5hbWUiOiJvanMtY2VsbC0zIiwiaW5saW5lIjpmYWxzZSwic291cmNlIjoidHJhY2VSb3dzID0ge1xuICBjb25zdCBjID0gbmV3IFMuU2luY2xhaXIoKSwgcm93cyA9IFtdO1xuICBmb3IgKGNvbnN0IGsgb2YgcGFyc2VLZXlzKHRyYWNlS2V5cykpIHtcbiAgICBjb25zdCBuID0gYy5wcmVzcyhrKTtcbiAgICByb3dzLnB1c2goe2ssIG4sIGRpc3A6IGMuZGlzcGxheSgpLCBBOiBjLkEsIEI6IGMuQiwgQzogYy5DfSk7XG4gIH1cbiAgcmV0dXJuIHJvd3M7XG59XG5odG1sYDxkaXYgY2xhc3M9XCJzYy1wYW5lbFwiIHN0eWxlPVwib3ZlcmZsb3cteDphdXRvXCI+PHRhYmxlIGNsYXNzPVwic2MtdHJhY2VcIj5cbjx0aGVhZD48dHI+PHRoPmtleTwvdGg+PHRoPmRpc3BsYXk8L3RoPjx0aD5yZWdpc3RlciBBPC90aD48dGg+cmVnaXN0ZXIgQzwvdGg+PHRoIHN0eWxlPVwidGV4dC1hbGlnbjpyaWdodFwiPmluc3RydWN0aW9uczwvdGg+PHRoIHN0eWxlPVwidGV4dC1hbGlnbjpyaWdodFwiPnRpbWU8L3RoPjwvdHI+PC90aGVhZD5cbjx0Ym9keT4ke3RyYWNlUm93cy5tYXAociA9PiBodG1sYDx0cj48dGQ+PGI+JHtrZXlOYW1lKHIuayl9PC9iPjwvdGQ+PHRkPjxjb2RlPiR7ci5kaXNwfTwvY29kZT48L3RkPlxuPHRkPiR7aHRtbChbQ1UucmVnSFRNTChcIlwiLCByLkEpXSl9PC90ZD48dGQ+JHtodG1sKFtDVS5yZWdIVE1MKFwiXCIsIHIuQyldKX08L3RkPlxuPHRkIHN0eWxlPVwidGV4dC1hbGlnbjpyaWdodFwiPiR7Zm10KHIubil9PC90ZD48dGQgc3R5bGU9XCJ0ZXh0LWFsaWduOnJpZ2h0XCI+JHtyLm4gKiBTLlRfSU5TVFIgPCAwLjEgPyBmbXQoci5uICogUy5UX0lOU1RSICogMTAwMCkgKyBcIiBtc1wiIDogZm10KHIubiAqIFMuVF9JTlNUUiwgMSkgKyBcIiBzXCJ9PC90ZD48L3RyPmApfTwvdGJvZHk+PC90YWJsZT5cbjxkaXYgY2xhc3M9XCJzYy1sZ1wiIHN0eWxlPVwiZm9udC1zaXplOi43NHJlbTttYXJnaW4tdG9wOi41cmVtXCI+PHNwYW4gY2xhc3M9XCJiZy1zXCI+c2lnbjwvc3Bhbj4gPHNwYW4gY2xhc3M9XCJiZy1lc1wiPmV4cG9uZW50IHNpZ248L3NwYW4+IDxzcGFuIGNsYXNzPVwiYmctZVwiPmV4cG9uZW50PC9zcGFuPiA8c3BhbiBjbGFzcz1cImJnLW1cIj5tYW50aXNzYTwvc3Bhbj4uIFJlZ2lzdGVycyBhcmUgc2hvd24gaW4gdGhlaXIgd29ya2luZyBmb3JtLCB1bml0cyBpbiBkaWdpdCA1LiBLZXlzOiBkaWdpdHMsIEUsICsg4oiSIMOXIMO3LCDilrIgKG9yIF4pIGFuZCDilrwgKG9yIHYpLCBDLjwvZGl2PjwvZGl2PmBcbiJ9LHsibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtNCIsImlubGluZSI6ZmFsc2UsInNvdXJjZSI6Im11bERhdGEgPSB7XG4gIGNvbnN0IHJuZCA9IChzZWVkID0+ICgpID0+IChzZWVkID0gKHNlZWQgKiAxNjgwNykgJSAyMTQ3NDgzNjQ3KSAvIDIxNDc0ODM2NDcpKDcpO1xuICBjb25zdCBwdHMgPSBbXTtcbiAgZm9yIChsZXQgaSA9IDA7IGkgPCA0MDA7IGkrKykge1xuICAgIGNvbnN0IGEgPSAxICsgOC45OTk5OSAqIHJuZCgpLCBiID0gMSArIDguOTk5OTkgKiBybmQoKTtcbiAgICBjb25zdCBrYSA9IGEudG9GaXhlZCg1KS5yZXBsYWNlKFwiLlwiLCBcIlwiKS5zcGxpdChcIlwiKSwga2IgPSBiLnRvRml4ZWQoNSkucmVwbGFjZShcIi5cIiwgXCJcIikuc3BsaXQoXCJcIik7XG4gICAgY29uc3QgYyA9IG5ldyBTLlNpbmNsYWlyKCk7XG4gICAgZm9yIChjb25zdCBrIG9mIGthKSBjLnByZXNzKGspO1xuICAgIGMucHJlc3MoXCIrXCIpO1xuICAgIGZvciAoY29uc3QgayBvZiBrYikgYy5wcmVzcyhrKTtcbiAgICBjb25zdCBuID0gYy5wcmVzcyhcInhcIik7XG4gICAgcHRzLnB1c2goe3N1bToga2EucmVkdWNlKChzLCBkKSA9PiBzICsgK2QsIDApLCBuLCBtczogbiAqIFMuVF9JTlNUUiAqIDEwMDB9KTtcbiAgfVxuICByZXR1cm4gcHRzO1xufVxuUGxvdC5wbG90KHtcbiAgaGVpZ2h0OiAyNjAsIG1hcmdpbkxlZnQ6IDU1LCBncmlkOiB0cnVlLFxuICB4OiB7bGFiZWw6IFwic3VtIG9mIHRoZSBtdWx0aXBsaWVyJ3Mgc2l4IGRpZ2l0c1wifSwgeToge2xhYmVsOiBcInRpbWUgZm9yIMOXIChtcylcIn0sXG4gIG1hcmtzOiBbUGxvdC5kb3QobXVsRGF0YSwge3g6IFwic3VtXCIsIHk6IFwibXNcIiwgcjogMi41LCBmaWxsOiBcIiMyZjZmYjBcIiwgZmlsbE9wYWNpdHk6IDAuNn0pLFxuICAgICAgICAgIFBsb3QubGluZWFyUmVncmVzc2lvblkobXVsRGF0YSwge3g6IFwic3VtXCIsIHk6IFwibXNcIiwgc3Ryb2tlOiBcIiNlNzZmNTFcIn0pXSxcbiAgY2FwdGlvbjogXCJUaW1lIHRvIG11bHRpcGx5IHR3byByYW5kb20gc2l4LWRpZ2l0IG51bWJlcnMgb24gdGhlIFNpbmNsYWlyIFNjaWVudGlmaWMsIGZyb20gdGhlIG1vZGVsLiBFYWNoIHVuaXQgaW4gdGhlIG11bHRpcGxpZXIncyBkaWdpdHMgY29zdHMgb25lIGFkZGl0aW9uIG9mIGFib3V0IDEuNyBtczsgdGhlIHNjYXR0ZXIgY29tZXMgZnJvbSB0aGUgbm9ybWFsaXNhdGlvbiBhbmQgZXhwb25lbnQgaGFuZGxpbmcuXCJcbn0pXG4ifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXQiLCJjZWxsTmFtZSI6Im9qcy1jZWxsLTUiLCJpbmxpbmUiOmZhbHNlLCJzb3VyY2UiOiJ2aWV3b2YgbXV4SHogPSBJbnB1dHMucmFuZ2UoWzEwLCAzMDAwXSwge3ZhbHVlOiAyNzAwLCBzdGVwOiAxLCB0cmFuc2Zvcm06IE1hdGgubG9nLCBsYWJlbDogXCJJbnN0cnVjdGlvbnMgcGVyIHNlY29uZFwifSlcbiJ9LHsibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtNiIsImlubGluZSI6ZmFsc2UsInNvdXJjZSI6Im11eFRleHQgPSBcIiAxMjM0NS0wM1wiXG5tdXggPSB7XG4gIGNvbnN0IFcgPSA1NjAsIEggPSAxMjAsIGNhbnZhcyA9IGh0bWxgPGNhbnZhcyBjbGFzcz1cInNjLW11eFwiIHdpZHRoPSR7VyAqIDJ9IGhlaWdodD0ke0ggKiAyfT48L2NhbnZhcz5gO1xuICBjb25zdCBjdHggPSBjYW52YXMuZ2V0Q29udGV4dChcIjJkXCIpOyBjdHguc2NhbGUoMiwgMik7XG4gIGNvbnN0IFNFR1MgPSB7XCIwXCI6IFwiYWJjZGVmXCIsIFwiMVwiOiBcImJjXCIsIFwiMlwiOiBcImFiZGVnXCIsIFwiM1wiOiBcImFiY2RnXCIsIFwiNFwiOiBcImJjZmdcIiwgXCI1XCI6IFwiYWNkZmdcIiwgXCItXCI6IFwiZ1wiLCBcIiBcIjogXCJcIn07XG4gIGNvbnN0IHNlZyA9IHthOiBbWzYsIDBdLCBbMjYsIDBdXSwgYjogW1syOCwgMl0sIFsyNiwgMzBdXSwgYzogW1syNiwgMzRdLCBbMjQsIDYyXV0sIGQ6IFtbMiwgNjRdLCBbMjIsIDY0XV0sXG4gICAgICAgICAgICAgICBlOiBbWzIsIDM0XSwgWzAsIDYyXV0sIGY6IFtbNCwgMl0sIFsyLCAzMF1dLCBnOiBbWzQsIDMyXSwgWzI0LCAzMl1dfTtcbiAgY29uc3QgZ2xvdyA9IG5ldyBGbG9hdDMyQXJyYXkoOSk7XG4gIGxldCBsYXN0ID0gcGVyZm9ybWFuY2Uubm93KCksIHBoYXNlID0gMDtcbiAgY29uc3QgZHJhdyA9IChub3cpID0+IHtcbiAgICBjb25zdCByYXRlID0gbXV4SHosIGR0ID0gTWF0aC5taW4oKG5vdyAtIGxhc3QpIC8gMTAwMCwgMC4xKTsgbGFzdCA9IG5vdztcbiAgICAvLyB3aGljaCBzY2FuIHNsb3RzIGZlbGwgd2l0aGluIHRoaXMgZnJhbWUsIGFuZCBmb3IgaG93IGxvbmcgd2FzIGVhY2ggZGlnaXQgbGl0P1xuICAgIGNvbnN0IGxpdCA9IG5ldyBGbG9hdDMyQXJyYXkoMTApLCBzdGFydCA9IHBoYXNlLCBlbmQgPSBwaGFzZSArIHJhdGUgKiBkdDtcbiAgICBmb3IgKGxldCBrID0gTWF0aC5mbG9vcihzdGFydCk7IGsgPCBlbmQ7IGsrKykge1xuICAgICAgY29uc3QgYSA9IE1hdGgubWF4KGssIHN0YXJ0KSwgYiA9IE1hdGgubWluKGsgKyAxLCBlbmQpO1xuICAgICAgbGl0WygoayAlIDEwKSArIDEwKSAlIDEwXSArPSAoYiAtIGEpO1xuICAgIH1cbiAgICBwaGFzZSA9IGVuZCAlIDFlNjtcbiAgICBjb25zdCB0YXUgPSAwLjAyOyAgICAgICAgICAgICAgICAgICAgICAgLy8gcGVyc2lzdGVuY2U6IGFib3V0IDIwIG1zXG4gICAgZm9yIChsZXQgaiA9IDA7IGogPCA5OyBqKyspIHtcbiAgICAgIGNvbnN0IHNoYXJlID0gcmF0ZSAqIGR0ID4gMCA/IGxpdFtqXSAvIChyYXRlICogZHQpIDogMDsgICAvLyBmcmFjdGlvbiBvZiB0aGUgZnJhbWUgbGl0XG4gICAgICBjb25zdCB0YXJnZXQgPSBNYXRoLm1pbigxLCBzaGFyZSAqIDEwKTsgICAgICAgICAgICAgICAgICAgLy8gYSBzdGVhZHkgMS8xMCBkdXR5IHJlYWRzIGFzIGZ1bGxcbiAgICAgIGdsb3dbal0gKz0gKHRhcmdldCAtIGdsb3dbal0pICogKDEgLSBNYXRoLmV4cCgtZHQgLyB0YXUpKTtcbiAgICAgIGlmIChzaGFyZSA+IDApIGdsb3dbal0gPSBNYXRoLm1heChnbG93W2pdLCBNYXRoLm1pbigxLCBzaGFyZSAqIDEwKSk7XG4gICAgfVxuICAgIGN0eC5maWxsU3R5bGUgPSBcIiMxYjFiMWZcIjsgY3R4LmZpbGxSZWN0KDAsIDAsIFcsIEgpO1xuICAgIGNvbnN0IGN1ciA9IE1hdGguZmxvb3IocGhhc2UpICUgMTA7XG4gICAgZm9yIChsZXQgaiA9IDA7IGogPCA5OyBqKyspIHtcbiAgICAgIGNvbnN0IHgwID0gMjIgKyBqICogNTYgKyAoaiA+PSA2ID8gMTQgOiAwKSwgeTAgPSAyMjtcbiAgICAgIGZvciAoY29uc3QgW3MsIHB0c10gb2YgT2JqZWN0LmVudHJpZXMoc2VnKSkge1xuICAgICAgICBjb25zdCBvbiA9IFNFR1NbbXV4VGV4dFtqXV0uaW5jbHVkZXMocyk7XG4gICAgICAgIGN0eC5zdHJva2VTdHlsZSA9IG9uID8gYHJnYmEoMjU1LDQyLDQyLCR7MC4wOCArIDAuOTIgKiBnbG93W2pdfSlgIDogXCJyZ2JhKDI1NSw0Miw0MiwwLjA2KVwiO1xuICAgICAgICBjdHgubGluZVdpZHRoID0gNTsgY3R4LmxpbmVDYXAgPSBcInJvdW5kXCI7XG4gICAgICAgIGN0eC5iZWdpblBhdGgoKTsgY3R4Lm1vdmVUbyh4MCArIHB0c1swXVswXSwgeTAgKyBwdHNbMF1bMV0pOyBjdHgubGluZVRvKHgwICsgcHRzWzFdWzBdLCB5MCArIHB0c1sxXVsxXSk7IGN0eC5zdHJva2UoKTtcbiAgICAgIH1cbiAgICAgIGlmIChqID09PSAxKSB7IGN0eC5maWxsU3R5bGUgPSBgcmdiYSgyNTUsNDIsNDIsJHswLjA4ICsgMC45MiAqIGdsb3dbal19KWA7IGN0eC5iZWdpblBhdGgoKTsgY3R4LmFyYyh4MCArIDM0LCB5MCArIDY0LCAzLCAwLCA3KTsgY3R4LmZpbGwoKTsgfVxuICAgICAgY3R4LmZpbGxTdHlsZSA9IHJhdGUgPCA2MCAmJiBjdXIgPT09IGogPyBcIiNmZmQxNjZcIiA6IFwiIzU1NVwiO1xuICAgICAgY3R4LmZvbnQgPSBcIjEwcHggc3lzdGVtLXVpXCI7IGN0eC5maWxsVGV4dChgRCR7aiArIDF9YCwgeDAgKyA2LCAxMDQpO1xuICAgIH1cbiAgICBjdHguZmlsbFN0eWxlID0gcmF0ZSA8IDYwICYmIGN1ciA9PT0gOSA/IFwiI2ZmZDE2NlwiIDogXCIjNTU1XCI7IGN0eC5maWxsVGV4dChcIkQxMFwiLCAyMiArIDkgKiA1NiArIDYsIDEwNCk7XG4gICAgZnJhbWUgPSByZXF1ZXN0QW5pbWF0aW9uRnJhbWUoZHJhdyk7XG4gIH07XG4gIGxldCBmcmFtZSA9IHJlcXVlc3RBbmltYXRpb25GcmFtZShkcmF3KTtcbiAgaW52YWxpZGF0aW9uLnRoZW4oKCkgPT4gY2FuY2VsQW5pbWF0aW9uRnJhbWUoZnJhbWUpKTtcbiAgcmV0dXJuIGNhbnZhcztcbn1cbiJ9LHsibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtNyIsImlubGluZSI6ZmFsc2UsInNvdXJjZSI6Imh0bWxgPGRpdiBjbGFzcz1cInNjLWtwaXNcIj5cbjxkaXY+PGRpdiBjbGFzcz1cImtcIj5pbnN0cnVjdGlvbiByYXRlPC9kaXY+PGRpdiBjbGFzcz1cInZcIj4ke2ZtdChtdXhIeil9IC9zPC9kaXY+PGRpdiBjbGFzcz1cInNcIj5vbmUgc2NhbiBsaW5lIHBlciBpbnN0cnVjdGlvbjwvZGl2PjwvZGl2PlxuPGRpdj48ZGl2IGNsYXNzPVwia1wiPmVhY2ggZGlnaXQgbGl0IGZvcjwvZGl2PjxkaXYgY2xhc3M9XCJ2XCI+JHtmbXQoMTAwMCAvIG11eEh6LCAyKX0gbXM8L2Rpdj48ZGl2IGNsYXNzPVwic1wiPnRoZW4gZGFyayBmb3IgbmluZSBzbG90czwvZGl2PjwvZGl2PlxuPGRpdj48ZGl2IGNsYXNzPVwia1wiPnJlZnJlc2ggcmF0ZTwvZGl2PjxkaXYgY2xhc3M9XCJ2XCI+JHtmbXQobXV4SHogLyAxMCwgMSl9IEh6PC9kaXY+PGRpdiBjbGFzcz1cInNcIj50ZW4gc2NhbiBzbG90cyBwZXIgc3dlZXA8L2Rpdj48L2Rpdj5cbjxkaXY+PGRpdiBjbGFzcz1cImtcIj5kdXR5IGN5Y2xlPC9kaXY+PGRpdiBjbGFzcz1cInZcIj4xMCAlPC9kaXY+PGRpdiBjbGFzcz1cInNcIj5zbyAxMMOXIHRoZSBjdXJyZW50IHdoaWxlIGxpdDwvZGl2PjwvZGl2PlxuPC9kaXY+YFxuIn0seyJtZXRob2ROYW1lIjoiaW50ZXJwcmV0UXVpZXQiLCJzb3VyY2UiOiJzaGlueUlucHV0KCd0cmFjZUV4JykifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXRRdWlldCIsInNvdXJjZSI6InNoaW55SW5wdXQoJ3RyYWNlS2V5cycpIn0seyJtZXRob2ROYW1lIjoiaW50ZXJwcmV0UXVpZXQiLCJzb3VyY2UiOiJzaGlueUlucHV0KCdtdXhIeicpIn1dfQ==
+</script>
+<script type="module">
+if (window.location.protocol === "file:") { alert("The OJS runtime does not work with file:// URLs. Please use a web server to view this document."); }
+window._ojs.paths.runtimeToDoc = "../../electronics/sinclair-1-kit-and-chip";
+window._ojs.paths.runtimeToRoot = "../..";
+window._ojs.paths.docToRoot = "../..";
+window._ojs.selfContained = false;
+window._ojs.runtime.interpretFromScriptTags();
+</script>
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+        const codeEl = trigger.previousElementSibling.cloneNode(true);
+        for (const childEl of codeEl.children) {
+          if (isCodeAnnotation(childEl)) {
+            childEl.remove();
+          }
+        }
+        return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/paulmilne\.github\.io");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

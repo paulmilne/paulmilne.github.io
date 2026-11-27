@@ -1,0 +1,345 @@
+---
+title: "From Crystal Set to Superhet, Part 2: The Tuned Radio Frequency Receiver"
+subtitle: "Gain before the detector: what a chain of tuned circuits can and cannot select, why they must track each other, and why an amplifier between two tuned circuits wants to oscillate"
+description: "The second part of the series. Radio-frequency gain and the dynamic resistance of a tuned circuit, the selectivity and bandwidth of cascaded tuned circuits and why they change across the band, tracking errors in ganged tuning, and the Miller-feedback stability criterion that made triode TRF receivers howl, with Hazeltine's Neutrodyne and the screen-grid valve as cures. With interactive models, a TRF receiver to listen to, and a live circuit simulation that can be made to oscillate."
+author: "Paul Milne"
+date: "2026-11-24"
+categories: [electronics, radio, am, amplifiers, crystal-set-to-superhet]
+image: trf.png
+resources:
+  - radio.js
+  - receiver.js
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+---
+
+```{=html}
+<style>
+.cr-panel { border: 1px solid var(--bs-border-color, #ddd); border-radius: 8px; padding: .6rem .8rem; margin: .75rem 0; background: var(--bs-body-bg, #fff); min-width: 0; }
+.cr-panel h4 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; margin: .1rem 0 .5rem; opacity: .7; }
+.cr-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .4rem 1rem; font-variant-numeric: tabular-nums; margin: .4rem 0; }
+.cr-kpis .k { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; opacity: .65; }
+.cr-kpis .v { font-size: 1.1rem; font-weight: 650; }
+.cr-kpis .s { font-size: .76rem; opacity: .7; }
+.cr-warn { color: #c1121f; }
+.cr-sim { width: 100%; height: 620px; border: 1px solid var(--bs-border-color, #ddd); border-radius: 8px; }
+.rx-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: .25rem 1.2rem; font-size: .88rem; }
+.rx-controls label { display: grid; grid-template-columns: 8.5rem minmax(80px, 1fr) 5rem; align-items: center; gap: .4rem; }
+.rx-controls label.rx-check { display: block; grid-column: 1 / -1; }
+.rx-controls output { font-variant-numeric: tabular-nums; text-align: right; }
+.rx-controls input[type=range] { width: 100%; min-width: 0; margin: 0; }
+.rx-buttons { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .6rem 0 .3rem; font-size: .85rem; }
+.rx-buttons button { font-size: .82rem; padding: .2rem .7rem; border: 1px solid #999; border-radius: 5px; background: #fff; color: #222; cursor: pointer; }
+.rx-file { font-size: .8rem; opacity: .85; }
+.rx-file input { font-size: .75rem; max-width: 220px; }
+.rx-status { font-size: .78rem; opacity: .65; }
+.rx-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .4rem 1rem; font-variant-numeric: tabular-nums; margin: .4rem 0; }
+.rx-kpis .k { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; opacity: .65; }
+.rx-kpis .v { font-size: 1.05rem; font-weight: 650; }
+.rx-kpis .s { font-size: .76rem; opacity: .7; }
+.rx-scope { width: 100%; height: 170px; border-radius: 6px; background: #fbfbf8; border: 1px solid var(--bs-border-color, #ddd); }
+.rx-legend { font-size: .78rem; opacity: .75; margin-top: .2rem; }
+span.math.display { display: block; overflow-x: auto; max-width: 100%; }
+</style>
+```
+
+```{ojs}
+//| output: false
+R = import(new URL("radio.js", document.baseURI).href)
+RX = import(new URL("receiver.js", document.baseURI).href)
+fmt = (x, d = 0) => (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toLocaleString("en-GB", {maximumFractionDigits: d, minimumFractionDigits: d})
+eng = (x, unit) => {
+  const p = [[1e6, "M"], [1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "µ"], [1e-9, "n"], [1e-12, "p"]];
+  const a = Math.abs(x);
+  for (const [s, n] of p) if (a >= s) return `${fmt(x / s, a / s < 10 ? 2 : a / s < 100 ? 1 : 0)} ${n}${unit}`;
+  return `${x.toExponential(2)} ${unit}`;
+}
+channels = [585, 693, 810, 909, 990, 1089, 1215, 1458]
+```
+
+[Part 1](../radio-1-crystal-set/) ended with three complaints about the crystal set. It is insensitive, because below about half a volt its detector stops working. It is unselective, because the detector and the antenna load the tuned circuit and drag its $Q$ down to around 30. And weak stations come out distorted as well as quiet. All three have the same cure: gain, ahead of the detector.
+
+The tuned radio frequency (TRF) receiver applies that cure in the most direct way. It amplifies the signal at the frequency it arrives on, with a tuned circuit at the input of each amplifier stage, and only then detects it. It was the standard broadcast receiver of the early 1920s. Building one taught engineers three lessons that every later design had to deal with: a chain of tuned circuits does not select as well as you hope, several tuned circuits must be made to tune together, and an amplifier with tuned circuits on both sides wants to oscillate.
+
+## The circuit
+
+![A TRF receiver with one radio-frequency stage. The input tuned circuit $L_1C_1$ feeds the gate of the JFET, whose drain load is a second tuned circuit $L_2C_2$; the two capacitors are ganged on one shaft. $C_{gd}$ (grey) is the capacitance inside the device between its input and output. $C_n$ feeds back an antiphase signal from the far end of the centre-tapped drain coil to cancel it.](trf.svg){#fig-trf width=100%}
+
+In 1923 the amplifier would have been a triode valve. Here it is a junction FET, but the small-signal description is the same for both: a current source $g_m v_{gs}$ driven by the input voltage, with a small capacitance $C_{gd}$ (for a valve, $C_{ga}$) between input and output. Everything below follows from those two numbers and the two tuned circuits.
+
+The detector is unchanged from Part 1. What has changed is that it now sits behind an amplifier, so it no longer loads the input tuned circuit, and the signal reaching it can be raised well above its knee.
+
+## Gain at radio frequency
+
+At resonance a parallel tuned circuit is a pure resistance, its dynamic resistance
+
+$$
+R_D = Q\,\omega_0 L .
+$$
+
+With the drain tuned circuit as the load, the gain of the stage at resonance is
+
+$$
+A_v = -g_m R_D = -g_m Q \omega_0 L .
+$$
+
+For $L = 230\ \mu$H and $Q = 60$ at 1 MHz, $R_D = 87$ kΩ. A triode of the 1920s with $g_m \approx 0.7$ mA/V gives a stage gain of about 60, and two stages give several thousand. A signal of 50 mV at the antenna, which a crystal set could do nothing with, arrives at the detector at a volt or more.
+
+Two things are worth noticing already. The gain is proportional to $\omega_0$, so with a fixed coil it is three times larger at the top of the medium-wave band than at the bottom. And the gain depends on $Q$, the very quantity the amplifier was meant to set free. Both come back below.
+
+## Selectivity from a chain of tuned circuits
+
+Each tuned circuit has a normalised response
+
+$$
+H(f) = \frac{1}{1 + jQ\left(\dfrac{f}{f_0} - \dfrac{f_0}{f}\right)}
+\approx \frac{1}{1 + j\xi}, \qquad \xi = \frac{2Q\,\Delta f}{f_0},
+$$
+
+where the approximation holds near resonance. With $n$ identical circuits, isolated from one another by the amplifiers, the responses multiply:
+
+$$
+|H_n| = \left(1 + \xi^2\right)^{-n/2}.
+$$
+
+Setting $|H_n|^2 = \tfrac12$ gives the bandwidth of the chain:
+
+$$
+B_n = \frac{f_0}{Q}\sqrt{2^{1/n} - 1}.
+$$
+
+The square root falls slowly: 1, 0.64, 0.51, 0.43 for one to four circuits. More circuits make the response narrower, but mostly they make its skirts steeper, at $6n$ dB per octave of detuning far from resonance. Close in, where the adjacent channel sits, the gain is modest. With $Q = 60$ at 909 kHz a station 9 kHz away is only 3.8 dB down per circuit, so even four circuits give it just 15 dB of rejection.
+
+```{ojs}
+viewof csN = Inputs.range([1, 4], {value: 2, step: 1, label: "Tuned circuits n"})
+viewof csQ = Inputs.range([20, 150], {value: 60, step: 1, label: "Q of each circuit"})
+```
+
+```{ojs}
+cs = {
+  const f0 = 909e3, curves = [];
+  for (let n = 1; n <= 4; n++)
+    for (let i = 0; i <= 600; i++) {
+      const f = f0 - 45e3 + 90e3 * i / 600;
+      curves.push({n, f: f / 1e3, db: R.cascadeDb(f, f0, csQ, n)});
+    }
+  return {f0, curves, bw: R.bwCascade(f0, csQ, csN),
+          r9: R.cascadeDb(f0 + 9e3, f0, csQ, csN), r18: R.cascadeDb(f0 + 18e3, f0, csQ, csN)};
+}
+html`<div class="cr-kpis">
+  <div><div class="k">Bandwidth (−3 dB)</div><div class="v">${fmt(cs.bw / 1e3, 1)} kHz</div><div class="s">${fmt(cs.bw / 9e3, 2)} channel widths</div></div>
+  <div><div class="k">Adjacent channel (±9 kHz)</div><div class="v">${fmt(cs.r9, 1)} dB</div></div>
+  <div><div class="k">Next but one (±18 kHz)</div><div class="v">${fmt(cs.r18, 1)} dB</div></div>
+</div>`
+```
+
+```{ojs}
+Plot.plot({
+  height: 280, marginLeft: 50,
+  x: {label: "frequency (kHz)", domain: [864, 954]},
+  y: {label: "response (dB)", domain: [-50, 2]},
+  color: {legend: true, type: "ordinal", domain: [1, 2, 3, 4], range: ["#bbb", "#9bb", "#5a8", "#1d3557"], tickFormat: d => `${d} circuit${d > 1 ? "s" : ""}`},
+  marks: [
+    Plot.rectX([{x1: 909 - 4.5, x2: 909 + 4.5}], {x1: "x1", x2: "x2", y1: -50, y2: 2, fill: "#2a9d8f", fillOpacity: 0.07}),
+    Plot.ruleX([891, 900, 918, 927], {stroke: "#e76f51", strokeDasharray: "3,3"}),
+    Plot.ruleY([-3], {stroke: "#ccc", strokeDasharray: "3,3"}),
+    Plot.line(cs.curves, {x: "f", y: "db", stroke: "n", strokeWidth: d => d.n === csN ? 3 : 1.2}),
+  ],
+  caption: "Response of a chain of identical tuned circuits at 909 kHz. The shaded band is the wanted 9 kHz channel; the dashed lines are the centres of the neighbouring channels. More circuits steepen the skirts, but the response close to the wanted channel stays rounded."
+})
+```
+
+### The band problem
+
+A fixed $Q$ means a bandwidth proportional to frequency. A coil good enough to give a 9 kHz bandwidth at 531 kHz needs $Q \approx 59$; at 1602 kHz the same coil gives 27 kHz. In practice $Q$ does not stay constant either, but the trend holds: a TRF receiver is most selective at the bottom of the band and least at the top, which is where its gain is highest too.
+
+```{ojs}
+bandData = {
+  const out = [];
+  for (let n = 1; n <= 4; n++)
+    for (let f = 531; f <= 1602; f += 9) out.push({n, f, bw: R.bwCascade(f * 1e3, csQ, n) / 1e3});
+  return out;
+}
+Plot.plot({
+  height: 230, marginLeft: 50,
+  x: {label: "tuned frequency (kHz)"}, y: {label: "bandwidth (kHz)", domain: [0, 30]},
+  color: {type: "ordinal", domain: [1, 2, 3, 4], range: ["#bbb", "#9bb", "#5a8", "#1d3557"]},
+  marks: [
+    Plot.ruleY([9], {stroke: "#2a9d8f", strokeWidth: 2}),
+    Plot.text([{f: 540, bw: 11}], {x: "f", y: "bw", text: () => "9 kHz channel", textAnchor: "start", fill: "#2a9d8f", fontSize: 11}),
+    Plot.line(bandData, {x: "f", y: "bw", stroke: "n", strokeWidth: d => d.n === csN ? 3 : 1.2}),
+  ],
+  caption: `Bandwidth across the medium-wave band for circuits of Q = ${csQ} (set by the slider above). The receiver changes character as it is tuned: too sharp for the audio at the bottom of the band, too broad for the neighbours at the top.`
+})
+```
+
+The superheterodyne's central idea, in Part 4, is to stop fighting this: convert every station to one fixed frequency and build all the selectivity there, once.
+
+## Tuning together: tracking
+
+Every tuned circuit in the chain must be set to the same frequency. The first TRF sets simply gave each circuit its own dial. Receivers such as the Atwater Kent Model 20 and the Freed-Eisemann NR-5 of 1924 had three tuning knobs, and the owner kept a log of the settings for each station. From the mid-1920s the capacitors were ganged on a single shaft, which only works if the sections stay in step across the band. Small differences in the coils, the capacitor sections and the wiring capacitance put each circuit slightly off.
+
+A circuit mistuned by a fraction $\delta$ of the frequency sits at $\xi = 2Q\delta$ from the signal, so its loss is $10\log_{10}(1 + 4Q^2\delta^2)$ dB. With $Q = 60$, an error of 1 % costs 3.9 dB per circuit, and with several circuits mistuned in different directions the passband becomes broad, lopsided and lower. Trimmer capacitors across each section, set at one point in the band, took out most of the error; the higher the $Q$, the more exactly they had to be set.
+
+```{ojs}
+viewof trE = Inputs.range([0, 2], {value: 0.5, step: 0.05, label: "Tracking error ± (%)"})
+viewof trN = Inputs.range([2, 4], {value: 3, step: 1, label: "Ganged circuits"})
+```
+
+```{ojs}
+tr = {
+  const f0 = 909e3, det = R.trackPattern(trE / 100), pts = [];
+  for (let i = 0; i <= 600; i++) {
+    const f = f0 - 30e3 + 60e3 * i / 600;
+    pts.push({f: f / 1e3, kind: "perfectly ganged", db: R.cascadeDb(f, f0, csQ, trN)});
+    pts.push({f: f / 1e3, kind: "with tracking error", db: R.cascadeDb(f, f0, csQ, trN, det)});
+  }
+  return {pts, loss: R.cascadeDb(f0, f0, csQ, trN, det), det};
+}
+Plot.plot({
+  height: 250, marginLeft: 50,
+  x: {label: "frequency (kHz)", domain: [879, 939]},
+  y: {label: "response (dB)", domain: [-40, 2]},
+  color: {legend: true, domain: ["perfectly ganged", "with tracking error"], range: ["#bbb", "#e76f51"]},
+  marks: [
+    Plot.ruleX([909], {stroke: "#2a9d8f"}),
+    Plot.line(tr.pts, {x: "f", y: "db", stroke: "kind", strokeWidth: 2.5}),
+  ],
+  caption: `${trN} circuits of Q = ${csQ}, mistuned by ${tr.det.slice(0, trN).map(d => `${d >= 0 ? "+" : ""}${fmt(d * 100, 2)} %`).join(", ")}. The wanted station at 909 kHz loses ${fmt(-tr.loss, 1)} dB.`
+})
+```
+
+## The amplifier that wants to oscillate
+
+The deepest problem with the TRF receiver is in the amplifier itself. The capacitance $C_{gd}$ between gate and drain couples some of the amplified output back to the input. With tuned circuits on both sides, that feedback can have just the right phase to make the stage an oscillator.
+
+Let the drain see a load near resonance $Z = R_2/(1+j\xi_2)$, so the stage gain is $A_v = -g_m Z$. Current through $C_{gd}$ is driven by the voltage across it, $v_{in}(1 - A_v)$, so the input sees an extra admittance (the Miller effect)
+
+$$
+Y_M = j\omega C_{gd}(1 - A_v) = j\omega C_{gd} + \frac{j\omega C_{gd}\, g_m R_2}{1 + j\xi_2}.
+$$
+
+Its real part is
+
+$$
+\operatorname{Re} Y_M = \omega C_{gd}\, g_m R_2\,\frac{\xi_2}{1+\xi_2^2}.
+$$
+
+Above the drain circuit's resonance ($\xi_2 > 0$, a capacitive load) this is a positive conductance that damps the input. Below it ($\xi_2 < 0$, an inductive load) it is negative: the amplifier feeds energy back into the input tuned circuit. The most negative value, at $\xi_2 = -1$, is $-\omega C_{gd} g_m R_2 / 2$. The input circuit, with its own parallel resistance $R_1$, oscillates once this cancels its conductance $1/R_1$. Defining
+
+$$
+K = \frac{g_m\,\omega C_{gd}\,R_1 R_2}{2},
+$$
+
+the stage is stable for $K < 1$. Below that, the negative conductance still cancels part of the input circuit's losses and raises its $Q$ to roughly $Q_1/(1-K)$, so the gain and selectivity depend on the tuning in a way nobody designed.
+
+With $R_1 = R_2 = 50$ kΩ at 1 MHz, the numbers are stark:
+
+| Device | $g_m$ | $C_{gd}$ or $C_{ga}$ | $K$ |
+|---|---|---|---|
+| UX-201A triode (1920s) | 0.73 mA/V | 8 pF | 46 |
+| Small-signal JFET | 5 mA/V | 1 pF | 39 |
+| Screen-grid valve (1927) | about 1 mA/V | about 0.02 pF | 0.2 |
+
+A triode TRF stage with good tuned circuits is an oscillator many times over. Designers had three ways out. They could throw away gain, by loading or tapping down the tuned circuits until $R_1R_2$ was small enough; many sets added "losser" resistors for exactly this purpose. They could **neutralise** the feedback: Louis Hazeltine's Neutrodyne of 1923 took a signal of opposite phase from the other end of a centre-tapped coil and fed it back through a small capacitor $C_n$, so that the two feedback currents cancelled. With a 1 : 1 tap the condition is simply $C_n = C_{gd}$, and $K$ falls with $|C_{gd} - C_n|$. Or they could remove the capacitance at its source: the screen-grid valve, which put an earthed grid between control grid and anode, appeared in 1927 and cut $C_{ga}$ by a factor of hundreds. The modern equivalents are the cascode and the dual-gate MOSFET.
+
+```{ojs}
+viewof stGm = Inputs.range([0.2, 10], {value: 0.73, step: 0.01, label: "gm (mA/V)"})
+viewof stC = Inputs.range([0, 10], {value: 8, step: 0.05, label: "Cgd (pF)"})
+viewof stCn = Inputs.range([0, 10], {value: 0, step: 0.05, label: "Neutralising Cn (pF)"})
+viewof stR = Inputs.range([1, 100], {value: 50, step: 1, label: "R1 = R2 (kΩ)"})
+viewof stF = Inputs.range([531, 1602], {value: 1000, step: 1, label: "Frequency (kHz)"})
+```
+
+```{ojs}
+st = {
+  const par = {gm: stGm * 1e-3, Cgd: stC * 1e-12, Cn: stCn * 1e-12, R1: stR * 1e3, R2: stR * 1e3, f: stF * 1e3};
+  const K = R.millerK(par), pts = [];
+  for (let i = 0; i <= 400; i++) {
+    const xi = -4 + 8 * i / 400;
+    pts.push({xi, g: R.inputConductance({...par, xi}) * par.R1});
+  }
+  return {K, pts, gain: par.gm * par.R2};
+}
+html`<div class="cr-kpis">
+  <div><div class="k">K</div><div class="v ${st.K >= 1 ? "cr-warn" : ""}">${fmt(st.K, 2)}</div><div class="s">${st.K >= 1 ? "oscillates" : `input Q raised ×${fmt(1 / (1 - st.K), 2)} at worst`}</div></div>
+  <div><div class="k">Stage gain at resonance</div><div class="v">${fmt(st.gain)}</div><div class="s">gm R2</div></div>
+  <div><div class="k">Largest stable R1 = R2</div><div class="v">${eng(Math.sqrt(2 / (stGm * 1e-3 * 2 * Math.PI * stF * 1e3 * Math.max(Math.abs(stC - stCn), 1e-6) * 1e-12)), "Ω")}</div></div>
+</div>`
+```
+
+```{ojs}
+Plot.plot({
+  height: 240, marginLeft: 55,
+  x: {label: "drain circuit detuning ξ₂ (negative: signal below its resonance)"},
+  y: {label: "input conductance × R1", domain: [Math.min(-1.5, d3.min(st.pts, d => d.g)), Math.max(2.5, d3.max(st.pts, d => d.g))]},
+  marks: [
+    Plot.ruleY([0], {stroke: "#c1121f", strokeDasharray: "4,3"}),
+    Plot.ruleY([1], {stroke: "#ccc"}),
+    Plot.areaY(st.pts, {x: "xi", y1: 0, y2: d => Math.min(d.g, 0), fill: "#c1121f", fillOpacity: 0.15}),
+    Plot.line(st.pts, {x: "xi", y: "g", stroke: "#1d3557", strokeWidth: 2.5}),
+  ],
+  caption: "Total conductance across the input tuned circuit, relative to its own 1/R1 (the grey line at 1). Where the curve dips below zero (red) the amplifier supplies more energy than the circuit loses, and the stage oscillates. Start with the 1920s triode, then try neutralising it with Cn = Cgd, or reducing R to see how much gain had to be thrown away instead."
+})
+```
+
+## Listen to the TRF receiver
+
+The player below uses the same two programmes as Part 1, on 909 and 918 kHz, but now through a TRF receiver. Each station passes through a chain of tuned circuits, each with its own small tracking error, and amplifier stages of the chosen gain, before the same 1N34A detector. Feedback $K$ raises the $Q$ of the first circuit to $Q/(1-K)$; at $K \ge 1$ the first stage oscillates a little below the resonance of its input circuit, and the oscillation beats with the station. The amplifier limits softly at a few volts, as a real stage would.
+
+The antenna signal starts at 50 mV, a tenth of what the crystal set in Part 1 needed.
+
+```{ojs}
+RX.mount(html`<div></div>`, {R,
+  urls: ["a", "b"].map(s => ["mp3", "ogg"].map(x => new URL(`../radio-1-crystal-set/audio/station_${s}.${x}`, document.baseURI).href)),
+  names: ["Station A", "Station B"], variant: "trf"})
+```
+
+Things to listen for:
+
+- **No RF stages.** Set *RF stages* to none: this is the crystal set of Part 1, with 50 mV at its detector. Silence. One stage brings the programme back.
+- **Selectivity.** With one stage there are two tuned circuits, and station B is still clearly there, with the 9 kHz whistle. Two and three stages push it down, but listen to how slowly: the response close to the channel is rounded, exactly as the selectivity plot showed.
+- **Too much gain.** With three stages at full gain the amplifier runs out of headroom and the audio thickens and compresses. Real sets had a volume control on the RF gain for this reason; automatic gain control comes in Part 5.
+- **Tracking.** With three stages, push the tracking error to 1 %. Station A drops by about 9 dB while station B hardly changes; at 2 % station B is louder than the station you are tuned to.
+- **Feedback.** Raise $K$ towards 1. The set gets louder and sharper, because the first circuit's $Q$ rises; this is the effect Part 3 will exploit deliberately. Past 1 it howls: the stage has become an oscillator, beating with the station. Tune across while it is oscillating and the whistle changes pitch, the sound that made early TRF receivers unpopular with their owners' neighbours.
+
+## A live TRF receiver
+
+This is the scaled circuit from Part 1 with an RF stage added: a JFET with a 390 Ω source resistor, which biases it at about 3.9 mA with $g_m \approx 3.1$ mA/V, and a second tuned circuit as its drain load. Both stations now reach the antenna at only 50 mV, below the bare detector's knee, and the stage gives a voltage gain of about a hundred. The gate-drain capacitance $C_{gd}$ is a separate component with its own slider, because CircuitJS's JFET model has none.
+
+```{=html}
+<iframe class="cr-sim" loading="lazy" title="TRF receiver in CircuitJS"
+  src="https://www.falstad.com/circuit/circuitjs.html?ctz=CQAgjOCmC0Bs4AYB0AmEBWBGNfTMYAUAG7hhroCcaBFKAHCFhCgm1sgukz8uiWTqNaIACyxRPCGEqw2TJAnLdmSdAHYE62QGYUsbaPqz4fASPGSL85iFaibi5T2hg1m7bD0HKRkwv5Sa2ZyEB0dU3A7OUcuXgDzUPD4ERR1NFsUdDBY51UNLV19Q2NYUzVEtDSaUNZGTNhKXKyXNwLPbxL-MwBzQQxqftgUSQRCAHd+uv6wUVHCACcZubt0FJWsUU02CdX1yWTwDcIAGzCIo4OLqgyFJSZCAGMxMH2X+BueWCRwmEpeRZiWSXIEfQZYFCsdi7Q6zSSiV4gsaTBFvUTAuEPFEYlboFaY5EYfG4lZZUy7PGSMlEg70eaTSlhOkYdTwHTMsYAKxZbOZw1poxA0FGiiUWUB-LE8klnywOiaTxAsHojAcWGVjFlUDgAMmkrVSpVUo4u0lEUYkuphMtayVIyRpvtmM0VmOZxdYkYHoJdwgY2e6mZRhAgddgu+v2g-xNS3oEk9IDjYZ4kPYhO9K1DDsmWcxSezIYQ8K9QfquyzwfzwbGACVE-Hg75i-EHOBbhwKs9GdSbZE8K4dADnvnMU2kdr6g8lmPR7jwYg04QACYgGf4ovMUngAByOlEipyrcxh9w850fwBSwIF2PYGu85yi8mJ5B17ehJEn0Osph97QqIGDJdgAz50TBIDsXAu1JB-PV7U+DVAKxQ1NUGMdYNXOcaA3JCPxwz431wwgAA9wD0IEqnI9F-3ARgAGUABcAEMGIASwAewAOwAHQAZwAQRIsiKFqcjsho2oED4gBrAAJAAvAAaPi1T4hS+IYrjICEu80B0eQUHI-TNlokBGJYjieN4gAhHSjNYOx7JM2pYBkhTlN4popN49TeM0zjtNInRMDbTYQvIZy0FYziAAcAFcGI0uKAqXPjHlYhZHji1iGKErYITEzRHIktAAGEeiXIT0jlNB6Acqi2xAJcFiY6KkpStKMqynKhIkTZ9JDVtRAGqw0AAKQAMQAUQAFT4msJr4piAFsYpOViADNWMgBYhMoJoF0QA7HzERql0gBjIEeTSFiWzjUt4mKAAstN4vL1XjWYPvhRq6MeJiTkgB6NoWSAAEc4sgTj0sgXiPKY3i+La3iAAUmIWRLeLcPj+M4y7OM4pi0vRhZtoWRHeM4dA+IANQALj4gAjSATnY8YNKeyAmfRrnePOy7rvYhYAHIKekgLICQQh2LIMJbgRBAMiQP1RXuWwehY7SZbSOWeAVig7jYaQoma1rOOlsJ-nIzYcgNzgjbsKJntewh2VliE1AvMAYEYABJWKEva6Kej40qiDdnWPf7f5vegRgABEWuRhjkuD0OUFdxg9ykfBB1jggQAAcU16BTeR-6YqY9LmOh3nysqoA"></iframe>
+<p style="font-size:.85rem;opacity:.75">If the simulation does not appear, <a href="https://www.falstad.com/circuit/circuitjs.html?ctz=CQAgjOCmC0Bs4AYB0AmEBWBGNfTMYAUAG7hhroCcaBFKAHCFhCgm1sgukz8uiWTqNaIACyxRPCGEqw2TJAnLdmSdAHYE62QGYUsbaPqz4fASPGSL85iFaibi5T2hg1m7bD0HKRkwv5Sa2ZyEB0dU3A7OUcuXgDzUPD4ERR1NFsUdDBY51UNLV19Q2NYUzVEtDSaUNZGTNhKXKyXNwLPbxL-MwBzQQxqftgUSQRCAHd+uv6wUVHCACcZubt0FJWsUU02CdX1yWTwDcIAGzCIo4OLqgyFJSZCAGMxMH2X+BueWCRwmEpeRZiWSXIEfQZYFCsdi7Q6zSSiV4gsaTBFvUTAuEPFEYlboFaY5EYfG4lZZUy7PGSMlEg70eaTSlhOkYdTwHTMsYAKxZbOZw1poxA0FGiiUWUB-LE8klnywOiaTxAsHojAcWGVjFlUDgAMmkrVSpVUo4u0lEUYkuphMtayVIyRpvtmM0VmOZxdYkYHoJdwgY2e6mZRhAgddgu+v2g-xNS3oEk9IDjYZ4kPYhO9K1DDsmWcxSezIYQ8K9QfquyzwfzwbGACVE-Hg75i-EHOBbhwKs9GdSbZE8K4dADnvnMU2kdr6g8lmPR7jwYg04QACYgGf4ovMUngAByOlEipyrcxh9w850fwBSwIF2PYGu85yi8mJ5B17ehJEn0Osph97QqIGDJdgAz50TBIDsXAu1JB-PV7U+DVAKxQ1NUGMdYNXOcaA3JCPxwz431wwgAA9wD0IEqnI9F-3ARgAGUABcAEMGIASwAewAOwAHQAZwAQRIsiKFqcjsho2oED4gBrAAJAAvAAaPi1T4hS+IYrjICEu80B0eQUHI-TNlokBGJYjieN4gAhHSjNYOx7JM2pYBkhTlN4popN49TeM0zjtNInRMDbTYQvIZy0FYziAAcAFcGI0uKAqXPjHlYhZHji1iGKErYITEzRHIktAAGEeiXIT0jlNB6Acqi2xAJcFiY6KkpStKMqynKhIkTZ9JDVtRAGqw0AAKQAMQAUQAFT4msJr4piAFsYpOViADNWMgBYhMoJoF0QA7HzERql0gBjIEeTSFiWzjUt4mKAAstN4vL1XjWYPvhRq6MeJiTkgB6NoWSAAEc4sgTj0sgXiPKY3i+La3iAAUmIWRLeLcPj+M4y7OM4pi0vRhZtoWRHeM4dA+IANQALj4gAjSATnY8YNKeyAmfRrnePOy7rvYhYAHIKekgLICQQh2LIMJbgRBAMiQP1RXuWwehY7SZbSOWeAVig7jYaQoma1rOOlsJ-nIzYcgNzgjbsKJntewh2VliE1AvMAYEYABJWKEva6Kej40qiDdnWPf7f5vegRgABEWuRhjkuD0OUFdxg9ykfBB1jggQAAcU16BTeR-6YqY9LmOh3nysqoA" target="_blank" rel="noopener">open it in a new tab</a>.</p>
+```
+
+Things to try:
+
+- **Two tuning knobs.** *Input tuning C1* and *Drain tuning C2* are separate, as on a 1924 receiver. Move both to about 3.75 nF to change to station B. Move only one and the signal fades: this is the tracking problem with no ganging at all.
+- **Make it oscillate.** Raise *Gate-drain capacitance Cgd*. The formula predicts instability at $C_{gd} \approx 1.9$ pF for this circuit: $g_m = 3.1$ mA/V, $\omega = 2\pi \times 20$ kHz, $R_1 \approx 39$ kΩ (antenna and coil losses) and $R_2 \approx 69$ kΩ (coil losses and the detector's 100 kΩ return resistor). In the simulation it is stable at 1 pF and oscillates at 2.5 pF. Tuned between the stations (both capacitors at about 5.5 nF), the *drain* scope fills with a steady carrier of constant amplitude, the detector output jumps to a large DC level, and the programme gives way to a faint beat between the oscillation and the stations. Tuned onto a station, the oscillation tends to lock to the station's carrier instead: the signal grows and distorts rather than whistling.
+- **Detune the drain circuit.** With $C_{gd}$ just below the threshold, move *Drain tuning C2* a little each way. With the drain circuit resonating below the signal (larger $C_2$) its load is capacitive and the stage is calm; resonating above it (smaller $C_2$) its load is inductive, the input conductance goes negative and the stage may break into oscillation, as the sign of $\xi_2$ in the derivation says.
+
+## What the TRF receiver leaves unsolved
+
+Gain has fixed the crystal set's sensitivity, and a chain of isolated tuned circuits has improved its selectivity. In exchange the TRF receiver has three new problems:
+
+- its selectivity and its gain both change across the band, because they depend on $f_0$;
+- every tuned circuit must track the others, and more circuits mean more to keep in step;
+- the amplifier is on the edge of oscillation, and the cures cost gain, adjustment, or a better valve.
+
+[Part 3](../radio-3-regeneration/) turns the third problem into a feature. Edwin Armstrong's regenerative receiver uses deliberate positive feedback, held just short of oscillation, to get enormous gain and selectivity out of a single valve. Part 4 then addresses the first two with the superheterodyne.
+
+## Reproducing this post
+
+The models are in [`radio.js`](radio.js), the same module as Part 1 with the Part 2 functions added: cascade and tracking responses, the Miller conductance and $K$, and the TRF listening model behind the player, whose interface is [`receiver.js`](receiver.js). The schematic and the CircuitJS circuit are in [`src/crystal_radio`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/crystal_radio):
+
+| File | Role |
+|---|---|
+| [`circuits/trf.tex`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/crystal_radio/circuits/trf.tex) | Schematic source (TikZ/`circuitikz`). |
+| [`circuits/build.sh`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/crystal_radio/circuits/build.sh) | Compiles the schematics to PDF and SVG and copies the SVGs into the posts. |
+| [`circuitjs/gen_trf.js`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/crystal_radio/circuitjs/gen_trf.js) | Generates the CircuitJS circuit and its `?ctz=` link. |
+| [`circuitjs/trf.txt`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/crystal_radio/circuitjs/trf.txt) | The CircuitJS circuit as text (*File > Import From Text*). |

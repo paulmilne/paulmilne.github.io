@@ -1,0 +1,333 @@
+---
+title: "From Crystal Set to Superhet, Part 5: The Complete Superhet"
+subtitle: "Tracking the local oscillator with padder and trimmer, automatic gain control as a feedback regulator, and the same block diagram in software"
+description: "The final part of the series. Three-point tracking of the ganged local oscillator, solved numerically for the padder and trimmer; automatic gain control with variable-mu gain, delay, compression and the time-constant trade between fading and pumping; and how the superhet becomes a software-defined radio, with the quadrature mixer removing the image. With interactive models, a complete receiver to listen to with fading and AGC, and a live circuit with an AGC loop."
+author: "Paul Milne"
+date: "2026-11-24"
+categories: [electronics, radio, am, superheterodyne, agc, sdr, crystal-set-to-superhet]
+image: complete.png
+resources:
+  - radio.js
+  - receiver.js
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+---
+
+```{=html}
+<style>
+.cr-panel { border: 1px solid var(--bs-border-color, #ddd); border-radius: 8px; padding: .6rem .8rem; margin: .75rem 0; background: var(--bs-body-bg, #fff); min-width: 0; }
+.cr-panel h4 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; margin: .1rem 0 .5rem; opacity: .7; }
+.cr-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .4rem 1rem; font-variant-numeric: tabular-nums; margin: .4rem 0; }
+.cr-kpis .k { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; opacity: .65; }
+.cr-kpis .v { font-size: 1.1rem; font-weight: 650; }
+.cr-kpis .s { font-size: .76rem; opacity: .7; }
+.cr-warn { color: #c1121f; }
+.cr-sim { width: 100%; height: 620px; border: 1px solid var(--bs-border-color, #ddd); border-radius: 8px; }
+.rx-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: .25rem 1.2rem; font-size: .88rem; }
+.rx-controls label { display: grid; grid-template-columns: 8.5rem minmax(80px, 1fr) 5rem; align-items: center; gap: .4rem; }
+.rx-controls label.rx-check { display: block; grid-column: 1 / -1; }
+.rx-controls output { font-variant-numeric: tabular-nums; text-align: right; }
+.rx-controls input[type=range] { width: 100%; min-width: 0; margin: 0; }
+.rx-buttons { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .6rem 0 .3rem; font-size: .85rem; }
+.rx-buttons button { font-size: .82rem; padding: .2rem .7rem; border: 1px solid #999; border-radius: 5px; background: #fff; color: #222; cursor: pointer; }
+.rx-file { font-size: .8rem; opacity: .85; }
+.rx-file input { font-size: .75rem; max-width: 220px; }
+.rx-status { font-size: .78rem; opacity: .65; }
+.rx-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .4rem 1rem; font-variant-numeric: tabular-nums; margin: .4rem 0; }
+.rx-kpis .k { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; opacity: .65; }
+.rx-kpis .v { font-size: 1.05rem; font-weight: 650; }
+.rx-kpis .s { font-size: .76rem; opacity: .7; }
+.rx-scope { width: 100%; height: 170px; border-radius: 6px; background: #fbfbf8; border: 1px solid var(--bs-border-color, #ddd); }
+.rx-legend { font-size: .78rem; opacity: .75; margin-top: .2rem; }
+span.math.display { display: block; overflow-x: auto; max-width: 100%; }
+</style>
+```
+
+```{ojs}
+//| output: false
+R = import(new URL("radio.js", document.baseURI).href)
+RX = import(new URL("receiver.js", document.baseURI).href)
+fmt = (x, d = 0) => (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toLocaleString("en-GB", {maximumFractionDigits: d, minimumFractionDigits: d})
+eng = (x, unit) => {
+  const p = [[1e6, "M"], [1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "µ"], [1e-9, "n"], [1e-12, "p"]];
+  const a = Math.abs(x);
+  for (const [s, n] of p) if (a >= s) return `${fmt(x / s, a / s < 10 ? 2 : a / s < 100 ? 1 : 0)} ${n}${unit}`;
+  return `${x.toExponential(2)} ${unit}`;
+}
+```
+
+[Part 4](../radio-4-superhet/) ended with the superhet principle working on paper and two jobs left undone. The front end and the local oscillator have to be tuned together by one knob, though they cover different frequency ranges. And with most of the receiver's gain in a fixed IF strip, something has to stop a strong local station from overloading the detector while a weak one stays too quiet. This final part does both jobs, puts the whole receiver together, and then follows the same block diagram into software-defined radio.
+
+By the 1950s the design had settled into a standard form. A typical British mains set used five valves: a triode-hexode frequency changer, which combined the local oscillator and the mixer in one envelope (an ECH81, say); one IF amplifier pentode (EF89); a double-diode triode for detection, AGC and the first audio stage (EBC81); an output pentode (EL84); and a rectifier for the power supply (EZ80). The signal path inside it is exactly the one this series has built up stage by stage.
+
+## The circuit
+
+![A complete superhet. The front-end capacitor $C_1$ and the oscillator capacitor $C_2$ are two sections of one gang. The padder $C_p$ and trimmer $C_t$ make the oscillator track the front end. After the IF transformer and IF amplifier, the detector's DC output is filtered by $R_\mathrm{agc}C_\mathrm{agc}$ and fed back as a bias that turns down the IF gain: automatic gain control.](complete.svg){#fig-complete width=100%}
+
+## Tracking
+
+The front end must resonate at the station's frequency $f_\text{RF}$ while the oscillator runs at $f_\text{RF} + f_\text{IF}$, at every setting of the same two-gang capacitor. For medium wave with a 455 kHz IF, the front end covers 531 to 1602 kHz, a ratio of 3.02, and the oscillator 986 to 2057 kHz, a ratio of 2.09. If both sections of the gang are identical, the oscillator section has to be given a smaller effective range.
+
+Two capacitors do that. A **padder** $C_p$ in series with the oscillator section limits the maximum capacitance, which matters at the low-frequency end. A **trimmer** $C_t$ in parallel raises the minimum, which matters at the high end. With the oscillator coil $L_2$,
+
+$$
+C_\text{osc} = \frac{C_p\,(C + C_t)}{C_p + C + C_t}, \qquad
+f_\text{LO} = \frac{1}{2\pi\sqrt{L_2\,C_\text{osc}}} .
+$$
+
+There are three free components, $L_2$, $C_p$ and $C_t$, so the oscillator can be made to track exactly at three frequencies, conventionally near the bottom, middle and top of the band. Between them the error is small but not zero, and it follows a characteristic S-shaped curve, crossing zero at the three tracking points. The model below takes a gang of 10 to 500 pF, adds 50.5 pF of strays so that the front end covers 531 to 1602 kHz with a 163 µH coil, and solves the three tracking equations for $L_2$, $C_p$ and $C_t$ by Newton's method.
+
+With only a trimmer, two-point tracking, the error is tens of kilohertz across most of the band. With neither, only the coil matched at one frequency, it is hundreds. The cost of tracking error is that the front end is no longer centred on the station, and the station loses $10\log_{10}\!\left(1 + Q^2(f/f_\text{FE} - f_\text{FE}/f)^2\right)$ dB.
+
+Some manufacturers avoided the padder altogether by cutting the oscillator section's plates to a different shape, so that its capacitance followed the law the oscillator needed. Most kept identical sections and a padder, which costs a few pence and an alignment step at the factory.
+
+```{ojs}
+viewof tp1 = Inputs.range([540, 800], {value: 600, step: 5, label: "Low tracking point (kHz)"})
+viewof tp2 = Inputs.range([850, 1200], {value: 1000, step: 5, label: "Middle point (kHz)"})
+viewof tp3 = Inputs.range([1250, 1595], {value: 1500, step: 5, label: "High point (kHz)"})
+viewof tpQ = Inputs.range([5, 80], {value: 30, step: 1, label: "Front-end Q"})
+```
+
+```{ojs}
+trk = {
+  const o3 = R.solveTracking([tp1 * 1e3, tp2 * 1e3, tp3 * 1e3]);
+  const o2 = R.solveTracking([tp1 * 1e3, tp3 * 1e3]);
+  const o1 = R.oneComponentOsc(tp2 * 1e3);
+  const loss = (f, e) => { const fe = f - e, x = tpQ * (f / fe - fe / f); return -10 * Math.log10(1 + x * x); };
+  const err = [], ls = [];
+  let max3 = 0, worst3 = 0;
+  for (let f = 531; f <= 1602; f += 3) {
+    const e3 = R.trackingError(f * 1e3, o3), e2 = R.trackingError(f * 1e3, o2), e1 = R.trackingError(f * 1e3, o1);
+    err.push({f, e: e3 / 1e3});
+    ls.push({f, scheme: "three-point (padder and trimmer)", db: loss(f * 1e3, e3)});
+    ls.push({f, scheme: "two-point (trimmer only)", db: loss(f * 1e3, e2)});
+    ls.push({f, scheme: "one point (coil only)", db: loss(f * 1e3, e1)});
+    max3 = Math.max(max3, Math.abs(e3)); worst3 = Math.min(worst3, loss(f * 1e3, e3));
+  }
+  return {o3, err, ls, max3, worst3};
+}
+html`<div class="cr-kpis">
+  <div><div class="k">Oscillator coil L₂</div><div class="v">${eng(trk.o3.L2, "H")}</div></div>
+  <div><div class="k">Padder Cp</div><div class="v">${eng(trk.o3.Cp, "F")}</div></div>
+  <div><div class="k">Trimmer Ct</div><div class="v">${eng(trk.o3.Ct, "F")}</div></div>
+  <div><div class="k">Worst error</div><div class="v">${fmt(trk.max3 / 1e3, 1)} kHz</div><div class="s">front end ${fmt(trk.worst3, 1)} dB off</div></div>
+</div>`
+```
+
+```{ojs}
+Plot.plot({
+  height: 230, marginLeft: 55,
+  x: {label: "station frequency (kHz)"}, y: {label: "tracking error (kHz)"},
+  marks: [
+    Plot.ruleY([0], {stroke: "#ccc"}),
+    Plot.ruleX([tp1, tp2, tp3], {stroke: "#2a9d8f", strokeDasharray: "3,3"}),
+    Plot.line(trk.err, {x: "f", y: "e", stroke: "#1d3557", strokeWidth: 2.5}),
+  ],
+  caption: "Three-point tracking error, f_LO − f_IF − f_RF, across the band. It is zero at the three tracking points (dashed) and swings either side between them. Moving the points trades error at the ends of the band against error in the middle."
+})
+```
+
+```{ojs}
+Plot.plot({
+  height: 240, marginLeft: 55,
+  x: {label: "station frequency (kHz)"}, y: {label: "front-end loss (dB)", domain: [-30, 1]},
+  color: {legend: true, domain: ["three-point (padder and trimmer)", "two-point (trimmer only)", "one point (coil only)"], range: ["#1d3557", "#e9c46a", "#e76f51"]},
+  marks: [Plot.line(trk.ls, {x: "f", y: "db", stroke: "scheme", strokeWidth: 2.2})],
+  caption: `What the tracking error costs: how far the front end, with Q = ${tpQ}, is off the station. Lower Q forgives more; higher Q, which rejects images better, needs better tracking.`
+})
+```
+
+## Automatic gain control
+
+Signals at the antenna range from microvolts to a volt: a ratio of a million, or 120 dB. With a fixed gain, either the weak stations are inaudible or the strong ones drive the IF amplifier and detector into overload. Distant stations received by sky wave also fade, sometimes by 20 or 30 dB over a few seconds, as the ionospheric paths that carry them shift. A listener riding the volume control could compensate for a while; a receiver should do it itself.
+
+Automatic gain control closes a loop around the IF strip. The detector already produces a DC voltage proportional to the carrier amplitude, the same output that fills the reservoir capacitor. Filtered so that the audio is removed, it is fed back as bias to the IF (and often RF) valves. These are *remote cut-off* or *variable-mu* valves, introduced in the early 1930s for exactly this purpose, whose gain falls smoothly, close to exponentially, as their bias is made more negative:
+
+$$
+G(v) = G_0\,e^{-v/V_k}.
+$$
+
+If the detector output $D$ above a *delay* voltage $V_d$ is amplified by $k_a$ to make the bias, $v = k_a\max(0, D - V_d)$, the steady state for an input carrier $A$ satisfies
+
+$$
+D = A\,G_0 \exp\!\left(-\frac{k_a\,(D - V_d)}{V_k}\right).
+$$
+
+Below the delay the AGC does nothing, so weak stations get the full gain. Above it, taking logarithms,
+
+$$
+D = V_d + \frac{V_k}{k_a}\,\ln\frac{A G_0}{D} ,
+$$
+
+so the output grows only logarithmically with the input: each factor of $e$ in signal strength adds a fixed $V_k/k_a$ volts. With $G_0 = 1000$, $V_k = 1$ V, $k_a = 3$ and a 1 V delay, raising the input from 1 mV to 100 mV, a 40 dB change, moves the detector output from 1.0 to 2.3 V, a change of 7 dB.
+
+AGC is a feedback regulator in the full sense of cybernetics: it holds one variable, the detector level, nearly constant against a disturbance, the signal strength, by sensing its own output. Like any regulator it cannot do better than its loop gain allows, and it cannot respond to a disturbance faster than its own measurement settles.
+
+```{ojs}
+viewof agKa = Inputs.range([0.5, 10], {value: 3, step: 0.1, label: "AGC amplification kₐ"})
+viewof agVd = Inputs.range([0, 3], {value: 1, step: 0.05, label: "Delay voltage V_d"})
+```
+
+```{ojs}
+agS = {
+  const out = [];
+  for (let i = 0; i <= 160; i++) {
+    const A = 1e-6 * 10 ** (i * 6 / 160);
+    out.push({A, kind: "AGC", D: R.agcSteady(A, {ka: agKa, Vd: agVd})});
+    out.push({A, kind: "no AGC", D: A * 1000});
+  }
+  return out;
+}
+Plot.plot({
+  height: 260, marginLeft: 55,
+  x: {type: "log", label: "carrier at the antenna (V)"}, y: {type: "log", label: "detector output (V)", domain: [1e-3, 30]},
+  color: {legend: true, domain: ["no AGC", "AGC"], range: ["#bbb", "#1d3557"]},
+  marks: [
+    Plot.ruleY([8], {stroke: "#e76f51", strokeDasharray: "4,3"}),
+    Plot.text([{A: 1.5e-6, D: 11}], {x: "A", y: "D", text: () => "overload", fill: "#e76f51", textAnchor: "start", fontSize: 11}),
+    Plot.line(agS, {x: "A", y: "D", stroke: "kind", strokeWidth: 2.5}),
+  ],
+  caption: "Detector output against signal strength, with and without AGC (G₀ = 1000, V_k = 1 V). Without AGC the output follows the input over the whole range and overloads above a few millivolts. With it, the output is held within a few dB over four decades. Raising the delay keeps more gain for weak signals."
+})
+```
+
+### How fast should it act?
+
+The AGC filter $R_\text{agc}C_\text{agc}$ decides the loop's speed. It must be fast enough to follow fading, which takes place over seconds. But the detector output also carries the programme, and if the AGC could follow that too it would treat the modulation as a disturbance and remove it. For a modulation at frequency $f$, a loop of gain $L$ with a filter of time constant $\tau$ leaves a fraction
+
+$$
+\left|\frac{1}{1 + L/(1 + j2\pi f\tau)}\right|
+$$
+
+of the audio. With $L \approx 5$ and $\tau = 0.2$ s, nothing above a few hertz is touched; with $\tau = 2$ ms, a 100 Hz bass note loses 11 dB. Broadcast receivers settled on time constants of a tenth of a second or so, a compromise between following fades quickly and leaving the bass alone.
+
+```{ojs}
+viewof fdTau = Inputs.range([-2.7, 0.5], {value: -0.7, step: 0.05, label: "AGC time constant log₁₀(τ / 1 s)"})
+viewof fdDepth = Inputs.range([0, 40], {value: 30, step: 1, label: "Fading depth (dB)"})
+```
+
+```{ojs}
+fd = {
+  const tau = 10 ** fdTau;
+  const on = R.agcFading({A0: 0.03, depth: fdDepth, T: 20, tau, on: true});
+  const pts = [], Amax = Math.max(...on.map(p => p.A)), Dmax = Math.max(...on.filter(p => p.t > 1).map(p => p.D));
+  for (const p of on) {
+    pts.push({t: p.t, kind: "signal at the antenna (dB, relative)", db: 20 * Math.log10(p.A / Amax)});
+    if (p.t > 1) pts.push({t: p.t, kind: "detector output with AGC (dB, relative)", db: 20 * Math.log10(p.D / Dmax)});
+  }
+  const L = R.agcLoopGain(R.agcSteady(0.003));
+  const mod = [];
+  for (let i = 0; i <= 120; i++) { const f = 10 ** (0 + i * 4 / 120); mod.push({f, db: R.agcModulationLoss(f, L, tau)}); }
+  return {tau, pts, mod, L};
+}
+Plot.plot({
+  height: 230, marginLeft: 55,
+  x: {label: "time (s)"}, y: {label: "level (dB)", domain: [-42, 6]},
+  color: {legend: true, domain: ["signal at the antenna (dB, relative)", "detector output with AGC (dB, relative)"], range: ["#bbb", "#1d3557"]},
+  marks: [Plot.ruleY([0], {stroke: "#eee"}), Plot.line(fd.pts, {x: "t", y: "db", stroke: "kind", strokeWidth: 2.2})],
+  caption: `A fading sky-wave signal and the detector output with AGC of time constant ${eng(fd.tau, "s")}. The AGC absorbs most of a ${fdDepth} dB fade; with a long time constant it lags behind the fastest changes.`
+})
+```
+
+```{ojs}
+Plot.plot({
+  height: 200, marginLeft: 55,
+  x: {type: "log", label: "audio frequency (Hz)"}, y: {label: "audio lost to the AGC (dB)", domain: [-16, 1]},
+  marks: [Plot.ruleY([0], {stroke: "#eee"}), Plot.line(fd.mod, {x: "f", y: "db", stroke: "#e76f51", strokeWidth: 2.5})],
+  caption: `The same AGC seen from the programme: how much of each audio frequency it removes (loop gain ${fmt(fd.L, 1)}). Shorten the time constant to a few milliseconds and the bass begins to go.`
+})
+```
+
+## Listen to the complete superhet
+
+The player is the Part 4 receiver with the two additions. The front end is tuned by the gang through the tracking scheme you choose, so it sits a little off the station everywhere except at the tracking points; the IF gain is under AGC. Station A can be made to fade like a distant sky-wave station.
+
+```{ojs}
+RX.mount(html`<div></div>`, {R,
+  urls: ["a", "b"].map(s => ["mp3", "ogg"].map(x => new URL(`../radio-1-crystal-set/audio/station_${s}.${x}`, document.baseURI).href)),
+  names: ["Station A", "Station B"], variant: "complete"})
+```
+
+Things to listen for:
+
+- **AGC at work.** Move the antenna level for station A from 1 mV up to 300 mV, a 50 dB range. With AGC the loudness changes by only about 12 dB. Untick *Automatic gain control* and the same sweep goes from quiet to loud to gross overload, where the saturated IF strip flattens the modulation and the programme distorts and then disappears.
+- **Fading.** Set *Fading of station A* to 30 dB. With AGC you hear the programme roughly steady and the background rising and falling with it; without AGC, the station swells and disappears.
+- **Pumping.** Shorten the AGC time constant to a few milliseconds. The AGC starts to follow the programme itself: in the model a 100 Hz tone loses about 7 dB, so the bass thins out and loud passages are squashed.
+- **Tracking.** At 909 kHz the three-point scheme is about 2 kHz out and costs nothing you can hear. Switch to one-point tracking and the front end is 41 kHz off; with two-point, 94 kHz. With AGC off, station A drops by about 2 and 10 dB; with it on, the AGC turns the gain back up and hides most of the loss, which is one reason mistracked sets often went unnoticed.
+
+## A live superhet with AGC
+
+This is the Part 4 circuit with an AGC loop added. The mixer is now CircuitJS's voltage-controlled source with three inputs and the expression $300\,ab\,e^{-c}$: input $c$ is the AGC voltage, the detector output filtered by 100 kΩ and 0.22 µF (22 ms, scaled down like the frequencies). The *Antenna resistance* slider sets the signal strength, and the switch at the right grounds the AGC line.
+
+In the simulation, raising the antenna resistance from 10 kΩ to 220 kΩ reduces the signal reaching the mixer by 13 dB. Without AGC the audio at the phones falls by 17 dB, slightly more because the detector is less efficient at low levels; with AGC it falls by 7 dB.
+
+```{=html}
+<iframe class="cr-sim" loading="lazy" title="Superhet with AGC in CircuitJS"
+  src="https://www.falstad.com/circuit/circuitjs.html?ctz=CQAgjOCmC0Bs4AYB0AmEBWBGNfTMYAUAG7hhroCcaBFKAHCFhCgm1suk95yWXY1ogALLGHcIYSrDZMk5LsyToA7AhXSAzClgbh9afF6kho8adnMQrYZfkpFIaGGVqNsbbsr7Dc9HwtmchBNTSNwaxk7Rw5lAODQ+CEUFTQrBzA7BQlXdS0dPQNYIziTYJSacoRGdNhKLIduZ1z3T0LfXgBzfgxqHtgUcQRCAHce1kFgsGEhwgAnHunxBySZiXZhsZXwNcSd2YAbELD94-gqNLkECGGAYxEwVfFhR97L2CRQmEoeeZF9U4zRgXbjCNRsUZnQGvJZMSEvJ7-QRrTZI07oBinVFCEF7EGovF9BFvOFjYkgoEk1EY5HiGnWWxwlDBemDXAqeBs7iaEJsABUAEM+QAjPmQAAeAAcABTQW4ASj46GCtlwCROVm07AiHD8kOVaDx5VSpIwxoE1hNw26BpEsltwm0cO6A2WJtdvNmCw9XLUy0ZWEomWGRz9DKwYdVPCQ1zh9w5jF9sEYUaUKioMBqcIW9CdXNzaFTICDELGYaTiYDkIT4ZABdrdzrecZRQb1iQlG+vyOrfz0jtuuQscb0iwXNHA5y6c70CzwwWmUGtcXz0sInBkN7jInXNRO8ZK4bhAAJogl1zaGPGTQAHKaYSEe6X5fkLBFzRdjh-Aj0f1BX+TswGzYq+L4Abu1YIKuEbJoB1awVG9appuTqIf2yFjK2UYThhxYyJOh64YRsjPkRoFRj+0HOiAkayJGTogeBB6DJWX4Lixy4ccSQEbI+4BcTCmgqq8Y6oDAKi-N0YBCYWgkqgC2ICUkXH0F+YzkAC+i4JiWmmvSun0poUGmhpKaqeAMkiOZwwAM4WSq5nSRyVm6gALnMACukAgAAZgKBw2ZAhBSZozm6U55zBMM4oWYWfQoKhRLgIwADKrkCq5ACWAD2AB2AA6NkAIKEDF0kUOUToOvx1gIIVADWAASABeAA0hWqoVLWFa5eVBWVTpGWOg2yOYqXpVleWFQAQqVsUhKw1iDYt5hoDoDUte1Nn1HVNndTZvW5f1OzMItF4rTVAq5a5kC5blAqFQdcy3Z0rkABZzaEp1vkZ-FvjVkrPYFByQLcvVzHN6DXpkIBiGOMOrSAAC2mXipAcxbZ0AqZQVNlDYVEoynKioxVDb74XDIj4YjBzZbc-mFdlNm3JlBwHBl2UQzF4K1VgqljqNNUAJIAGI9XMV02T5nNI+jW3kBtzVzZkv2sEEquC8Ex6QDdYOc4VV3HoVkpvX1NlzfQi2YIGVua2gRUAOIAMKFQcOOQFtKAoIVSM2T1mWy4Vtx5QdV2ucrX0YIt0y-Ri-3BLctOBT12WFdrPmQBlhWO07c2MsU5j52IIg1Sl9Mg0bUvPQAjl5uUs5ANlIIVABK2PJwdb2QAb123fdhVA5lof193B2pzZIyZ-Vt09V3j2ZZ090HAA3IVIyZe92fO7Po8m2bruQMQkAHIVwoCs9BwAJ5B29V2dI3SCENlITiAxDwIDQVxsDcESi0-doLVBIuHUMZv4RAgHvI65tn4YkAW+YBNxQGxk-jnQqxBsoHHSvfQgmhGBZmDDxDYIAiq9zug9Gyg9h63CCrg6wEAuDTG1KqWQAAZOmDMbJMxZmzDmcxCrShaoqWhBBuAoGUF2MAmYQAAAUgbH1BuDHqHlco406IQIAA"></iframe>
+<p style="font-size:.85rem;opacity:.75">If the simulation does not appear, <a href="https://www.falstad.com/circuit/circuitjs.html?ctz=CQAgjOCmC0Bs4AYB0AmEBWBGNfTMYAUAG7hhroCcaBFKAHCFhCgm1suk95yWXY1ogALLGHcIYSrDZMk5LsyToA7AhXSAzClgbh9afF6kho8adnMQrYZfkpFIaGGVqNsbbsr7Dc9HwtmchBNTSNwaxk7Rw5lAODQ+CEUFTQrBzA7BQlXdS0dPQNYIziTYJSacoRGdNhKLIduZ1z3T0LfXgBzfgxqHtgUcQRCAHce1kFgsGEhwgAnHunxBySZiXZhsZXwNcSd2YAbELD94-gqNLkECGGAYxEwVfFhR97L2CRQmEoeeZF9U4zRgXbjCNRsUZnQGvJZMSEvJ7-QRrTZI07oBinVFCEF7EGovF9BFvOFjYkgoEk1EY5HiGnWWxwlDBemDXAqeBs7iaEJsABUAEM+QAjPmQAAeAAcABTQW4ASj46GCtlwCROVm07AiHD8kOVaDx5VSpIwxoE1hNw26BpEsltwm0cO6A2WJtdvNmCw9XLUy0ZWEomWGRz9DKwYdVPCQ1zh9w5jF9sEYUaUKioMBqcIW9CdXNzaFTICDELGYaTiYDkIT4ZABdrdzrecZRQb1iQlG+vyOrfz0jtuuQscb0iwXNHA5y6c70CzwwWmUGtcXz0sInBkN7jInXNRO8ZK4bhAAJogl1zaGPGTQAHKaYSEe6X5fkLBFzRdjh-Aj0f1BX+TswGzYq+L4Abu1YIKuEbJoB1awVG9appuTqIf2yFjK2UYThhxYyJOh64YRsjPkRoFRj+0HOiAkayJGTogeBB6DJWX4Lixy4ccSQEbI+4BcTCmgqq8Y6oDAKi-N0YBCYWgkqgC2ICUkXH0F+YzkAC+i4JiWmmvSun0poUGmhpKaqeAMkiOZwwAM4WSq5nSRyVm6gALnMACukAgAAZgKBw2ZAhBSZozm6U55zBMM4oWYWfQoKhRLgIwADKrkCq5ACWAD2AB2AA6NkAIKEDF0kUOUToOvx1gIIVADWAASABeAA0hWqoVLWFa5eVBWVTpGWOg2yOYqXpVleWFQAQqVsUhKw1iDYt5hoDoDUte1Nn1HVNndTZvW5f1OzMItF4rTVAq5a5kC5blAqFQdcy3Z0rkABZzaEp1vkZ-FvjVkrPYFByQLcvVzHN6DXpkIBiGOMOrSAAC2mXipAcxbZ0AqZQVNlDYVEoynKioxVDb74XDIj4YjBzZbc-mFdlNm3JlBwHBl2UQzF4K1VgqljqNNUAJIAGI9XMV02T5nNI+jW3kBtzVzZkv2sEEquC8Ex6QDdYOc4VV3HoVkpvX1NlzfQi2YIGVua2gRUAOIAMKFQcOOQFtKAoIVSM2T1mWy4Vtx5QdV2ucrX0YIt0y-Ri-3BLctOBT12WFdrPmQBlhWO07c2MsU5j52IIg1Sl9Mg0bUvPQAjl5uUs5ANlIIVABK2PJwdb2QAb123fdhVA5lof193B2pzZIyZ-Vt09V3j2ZZ090HAA3IVIyZe92fO7Po8m2bruQMQkAHIVwoCs9BwAJ5B29V2dI3SCENlITiAxDwIDQVxsDcESi0-doLVBIuHUMZv4RAgHvI65tn4YkAW+YBNxQGxk-jnQqxBsoHHSvfQgmhGBZmDDxDYIAiq9zug9Gyg9h63CCrg6wEAuDTG1KqWQAAZOmDMbJMxZmzDmcxCrShaoqWhBBuAoGUF2MAmYQAAAUgbH1BuDHqHlco406IQIAA" target="_blank" rel="noopener">open it in a new tab</a>.</p>
+```
+
+Things to try:
+
+- **Weaken the signal.** Drag *Antenna resistance* up to a few hundred kilohms and watch the *AGC voltage* scope fall as the loop turns the gain up. The *phones* trace shrinks far less than the input.
+- **Defeat the AGC.** Click the switch to close it. The AGC voltage drops to zero, the IF signal jumps to many volts, and the phones level now follows every change of the antenna resistance.
+- **Watch the loop settle.** Make a sudden change of antenna resistance with AGC on. The output jumps, then recovers over a few tens of milliseconds as $C_\text{agc}$ charges: the loop's time constant made visible.
+
+## From superhet to software
+
+Strip away the valves and the block diagram of this series is: select a band, shift it to a convenient frequency with a local oscillator, filter it, detect it. A modern software-defined radio (SDR) keeps every one of those steps and moves most of them into arithmetic.
+
+The local oscillator becomes a frequency synthesiser, locked to a crystal. The mixer becomes a *quadrature* mixer: the signal is multiplied by both $\cos\omega_{LO}t$ and $\sin\omega_{LO}t$, giving two outputs, $I$ and $Q$, which together form the complex number $I + jQ$. That one change removes the image. Multiplying by a real cosine shifts every component both up and down, which is why the image and the wanted station land on the same IF in Part 4. Multiplying by a complex exponential shifts the spectrum one way only:
+
+$$
+s(t)\,e^{-j\omega_{LO}t}: \quad f \to f - f_{LO}.
+$$
+
+A station above the LO comes out at a positive frequency and one below at a negative frequency, and the two no longer overlap. Ralph Hartley patented an image-rejecting *phasing* method on this principle in 1928, but analogue phase shifters were never accurate enough to make it routine. In software the phases are exact.
+
+After the mixer, an analogue-to-digital converter samples $I$ and $Q$, and the IF filter becomes a digital filter whose shape can be anything the processor can compute. The detector becomes $\sqrt{I^2 + Q^2}$, the magnitude of the complex envelope. AGC becomes a few lines of code acting on that magnitude. The cheapest SDRs, built from digital-TV receiver chips sold as USB dongles, do all of this for a few pounds.
+
+```{ojs}
+viewof sdLO = Inputs.range([950, 1100], {value: 1009, step: 1, label: "Local oscillator (kHz)"})
+viewof sdCx = Inputs.radio(["real mixer (cos)", "quadrature mixer (I + jQ)"], {value: "real mixer (cos)", label: "Mixer"})
+```
+
+```{ojs}
+sd = R.mixSpectrum([{f: 909, name: "A", a: 1}, {f: 918, name: "B", a: 1}, {f: 1109, name: "C", a: 1}], sdLO, sdCx.startsWith("quad"))
+Plot.plot({
+  height: 220, marginLeft: 40,
+  x: {label: "frequency after mixing, f − f_LO (kHz)", domain: [-250, 250]}, y: {axis: null, domain: [0, 1.3]},
+  marks: [
+    Plot.rectX([{x1: 95.5, x2: 104.5}], {x1: "x1", x2: "x2", y1: 0, y2: 1.1, fill: "#2a9d8f", fillOpacity: 0.2}),
+    Plot.ruleX([0], {stroke: "#ccc"}),
+    Plot.ruleX(sd, {x: "fout", y1: 0, y2: "a", stroke: d => d.name === "C" ? "#e76f51" : "#1d3557", strokeWidth: 3}),
+    Plot.text(sd, {x: "fout", y: d => d.a + 0.1, text: "name", fontSize: 12}),
+  ],
+  caption: "Stations A, B and C after mixing with an LO at 1009 kHz; the shaded band is a filter at +100 kHz. The real mixer puts every station at both ± (f − f_LO), so A and its image C share the filter. The quadrature mixer puts A at −100 kHz and C at +100 kHz: they are separate, and the image problem is gone."
+})
+```
+
+There is a satisfying symmetry in this. The players in this series are themselves small software radios: each station is represented by its complex envelope, shifted by multiplying by complex exponentials, filtered by complex poles, and detected by taking a magnitude. The diode they model links back to the crystal set.
+
+## The series
+
+1. [The crystal set](../radio-1-crystal-set/): the signal, the tuned circuit and the detector.
+2. [The tuned radio frequency receiver](../radio-2-trf/): gain, cascaded selectivity, tracking, and amplifiers that oscillate.
+3. [Regeneration](../radio-3-regeneration/): positive feedback, Q multiplication, the heterodyne whistle and injection locking.
+4. [The superheterodyne principle](../radio-4-superhet/): mixing, images, and the IF filter.
+5. The complete superhet (this post): tracking, AGC, and the step to software.
+
+## Reproducing this post
+
+The models are in [`radio.js`](radio.js), shared with the earlier parts, with the Part 5 functions added: the tracking solver, the AGC steady state, fading and modulation loss, complex mixing, and the AGC, tracking error and fading in the superhet model behind the player, whose interface is [`receiver.js`](receiver.js). The schematic and the CircuitJS circuit are in [`src/crystal_radio`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/crystal_radio):
+
+| File | Role |
+|---|---|
+| [`circuits/complete.tex`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/crystal_radio/circuits/complete.tex) | Schematic source (TikZ/`circuitikz`). |
+| [`circuits/build.sh`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/crystal_radio/circuits/build.sh) | Compiles the schematics to PDF and SVG and copies the SVGs into the posts. |
+| [`circuitjs/gen_agc.js`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/crystal_radio/circuitjs/gen_agc.js) | Generates the CircuitJS circuit and its `?ctz=` link. |
+| [`circuitjs/agc.txt`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/crystal_radio/circuitjs/agc.txt) | The CircuitJS circuit as text (*File > Import From Text*). |

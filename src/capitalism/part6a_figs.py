@@ -74,15 +74,19 @@ fig.tight_layout(); fig.savefig(P + 'fig_wealth_housing.png'); plt.close(fig)
 S['wealth_ratio'] = {i: {y: R['wealth_ratio'][i]['wpweal999i'].get(str(y)) for y in (1980, 2000, 2023)} for i in ORDER}
 S['house_pti'] = {i: {y: R['house_pti'][i].get(str(y)) for y in (1995, 2000, 2007, 2015, 2025)} for i in ORDER}
 # --- A6: young and old: mean income of age groups relative to the whole population
-fig, axs = grid(3, 4, 7.2)
+# one common scale for every panel, so the same slope means the same change everywhere
+fig, axs = plt.subplots(3, 4, figsize=(11.5, 7.6), sharex=True, sharey=True); axs = axs.ravel()
 for ax, iso in zip(axs, ORDER):
     d = R['age_rel'].get(iso, {})
     for ag, col, lab in (('From 18 to 25 years', C1, '18–25'), ('From 26 to 40 years', C3, '26–40'), ('From 66 to 75 years', C2, '66–75')):
         for mk, ls_ in (('old', '--'), ('new', '-')):
             if f'{ag}|{mk}' in d:
                 y, v = ser(d[f'{ag}|{mk}']); ax.plot(y, v, ls_, color=col, lw=1.4, label=lab if mk == 'new' else None)
-    ax.axhline(1, color='k', lw=.4); ax.set_title(NAME[iso], fontsize=9)
-axs[0].legend(fontsize=7); fig.suptitle('Mean disposable income by age, relative to the whole population (OECD; dashed = pre-2012 income definition)', fontsize=10)
+    ax.axhline(1, color='k', lw=.6); ax.set_title(NAME[iso], fontsize=9)
+axs[0].set_ylim(0.6, 1.28); axs[0].set_yticks([0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2])
+for k in (0, 4, 8): axs[k].set_ylabel('× national average', fontsize=8.5)
+axs[0].text(1971, 1.012, 'average', fontsize=7, color='k', va='bottom')
+axs[0].legend(fontsize=7, loc='lower right'); fig.suptitle('Mean disposable income by age as a multiple of the national average (1 = average; same scale in every panel).\nOECD Income Distribution Database; dashed lines use the pre-2012 income definition, so the step where dashed meets solid is partly definitional', fontsize=9.5)
 fig.tight_layout(); fig.savefig(P + 'fig_age.png'); plt.close(fig)
 def last_first(iso, ag):
     d = R['age_rel'].get(iso, {}); o = d.get(f'{ag}|old'); n = d.get(f'{ag}|new')
