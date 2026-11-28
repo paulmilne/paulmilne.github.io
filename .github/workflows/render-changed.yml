@@ -1,0 +1,72 @@
+# Render pages edited on GitHub (for example from an iPad) and publish them.
+# GitHub Pages serves the rendered site in docs/, so a change to a .qmd file only goes live once that page is re-rendered.
+# This renders the changed pages with the same Quarto version as the Mac, tidies the output, commits docs/ and asks Pages to
+# republish. Pages that run Python, R or Julia are skipped with a warning: render those on the Mac.
+name: Render changed pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**.qmd"
+      - "!docs/**"
+  workflow_dispatch:
+    inputs:
+      files:
+        description: "Space-separated .qmd files to render (leave empty to use the last commit)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: render-changed
+  cancel-in-progress: false
+
+jobs:
+  render:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 50
+
+      - uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          version: 1.7.29
+
+      - name: Work out which pages to render
+        run: |
+          python3 .github/scripts/changed_pages.py "${{ github.event.before }}" "${{ github.sha }}" "${{ inputs.files }}" > render_list.txt
+          echo "Pages to render:"; cat render_list.txt
+
+      - name: Render
+        run: |
+          while read -r f; do
+            [ -n "$f" ] && quarto render "$f"
+          done < render_list.txt
+
+      - name: Tidy the output
+        run: python3 .github/scripts/tidy_docs.py $(cat render_list.txt)
+
+      - name: Commit and push
+        id: commit
+        run: |
+          rm -f render_list.txt
+          git add docs
+          if git diff --cached --quiet; then echo "Nothing to commit."; echo "pushed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Render changed pages (${GITHUB_SHA::7})"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Ask GitHub Pages to republish
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds" || echo "Pages build request not needed or not permitted; the push itself normally triggers a rebuild."
