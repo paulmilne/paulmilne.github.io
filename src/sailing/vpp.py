@@ -169,6 +169,8 @@ class Boat:
     kite_area: float
     freeboard: float = 1.1
     lsm: float = 0.0              # sailing length (fitted); 0 means use the waterline length
+    loa: float = 10.75            # length overall, for beam-on hull windage
+    mast_d: float = 0.18          # mast section, for rig windage
     sails: dict = field(default_factory=dict)
 
     @property
@@ -267,11 +269,11 @@ def aero(boat, vb, heel, tws, twa, flat, reef, downwind):
     # hull windage (ORC: frontal area of the topsides, drag coefficient 0.816)
     _, aws_h = apparent(tws, twa, vb, heel, 0.5 * boat.freeboard)
     s2 = 0.5 * (1 - np.cos(2 * np.radians(awa)))
-    windage = 0.5 * RHO_A * aws_h**2 * boat.freeboard * ((1 - s2) * boat.beam + s2 * 10.75) * 0.816
+    windage = 0.5 * RHO_A * aws_h**2 * boat.freeboard * ((1 - s2) * boat.beam + s2 * boat.loa) * 0.816
     # mast and standing rigging: a 0.18 m section over the mast height plus shrouds and stays,
     # in cross-flow (drag coefficient about 1), at the wind speed half-way up the rig
     _, aws_r = apparent(tws, twa, vb, heel, boat.hbi + 0.5 * boat.I)
-    windage += 0.5 * RHO_A * aws_r**2 * (0.18 * (boat.I + 0.5) + 0.6) * 1.0
+    windage += 0.5 * RHO_A * aws_r**2 * (boat.mast_d * (boat.I + 0.5) + 0.6 * boat.mast_d / 0.18) * 1.0
     a = np.radians(awa)
     drive = lift * np.sin(a) - (drag + windage) * np.cos(a)
     side = lift * np.cos(a) + (drag + windage) * np.sin(a)
