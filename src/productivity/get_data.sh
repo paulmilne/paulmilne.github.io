@@ -32,3 +32,7 @@ for s in npqx/cxnv npel/cxnv ybha/pn2 abmi/pn2; do id=${s%%/*}
 UA="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36"
 curl -sL -A "$UA" -o data/boe_millennium.xlsx "https://www.bankofengland.co.uk/-/media/boe/files/statistics/research-datasets/a-millennium-of-macroeconomic-data-for-the-uk.xlsx"
 curl -sL -o data/mpd2023_web.xlsx "https://dataverse.nl/api/access/datafile/421302"
+
+# Part 8 (welfare and inactivity): ONS Labour Market Statistics (all series) and OBR October 2026 EFO charts and tables
+curl -sL -A "$UA" -o data/ons_lms.csv "https://www.ons.gov.uk/file?uri=/employmentandlabourmarket/peopleinwork/employmentandemployeetypes/datasets/labourmarketstatistics/current/lms.csv"
+curl -sL -A "$UA" -o data/obr_efo_oct2026_charts.zip "https://obr.uk/download/october-2026-economic-and-fiscal-outlook-charts-and-tables-zip-file/"
