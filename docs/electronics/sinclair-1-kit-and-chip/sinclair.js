@@ -45,7 +45,7 @@ export class Sinclair {
     this.f = {upLow: false, low: false, tan: false, cosTan: false, ret1: false,
               emode: false, opdone: false, newexp: false};
     this.count = 0;                // digits entered (kept in C's digit 4 on the chip)
-    this.trace = null;             // optional per-iteration trace for plots
+    this.trace = this.trace ?? null;  // optional per-iteration trace for plots; kept through a reset
   }
 
   // ----- register primitives (each counts as one instruction) -----

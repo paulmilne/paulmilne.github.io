@@ -228,11 +228,59 @@ const VARIANTS = {
       };
     },
   },
+  complete: {
+    title: "Listen to the complete superhet",
+    envLabel: "IF envelope after AGC",
+    play: "▶ Superhet with AGC",
+    baseGain: 0.12,
+    controls: [
+      range("tune", "Tuning", 895, 932, 0.5, 909),
+      range("la", "Antenna, station A", -3.5, -0.5, 0.02, -2),
+      range("lb", "Station B vs A", -40, 10, 1, 0),
+      `<label>Tracking <select name="trk"><option value="3">three-point</option><option value="2">two-point</option><option value="1">one point</option></select><output data-for="trk"></output></label>`,
+      range("qrf", "Front-end Q", 5, 80, 1, 30),
+      `<label class="rx-check"><input type="checkbox" name="agc" checked> Automatic gain control</label>`,
+      range("tau", "AGC time constant", -2.7, 0.3, 0.05, -0.7),
+      range("fade", "Fading of station A", 0, 40, 1, 0),
+      range("m", "Modulation depth", 0.3, 1, 0.05, 0.8),
+      range("vol", "Volume", 0, 1, 0.01, 0.6),
+    ],
+    params: $ => {
+      const trk = +$("trk").value, R = VARIANTS.complete._R;
+      const osc = VARIANTS.complete._osc[trk] ||= trk === 3 ? R.solveTracking() : trk === 2 ? R.solveTracking([600e3, 1500e3]) : R.oneComponentOsc();
+      const fTune = +$("tune").value * 1e3;
+      return {
+        fTune, levelA: 10 ** +$("la").value, levelB: 10 ** +$("la").value * 10 ** (+$("lb").value / 20), levelC: 0,
+        trk, trackErr: R.trackingError(fTune, osc), Qrf: +$("qrf").value,
+        agc: $("agc").checked, tauAgc: 10 ** +$("tau").value, fade: +$("fade").value, m: +$("m").value,
+        fIF: 455e3, G: 1000, nif: 2, Qif: 100, eta: 1,
+      };
+    },
+    labels: (q, $, R, names) => {
+      const x = q.Qrf * ((q.fTune) / (q.fTune - q.trackErr) - (q.fTune - q.trackErr) / q.fTune);
+      const feLoss = -10 * Math.log10(1 + x * x);
+      const D = R.agcSteady(q.levelA, {G0: q.G, on: q.agc});
+      const L = q.agc ? R.agcLoopGain(D) : 0;
+      return {
+        out: {
+          tune: `${fmt(q.fTune / 1e3, 1)} kHz`, la: eng(q.levelA, "V"),
+          lb: `${+$("lb").value > 0 ? "+" : ""}${$("lb").value} dB`, trk: "", qrf: fmt(q.Qrf),
+          tau: eng(q.tauAgc, "s"), fade: q.fade ? `${q.fade} dB` : "none", m: fmt(q.m, 2),
+        },
+        kpis: `
+          <div><div class="k">Tracking error here</div><div class="v ${Math.abs(feLoss) > 3 ? "cr-warn" : ""}">${fmt(q.trackErr / 1e3, 1)} kHz</div><div class="s">front end ${fmt(feLoss, 1)} dB off peak</div></div>
+          <div><div class="k">Detector level</div><div class="v ${!q.agc && D > 6 ? "cr-warn" : ""}">${eng(Math.min(D, 99), "V")}</div><div class="s">${q.agc ? `AGC loop gain ${fmt(L, 1)}` : D > 6 ? "IF overloaded" : "no AGC"}</div></div>
+          <div><div class="k">1 kHz audio</div><div class="v">${fmt(q.agc ? R.agcModulationLoss(1000, L, q.tauAgc) : 0, 1)} dB</div><div class="s">lost to the AGC</div></div>`,
+      };
+    },
+    _osc: {},
+  },
 };
 
 // ------------------------------------------------------------------ the player
 export function mount(root, { R, urls, names = ["Station A", "Station B"], variant = "crystal" }) {
   const V = VARIANTS[variant];
+  if (V) V._R = R;
   if (!V) throw new Error(`unknown receiver variant ${variant}`);
   root.classList.add("cr-panel", "rx");
   root.innerHTML = `

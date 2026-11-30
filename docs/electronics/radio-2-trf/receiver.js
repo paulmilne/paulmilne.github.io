@@ -180,11 +180,107 @@ const VARIANTS = {
         <div><div class="k">Beat with ${names[0]}</div><div class="v">${beat === 0 ? "locked" : `${fmt(beat)} Hz`}</div><div class="s">${beat === 0 ? "oscillator follows the carrier" : `detuned ${fmt(Math.abs(q.fTune - fA))} Hz`}</div></div>` };
     },
   },
+  superhet: {
+    title: "Listen to the superheterodyne",
+    envLabel: "IF envelope",
+    play: "▶ Superhet",
+    baseGain: 0.12,
+    controls: [
+      range("tune", "Tuning", 895, 932, 0.5, 909),
+      range("la", "Antenna, station A", -3, -0.5, 0.02, -1),
+      range("lb", "Station B vs A", -40, 10, 1, 0),
+      range("lc", "Station C vs A", -40, 10, 1, 0),
+      `<label>Intermediate frequency <select name="if"><option value="455">455 kHz</option><option value="200">200 kHz</option><option value="100">100 kHz</option></select><output data-for="if"></output></label>`,
+      range("qrf", "Front-end Q", 3, 60, 1, 30),
+      range("nif", "IF transformers", 1, 3, 1, 2),
+      range("qif", "IF circuit Q", 30, 150, 1, 100),
+      range("eta", "IF coupling kQ", 0.3, 3, 0.05, 1),
+      range("m", "Modulation depth", 0.3, 1, 0.05, 0.8),
+      range("vol", "Volume", 0, 1, 0.01, 0.6),
+    ],
+    params: $ => ({
+      fTune: +$("tune").value * 1e3,
+      levelA: 10 ** +$("la").value,
+      levelB: 10 ** +$("la").value * 10 ** (+$("lb").value / 20),
+      levelC: 10 ** +$("la").value * 10 ** (+$("lc").value / 20),
+      fIF: +$("if").value * 1e3, Qrf: +$("qrf").value, nif: +$("nif").value,
+      Qif: +$("qif").value, eta: +$("eta").value, m: +$("m").value, G: 20,
+    }),
+    labels: (q, $, R, names) => {
+      const fLO = q.fTune + q.fIF, fim = R.imageFreq(q.fTune, q.fIF);
+      const imRej = R.imageRejectionDb(q.fTune, q.fIF, q.Qrf);
+      const bw = R.ifBandwidth(q.fIF, q.Qif, q.eta, q.nif);
+      const offB = q.fIF + (q.fTune - fB);
+      const rejB = R.ifDb(offB, q.fIF, q.Qif, q.eta, q.nif) - R.ifDb(q.fIF, q.fIF, q.Qif, q.eta, q.nif);
+      const onImage = Math.abs(fim - 1109e3) < 6e3;
+      return {
+        out: {
+          tune: `${fmt(q.fTune / 1e3, 1)} kHz`, la: eng(q.levelA, "V"),
+          lb: `${+$("lb").value > 0 ? "+" : ""}${$("lb").value} dB`, lc: `${+$("lc").value > 0 ? "+" : ""}${$("lc").value} dB`,
+          if: "", qrf: fmt(q.Qrf), nif: `${q.nif}`, qif: fmt(q.Qif), eta: fmt(q.eta, 2), m: fmt(q.m, 2),
+        },
+        kpis: `
+          <div><div class="k">Local oscillator</div><div class="v">${fmt(fLO / 1e3, 1)} kHz</div><div class="s">tuned + IF</div></div>
+          <div><div class="k">Image</div><div class="v ${onImage ? "cr-warn" : ""}">${fmt(fim / 1e3, 1)} kHz</div>
+            <div class="s">${onImage ? `${names[2] || "Station C"} is on it` : "no station there"}; front end ${fmt(imRej, 1)} dB</div></div>
+          <div><div class="k">IF bandwidth</div><div class="v">${fmt(bw / 1e3, 2)} kHz</div><div class="s">same at every tuning</div></div>
+          <div><div class="k">${names[1]}, 918 kHz</div><div class="v">${fmt(rejB, 1)} dB</div><div class="s">in the IF filter</div></div>`,
+      };
+    },
+  },
+  complete: {
+    title: "Listen to the complete superhet",
+    envLabel: "IF envelope after AGC",
+    play: "▶ Superhet with AGC",
+    baseGain: 0.12,
+    controls: [
+      range("tune", "Tuning", 895, 932, 0.5, 909),
+      range("la", "Antenna, station A", -3.5, -0.5, 0.02, -2),
+      range("lb", "Station B vs A", -40, 10, 1, 0),
+      `<label>Tracking <select name="trk"><option value="3">three-point</option><option value="2">two-point</option><option value="1">one point</option></select><output data-for="trk"></output></label>`,
+      range("qrf", "Front-end Q", 5, 80, 1, 30),
+      `<label class="rx-check"><input type="checkbox" name="agc" checked> Automatic gain control</label>`,
+      range("tau", "AGC time constant", -2.7, 0.3, 0.05, -0.7),
+      range("fade", "Fading of station A", 0, 40, 1, 0),
+      range("m", "Modulation depth", 0.3, 1, 0.05, 0.8),
+      range("vol", "Volume", 0, 1, 0.01, 0.6),
+    ],
+    params: $ => {
+      const trk = +$("trk").value, R = VARIANTS.complete._R;
+      const osc = VARIANTS.complete._osc[trk] ||= trk === 3 ? R.solveTracking() : trk === 2 ? R.solveTracking([600e3, 1500e3]) : R.oneComponentOsc();
+      const fTune = +$("tune").value * 1e3;
+      return {
+        fTune, levelA: 10 ** +$("la").value, levelB: 10 ** +$("la").value * 10 ** (+$("lb").value / 20), levelC: 0,
+        trk, trackErr: R.trackingError(fTune, osc), Qrf: +$("qrf").value,
+        agc: $("agc").checked, tauAgc: 10 ** +$("tau").value, fade: +$("fade").value, m: +$("m").value,
+        fIF: 455e3, G: 1000, nif: 2, Qif: 100, eta: 1,
+      };
+    },
+    labels: (q, $, R, names) => {
+      const x = q.Qrf * ((q.fTune) / (q.fTune - q.trackErr) - (q.fTune - q.trackErr) / q.fTune);
+      const feLoss = -10 * Math.log10(1 + x * x);
+      const D = R.agcSteady(q.levelA, {G0: q.G, on: q.agc});
+      const L = q.agc ? R.agcLoopGain(D) : 0;
+      return {
+        out: {
+          tune: `${fmt(q.fTune / 1e3, 1)} kHz`, la: eng(q.levelA, "V"),
+          lb: `${+$("lb").value > 0 ? "+" : ""}${$("lb").value} dB`, trk: "", qrf: fmt(q.Qrf),
+          tau: eng(q.tauAgc, "s"), fade: q.fade ? `${q.fade} dB` : "none", m: fmt(q.m, 2),
+        },
+        kpis: `
+          <div><div class="k">Tracking error here</div><div class="v ${Math.abs(feLoss) > 3 ? "cr-warn" : ""}">${fmt(q.trackErr / 1e3, 1)} kHz</div><div class="s">front end ${fmt(feLoss, 1)} dB off peak</div></div>
+          <div><div class="k">Detector level</div><div class="v ${!q.agc && D > 6 ? "cr-warn" : ""}">${eng(Math.min(D, 99), "V")}</div><div class="s">${q.agc ? `AGC loop gain ${fmt(L, 1)}` : D > 6 ? "IF overloaded" : "no AGC"}</div></div>
+          <div><div class="k">1 kHz audio</div><div class="v">${fmt(q.agc ? R.agcModulationLoss(1000, L, q.tauAgc) : 0, 1)} dB</div><div class="s">lost to the AGC</div></div>`,
+      };
+    },
+    _osc: {},
+  },
 };
 
 // ------------------------------------------------------------------ the player
 export function mount(root, { R, urls, names = ["Station A", "Station B"], variant = "crystal" }) {
   const V = VARIANTS[variant];
+  if (V) V._R = R;
   if (!V) throw new Error(`unknown receiver variant ${variant}`);
   root.classList.add("cr-panel", "rx");
   root.innerHTML = `
@@ -231,7 +327,7 @@ export function mount(root, { R, urls, names = ["Station A", "Station B"], varia
 
   function setLegend() {
     legend.innerHTML = mode === "rx"
-      ? `<span style="color:#e76f51">━</span> RF envelope across the tuned circuit &nbsp; <span style="color:#1d3557">━</span> detector output &nbsp; (last 25 ms, volts)`
+      ? `<span style="color:#e76f51">━</span> ${V.envLabel || "RF envelope across the tuned circuit"} &nbsp; <span style="color:#1d3557">━</span> detector output &nbsp; (last 25 ms, volts)`
       : mode ? `<span style="color:#1d3557">━</span> programme audio as broadcast (last 25 ms)` : "";
   }
 
@@ -361,7 +457,7 @@ export function mount(root, { R, urls, names = ["Station A", "Station B"], varia
     if (mode) start(mode);
   });
 
-  root.querySelectorAll(".rx-controls input").forEach(inp => inp.addEventListener("input", () => {
+  root.querySelectorAll(".rx-controls input, .rx-controls select").forEach(inp => inp.addEventListener("input", () => {
     labels();
     if (!proc) return;
     proc.set(q());
