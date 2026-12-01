@@ -1,0 +1,285 @@
+---
+title: "Inside a 1950 Cossor Melody Maker 501AC"
+subtitle: "A five-valve superhet, read from its service sheet and checked against the arithmetic"
+description: "A 1950 Cossor Melody Maker 501AC table radio, read from its service sheet: the five Loctal valves and the signal path, oscillator tracking and the padder, image frequency and the short-wave alignment warning, the output stage, the power supply and its hum-bucking output transformer, and what needs doing before it is switched on."
+author: "Paul Milne"
+date: "2026-11-30"
+categories: [electronics, radio, valves, superheterodyne, crystal-set-to-superhet]
+image: cossor-front.jpg
+bibliography: references.bib
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+---
+
+The crystal set needs no power and gives you one station, more or less, at
+a time. The superheterodyne trades that simplicity for selectivity and
+gain, and by 1950 it had become the standard British table radio. This post
+looks at one of those sets, a Cossor Melody Maker 501AC, from the back of
+the cabinet inwards, and works through the design choices with the numbers
+from its service sheet.
+
+The principle is covered in [Part 4](../radio-4-superhet/index.qmd) and
+[Part 5](../radio-5-complete/index.qmd) of the crystal-set-to-superhet
+series; this post is a real example of what those two describe.
+[Part 2](../cossor-501ac-2/index.qmd) redraws the full circuit, simulates
+it in ngspice, and covers parts and fault-finding.
+How each type of valve works is in the explainer
+[How the Valves Work in a Superhet](/explainers/valves-in-a-superhet/).
+
+<!-- Space for my own story: where the set came from and what state it arrived in. -->
+
+## The set
+
+![The 501AC: brown Bakelite with a cream surround. The dial still lists the BBC Light, Third and European services alongside Droitwich, Hilversum and Athlone.](cossor-front.jpg){#fig-front}
+
+Cossor started in 1859 as a maker of scientific glassware in Clerkenwell,
+made experimental valves for Ambrose Fleming in 1904, and moved to the
+Aberdeen Works in Highbury in 1918 [@graces-cossor]. The first *Melody
+Maker*, a constructor kit, appeared in 1927, and the name stayed on
+Cossor's sets for three decades [@graces-cossor; @wiki-cossor]. The radio
+and television business went to Philips in 1958 [@graces-crt].
+
+The 501AC was released in June 1950 at £12 19s 6d before tax, in a
+Bakelite cabinet. Electrically it is the same receiver as the wooden-cased
+Model 500 [@brtr-r95; @rm-501ac]:
+
+| | |
+|---|---|
+| Circuit | 5-valve superhet, IF 470 kc/s |
+| Wavebands | LW 940–2,050 m, MW 187–575 m, SW 15.8–51.3 m |
+| Output | 2.5 W undistorted into an 8-inch, 3 Ω PM speaker |
+| Supply | 200–255 V AC, 40 W |
+| Extras | Frame aerial, gram input, extension speaker sockets |
+
+Cossor built the same chassis with three valve families (Loctal, Rimlock
+and Octal), depending on what it could get [@brtr-r95; @rm-500-rimlock].
+Mine has the Loctal set.
+
+![The chassis from the back. Valves left to right: 7S7, 7B7, 7C6, 7C5, 7Y4.](chassis-annotated.jpg){#fig-chassis}
+
+## The valves
+
+Loctal valves have no Bakelite base. The pins pass straight through a
+thickened glass button, and a metal skirt with a notched spigot locks
+into a spring in the socket. Sylvania designed the base for car radios,
+where an Octal valve could shake loose; it reached the UK at the 1947
+Radio Show, and the B7G and B9A miniatures pushed it out within a few
+years [@rtype-b8b; @wiki-socket].
+
+| Position | Valve | Type | Job |
+|---|---|---|---|
+| V1 | 7S7 | Triode-heptode | Frequency changer: the triode is the local oscillator, the heptode the mixer [@rtype-7s7] |
+| V2 | 7B7 | RF pentode | 470 kc/s IF amplifier |
+| V3 | 7C6 | Double-diode triode | Diodes for detection and AGC, triode as first audio stage |
+| V4 | 7C5 | Beam tetrode | Audio output; electrically a 6V6 on a Loctal base [@rtype-7c5; @wiki-6v6] |
+| V5 | 7Y4 | Full-wave rectifier | HT supply |
+
+## Signal path
+
+```{mermaid}
+flowchart LR
+  A["Frame aerial<br/>or external aerial"] --> B["Aerial coil<br/>L1–L4, tuned"]
+  B --> C["V1 7S7 heptode<br/>mixer"]
+  O["V1 7S7 triode<br/>local oscillator"] --> C
+  C -->|470 kc/s| D["IF transformer<br/>L5/L6"]
+  D --> E["V2 7B7<br/>IF amplifier"]
+  E --> F["IF transformer<br/>L12/L13"]
+  F --> G["V3 7C6 diodes<br/>detector + AGC"]
+  G -->|AGC| C
+  G -->|AGC| E
+  G --> H["Volume R9 →<br/>V3 triode"]
+  H --> I["V4 7C5<br/>output"]
+  I --> J["T1 → 3 Ω<br/>speaker"]
+  J -.->|feedback R12/R15| H
+```
+
+The aerial circuit is the only tuned stage before the mixer; there is no
+RF amplifier. The heptode mixes the signal with the oscillator, the two
+IF transformers and the 7B7 provide almost all the selectivity and gain
+at a fixed 470 kc/s, and the diodes of the 7C6 recover the audio. The
+DC component of the detected signal comes back through R6 (2.2 MΩ) and
+C17 (0.1 µF) as AGC bias on V1 and V2. That gives a time constant of
+
+$$
+\tau = R_6 C_{17} = 2.2\,\text{M}\Omega \times 0.1\,\mu\text{F} = 0.22\,\text{s},
+$$
+
+slow enough to ignore the audio and fast enough to follow fading.
+
+![The full circuit, redrawn in circuitikz from the service sheet. Part 2 explains the redraw.](cossor_501ac.svg){#fig-schematic width=100%}
+
+## The superhet arithmetic
+
+### Tuning range
+
+Converting the medium-wave wavelengths with $f = c/\lambda$ gives
+521–1,603 kc/s, a frequency ratio of 3.07. A tuned circuit's frequency
+goes as $1/\sqrt{LC}$, so the capacitance has to swing by
+
+$$
+\left(\frac{f_{\max}}{f_{\min}}\right)^2 = 3.07^2 \approx 9.45 .
+$$
+
+The oscillator runs 470 kc/s above the signal, from 991 to 2,073 kc/s.
+That is a ratio of only 2.09, so it needs a capacitance swing of 4.37.
+Both circuits share one two-gang capacitor on a single spindle, so the
+oscillator section has to be made to sweep less than half the
+capacitance ratio of the aerial section while keeping a constant 470 kc/s
+difference at every point on the dial.
+
+### Tracking and the padder
+
+Trimming the oscillator with extra parallel capacitance compresses its
+range, but a trimmer and inductor alone can only match the two ends of
+the band. A capacitor in series (the *padder*) bends the curve so it
+can be matched at three points, the classic three-point tracking
+[@vk3bhr].
+
+To see the size of the effect, I modelled an illustrative two-gang
+capacitor of 15–500 pF. The values below are mine, not Cossor's. The aerial
+circuit then needs about 42 pF of stray and trimmer capacitance and a
+172 µH coil. For the oscillator I solved for the coil, trimmer and padder
+that track exactly at 580, 1,000 and 1,515 kc/s:
+
+| Oscillator component | Value |
+|---|---|
+| Inductance | 96.6 µH |
+| Parallel trimmer | 55 pF |
+| Series padder | 504 pF |
+
+The 504 pF padder is in the same range as the 440 pF listed for C13 on
+the service sheet, which is reassuring for a model built on a guessed
+gang.
+
+![Oscillator tracking error across medium wave. Left: inductor and trimmer only, matched at the band edges. Right: with a series padder, matched at three points.](tracking-error.png){#fig-tracking}
+
+Without the padder the oscillator is up to 156 kc/s off in mid-band.
+With it, the error stays within ±5.3 kc/s. A tracking error does not
+detune the IF, since the IF is defined by whatever the oscillator does.
+It detunes the *aerial* circuit relative to the station. For a circuit
+of quality factor $Q$ mistuned by $\Delta f$ the response falls by
+
+$$
+\frac{1}{\sqrt{1 + \left(2Q\,\Delta f / f\right)^2}} .
+$$
+
+With $Q = 80$, the worst case is about 5.6 dB of lost sensitivity with
+the padder and 28 dB without. That is the difference between a usable
+receiver and one that only works near the ends of the dial.
+
+### Image frequency
+
+The mixer produces 470 kc/s from any input 470 kc/s away from the
+oscillator, above or below. With the oscillator above the signal, the
+unwanted *image* sits at
+
+$$
+f_{\text{image}} = f_{\text{sig}} + 2 f_{\text{IF}} = f_{\text{sig}} + 940\ \text{kc/s}.
+$$
+
+Only the aerial circuit stands in its way. A single tuned circuit
+rejects a signal at $f_i$ by
+
+$$
+\sqrt{1 + Q^2\left(\frac{f_i}{f_s} - \frac{f_s}{f_i}\right)^2},
+$$
+
+which depends on the *fractional* separation. On long wave the image is
+three to six times the signal frequency and is strongly rejected. On
+short wave, 940 kc/s is a small fraction of 10 Mc/s, and rejection falls
+to around 25 dB even with an optimistic Q.
+
+![Image rejection of the single aerial tuned circuit. The Q values are assumptions, not measurements.](image-rejection.png){#fig-image}
+
+This explains a familiar fact of 1950s short-wave listening: strong
+stations appear twice on the dial, 940 kc/s apart. It also explains a
+line in the alignment instructions. When trimming the short-wave
+oscillator (C14), the service sheet warns there are two peaks and says
+to use the one needing less capacitance [@brtr-r95]. The two peaks are
+the oscillator 470 kc/s above the signal and 470 kc/s below it; the
+lower-capacitance peak is the higher frequency, which is the
+oscillator-above setting the dial is calibrated for.
+
+## The output stage
+
+The service sheet gives the 7C5 at 268 V anode, 202 V screen and 9 V on
+the cathode, with 34.5 mA cathode current [@brtr-r95]. Three checks
+follow from those numbers.
+
+**Bias resistor.** $R = 9\ \text{V} / 34.5\ \text{mA} = 261\ \Omega$. The
+sheet lists R18 as 270 Ω.
+
+**Anode dissipation.** $268\ \text{V} \times 32\ \text{mA} = 8.6\ \text{W}$,
+inside the 6V6-family rating and typical of a single-ended class A stage
+run fairly hard.
+
+**Efficiency and matching.** 2.5 W out from about 9 W into anode and
+screen is 27 %, against a theoretical 50 % for transformer-coupled class
+A. The 7C5 wants about 5 kΩ [@rtype-7c5]; reflecting a 3 Ω speaker to
+5 kΩ needs a turns ratio of
+
+$$
+n = \sqrt{\frac{5000}{3}} \approx 41 .
+$$
+
+Negative feedback is taken from the transformer secondary through R12
+(100 Ω) and R15 (470 Ω), a feedback fraction of
+$100/570 \approx 0.18$, into the cathode circuit of the 7C6 triode. At
+full output, 2.74 V rms on the secondary puts about 0.48 V back.
+
+## The power supply
+
+The 7Y4 rectifies about 250 V each side of a centre-tapped winding, giving
+280 V on its cathode at 58 mA [@brtr-r95]. The reservoir is C31 (16 µF).
+A rough estimate of ripple for a full-wave rectifier is
+
+$$
+V_{\text{ripple,pp}} \approx \frac{I}{2 f C} = \frac{58\ \text{mA}}{100\ \text{Hz} \times 16\ \mu\text{F}} \approx 36\ \text{V}.
+$$
+
+This is an upper bound, because it assumes the capacitor supplies the
+whole load for the whole cycle; the simulation in Part 2 gives about
+22 V. Either way, the output valve's anode sees it directly, because its
+current comes from the reservoir through the output transformer. Cossor
+deals with it in the transformer. The raw HT enters at a tap on the
+primary: V4's anode current flows down through the main section, and the
+rest of the set's current flows up through a short section, L14, and
+then R17. The two ripple currents drive opposing flux, so part of the
+hum cancels before it reaches the speaker [@brtr-r95].
+
+Everything else is fed through R17 (2.7 kΩ) and C26 (32 µF). At 100 Hz
+C26 has a reactance of about 50 Ω, so this filter cuts the ripple by a
+factor of about 54, to well under a volt. The voltages also check out:
+about 26 mA flows through R17 (58 mA total minus the 7C5's 32 mA anode
+current), dropping 70 V and leaving about 210 V. The sheet gives 204 V
+on the 7B7 anode and 202 V on the 7C5 screen.
+
+## Before switching on
+
+The photo shows a set that hasn't been opened in a long time. Before
+power goes anywhere near it:
+
+- **Mains transformer.** The paper and cord wrapping on T2 is scorched
+  and breaking up. That needs an insulation test between windings and to
+  the frame, and a slow first power-up on a variac or lamp limiter.
+- **Wax that has run.** The wax streak down the first IF can shows the
+  set has run hot at some point. In a closed Bakelite cabinet with a
+  rectifier, an output valve and a transformer, heat matters.
+- **Paper capacitors.** All of them get replaced. C25, the coupling
+  capacitor between the 7C6 and the 7C5 grid, comes first: if it leaks,
+  it puts positive bias on the output valve.
+- **Electrolytics.** C31/C26 in the aluminium can are seventy-odd years
+  old, and the ripple arithmetic above shows how much they matter.
+- **Frame aerial.** Its reputation is poor [@radioworkshop], so a wire
+  aerial on the AE sockets is worth trying before blaming the front end.
+
+<!-- Space for the restoration story: what was replaced, first power-up, results. -->
+
+## References
+
+::: {#refs}
+:::

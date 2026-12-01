@@ -1,0 +1,265 @@
+% Cossor Melody Maker 500 / 501AC (Loctal valves)
+% Redrawn from BRTR Service Data Sheet R95. Wavechange switch shown in the medium-wave position.
+% Build: pdflatex cossor_501ac.tex && pdf2svg cossor_501ac.pdf cossor_501ac.svg
+\documentclass[border=8pt]{standalone}
+\usepackage[siunitx,american]{circuitikz}
+\usetikzlibrary{calc}
+\ctikzset{inductor=cute, tubes/width=1.25, tubes/height=1.55,
+  bipole label style/.style={font=\scriptsize}, resistors/scale=0.75, capacitors/scale=0.75, inductors/scale=0.75, bipoles/length=1.25cm}
+\tikzset{
+  lab/.style={font=\scriptsize},
+  val/.style={font=\tiny, gray!50!black},
+  sec/.style={font=\footnotesize\bfseries, gray!70!black},
+  swc/.style={ocirc, scale=0.75},
+  dot/.style={circ, scale=0.8},
+  core/.style={gray!70!black, line width=1.1pt}}
+% name over value
+\newcommand{\nv}[2]{\shortstack{\scriptsize #1\\[-1pt]{\tiny\color{gray!50!black}#2}}}
+\begin{document}
+\begin{circuitikz}[line width=0.5pt]
+
+% ---------------------------------------------------------------- rails
+\def\HT{15.2}  % smoothed HT, after R17 and L14
+\def\AGC{16.3} % AGC line
+\draw (8.4,\HT) -- (31.6,\HT);
+\node[lab, anchor=south west] at (8.4,\HT) {HT, about 210\,V};
+\draw (7.0,\AGC) -- (22.4,\AGC);
+\node[lab, anchor=south west] at (13.0,\AGC) {AGC};
+
+% ---------------------------------------------------------------- aerial circuits
+\node[sec, anchor=west] at (0.4,14.4) {Aerial coils};
+\draw (0,13.4) node[antenna]{} -- (0,12.6) to[L, l_={L1}] (0,10.4) -- (0,1.6) coordinate (A);
+\draw (A) to[R, l_={\nv{R1}{1k}}] (0,0) node[ground]{};
+\draw (A) -- (1.2,1.6) coordinate (A2) to[C, l={\nv{C1}{0.005\,\textmu F}}] (1.2,0) node[ground]{};
+\draw[gray, <->] (0.45,11.5) -- (1.7,11.5);
+% short wave
+\draw (2.2,12.6) coordinate (L2t) to[L, l={L2}] (2.2,10.4) node[ground]{};
+\draw (L2t) -- (3.3,12.6) to[vC, l={C4}] (3.3,10.4) node[ground]{};
+% medium wave: bottom returned through C1 (bottom-end coupling)
+\draw (2.2,8.6) coordinate (L3t) to[L, l={L3}] (2.2,6.4) -- (0,6.4) node[dot]{};
+\draw (L3t) -- (3.3,8.6) to[vC, l={C2}] (3.3,6.4) node[ground]{};
+% long wave
+\draw (2.2,4.8) coordinate (L4t) to[L, l={L4}] (2.2,2.6) -- (2.2,1.6) -- (A2);
+\draw (L4t) -- (3.3,4.8) to[C, l={\nv{C3}{75\,pF}}] (3.3,2.6) node[ground]{};
+\draw (A) node[dot]{} (A2) node[dot]{};
+% S1a
+\draw (L2t) node[dot]{} -- (2.2,13.0) -- (4.5,13.0) -- (4.5,10.5) node[swc](aS){};
+\draw (L3t) node[dot]{} -- (2.2,9.0) -- (4.2,9.0) -- (4.2,9.9) -- (4.5,9.9) node[swc](aM){};
+\draw (L4t) node[dot]{} -- (2.2,5.2) -- (4.75,5.2) -- (4.75,9.3) node[swc](aL){};
+\node[lab, anchor=west] at (4.6,10.65) {S};
+\node[lab, anchor=south] at (4.45,10.0) {M};
+\node[lab, anchor=west] at (4.85,9.15) {L};
+\draw (4.62,9.9) -- (5.3,9.9) node[swc]{};
+\node[lab, gray] at (5.4,10.4) {S1a};
+\draw (5.43,9.9) -- (6.2,9.9) coordinate (SG);
+\draw (SG) node[dot]{} to[vC, l_={C5}] (6.2,7.6) node[ground]{};
+
+% ---------------------------------------------------------------- V1 heptode (mixer)
+\draw (10.0,10.6) node[pentode](V1){};
+\node[sec, anchor=west] at (10.7,9.75) {V1 7S7};
+\node[lab, anchor=west] at (10.7,9.4) {heptode};
+\node[val, anchor=south west] at (9.05,10.38) {g1};
+\node[val, anchor=south west] at (9.05,10.82) {g3};
+\draw (SG) to[C, l={\nv{C6}{100\,pF}}] (7.7,9.9) coordinate (G1n);
+\draw (G1n) node[dot]{} |- (V1.control);
+\draw (G1n) -- (7.7,11.0) to[R, l={\nv{R2}{330k}}] (7.7,13.0) -- (7.7,\AGC) node[dot]{};
+\draw (7.0,\AGC) to[C, l_={\nv{C17}{0.1\,\textmu F}}] (7.0,14.4) node[ground]{};
+\draw (V1.cathode) -- ++(0,-0.35) node[ground]{};
+% screen grids g2 + g4 to the screen bus
+\draw (V1.screen) -- (8.6,10.6) -- (8.6,8.4) -- (14.6,8.4);
+\node[val, anchor=north west] at (11.6,8.35) {screens of V1 and V2};
+% injection grid g3 down to the oscillator triode grid
+\draw (V1.suppressor) -- (8.25,10.817) -- (8.25,3.6) coordinate (Tg0);
+
+% IFT1
+\node[sec] at (11.2,14.8) {IFT1};
+\draw (V1.anode) -- (10.0,12.4) coordinate (L5b) to[L, l_={L5}] (10.0,14.4) coordinate (L5t) -- (10.0,\HT) node[dot]{};
+\draw (L5b) node[dot]{} -- (9.1,12.4) to[C, l={C7}] (9.1,14.4) -- (L5t) node[dot]{};
+\draw[core] (10.85,12.55) -- (10.85,14.25); \draw[core] (11.05,12.55) -- (11.05,14.25);
+\draw (11.7,14.4) coordinate (L6t) to[L, l_={L6}] (11.7,12.4) coordinate (L6b);
+\draw (L6t) -- (12.8,14.4) to[C, l={C8}] (12.8,12.4) -- (L6b);
+\draw (L6t) node[dot]{} -- (11.7,\AGC) node[dot]{};
+\node[val, anchor=north] at (11.2,12.3) {C7, C8: 100\,pF};
+
+% ---------------------------------------------------------------- local oscillator (triode of V1)
+\draw (10.6,3.6) node[triode](V1t){};
+\node[sec, anchor=west] at (11.35,3.35) {V1 triode};
+\node[lab, anchor=west] at (11.35,3.0) {oscillator};
+\draw (Tg0) -- (V1t.control);
+\draw (V1t.cathode) -- ++(0,-0.35) node[ground]{};
+\draw[densely dashed, gray] (9.3,7.6) -- (9.3,5.0);
+\node[val, gray, anchor=west] at (9.35,6.3) {same envelope as V1};
+% grid leak and grid capacitor
+\draw (Tg0) node[dot]{} -- (7.4,3.6) to[R, l_={\nv{R3}{100k}}] (7.4,1.8) node[ground]{};
+\draw (Tg0) to[C, l={\nv{C9}{100\,pF}}] (8.25,1.6) -- (8.25,0.3) -- (9.6,0.3) coordinate (Cg11);
+% anode: shunt fed through R4, coupled through C10 to the feedback windings
+\draw (V1t.anode) -- (10.6,5.0) coordinate (Ta) to[R, l_={\nv{R4}{33k}}] (10.6,6.4) node[vcc]{};
+\node[lab, anchor=west] at (10.75,6.75) {HT};
+\draw (Ta) node[dot]{} -- (11.2,5.0) to[C, l={\nv{C10}{100\,pF}}] (12.6,5.0) -- (20.6,5.0) coordinate (L8t);
+% oscillator gang and S1b
+\draw (Cg11) node[dot]{} to[vC, l={C11}] (9.6,-1.4) node[ground]{};
+\draw[gray, densely dash dot] (6.2,7.9) .. controls (5.4,3) and (6.6,-1.6) .. (9.2,-0.9);
+\node[val, gray, anchor=east] at (5.9,1.0) {C5, C11 ganged};
+\draw (Cg11) -- (12.2,0.3) node[swc]{};
+\draw (12.95,1.0) node[swc](bS){} (12.95,0.3) node[swc](bM){} (12.95,-0.4) node[swc](bL){};
+\draw (12.33,0.3) -- (12.82,0.3);
+\node[lab, gray] at (12.2,0.8) {S1b};
+\node[lab, anchor=south] at (12.95,1.1) {S};
+\node[lab, anchor=west] at (13.05,-0.55) {L};
+\node[lab, anchor=west] at (13.05,0.15) {M};
+% short wave tank: L7 + C14
+\draw (bS) -- (13.6,1.0) -- (13.6,1.8) coordinate (L7b) to[L, l={L7}] (13.6,3.8) coordinate (L7t);
+\draw (L7b) node[dot]{} -- (14.6,1.8) to[vC, l_={C14}] (14.6,3.8) -- (L7t);
+\draw (14.1,3.8) node[ground, rotate=180]{};
+% medium and long wave tank: C12 trimmer, C13 padder, L9, L10, C16 + C18 padders, C15 on LW
+\draw (bM) -- (bL);
+\draw (bL) -- (12.95,-1.0) -- (15.4,-1.0) coordinate (Pn);
+\draw (Pn) node[dot]{} to[vC, l_={C12}] (15.4,-2.6) node[ground]{};
+\draw (Pn) to[C, l={\nv{C13}{440\,pF}}] (17.6,-1.0) coordinate (Qn);
+\draw (Qn) node[dot]{} -- (18.6,-1.0) to[L, l_={L9}] (18.6,0.8) coordinate (Rn) to[L, l_={L10}] (18.6,2.6) coordinate (Tn);
+\draw (Rn) node[dot]{};
+\draw (Tn) -- (18.6,2.9) coordinate (Tm) to[C, l={\nv{C16}{470\,pF}}] (18.6,4.1);
+\draw (Tm) node[dot]{} -- (19.6,2.9) to[vC, l_={C18}] (19.6,4.1) -- (18.6,4.1);
+\draw (19.1,4.1) node[ground, rotate=180]{};
+\draw (Qn) to[C, l_={\nv{C15}{133\,pF}}] (17.6,-2.6) -- (17.6,-2.8) node[swc]{};
+\node[lab, anchor=west] at (17.75,-2.85) {L (S1d)};
+\draw (Rn) -- (19.4,0.8) node[swc]{};
+\draw (19.53,0.8) -- (19.95,0.8) node[swc]{} ;
+\draw (20.08,0.8) -- (20.08,0.3) node[ground]{};
+\node[lab, gray, anchor=south] at (19.7,0.9) {S1c};
+% feedback windings: L8 (SW), L11 (MW, LW); S1e shorts L11 on SW
+\draw (L8t) to[L, l={L8}] (20.6,3.2) coordinate (Un) -- (20.6,2.8) to[L, l={L11}] (20.6,1.0) -- (20.6,0.7) node[ground]{};
+\draw (Un) node[dot]{} -- (21.6,3.2) node[swc]{};
+\node[lab, anchor=west] at (21.75,3.2) {S (S1e)};
+\node[val, gray, align=left, anchor=north west] at (21.3,1.9) {L7 couples to L8;\\L9 and L10 to L11};
+
+% ---------------------------------------------------------------- V2 IF amplifier
+\draw (16.4,10.6) node[pentode](V2){};
+\node[sec, anchor=west] at (17.1,11.45) {V2 7B7};
+\node[lab, anchor=west] at (17.1,11.1) {IF amp};
+\node[val, anchor=west] at (17.1,10.75) {g3 to k};
+\draw (L6b) node[dot]{} -- (11.7,11.9) -- (15.2,11.9) |- (V2.control);
+\draw (V2.cathode) -- ++(0,-0.35) node[ground]{};
+\draw (V2.screen) -- (14.6,10.6) coordinate (Sn);
+\draw (Sn) node[dot]{} -- (14.6,8.4) coordinate (Sb);
+\draw (Sn) -- (14.6,12.4) to[R, l={\nv{R7}{12k}}] (14.6,14.0) -- (14.6,\HT) node[dot]{};
+\draw (Sb) node[dot]{} to[R, l={\nv{R5}{33k}}] (14.6,6.9) node[ground]{};
+\draw (Sb) -- (15.6,8.4) to[C, l={\nv{C19}{0.1\,\textmu F}}] (15.6,7.0) node[ground]{};
+
+% IFT2
+\node[sec] at (17.85,14.8) {IFT2};
+\draw (V2.anode) -- (16.4,12.4) coordinate (L12b) to[L, l_={L12}] (16.4,14.4) coordinate (L12t) -- (16.4,\HT) node[dot]{};
+\draw (L12b) node[dot]{} -- (15.6,12.4) to[C, l={C20}] (15.6,14.4) -- (L12t) node[dot]{};
+\draw[core] (17.45,12.55) -- (17.45,14.25); \draw[core] (17.65,12.55) -- (17.65,14.25);
+\draw (18.6,14.4) coordinate (L13t) to[L, l_={L13}] (18.6,12.4) coordinate (L13b);
+\draw (L13t) -- (19.5,14.4) coordinate (C23t) to[C, l={C23}] (19.5,12.4) -- (L13b);
+\node[val, anchor=north] at (17.6,12.3) {C20--C23: 100\,pF};
+
+% ---------------------------------------------------------------- V3 detector, AGC, first audio
+\draw (21.2,12.4) node[diodetube](V3d){};
+\node[sec, anchor=west] at (21.75,13.3) {V3 7C6};
+\node[lab, anchor=west] at (21.75,12.95) {two diodes,};
+\node[lab, anchor=west] at (21.75,12.6) {strapped};
+\draw (C23t) node[dot]{} -- (21.2,14.4) -- (V3d.anode);
+\draw (V3d.cathode) -- ++(0,-0.35) node[ground]{};
+% IF filter and diode load
+\draw (L13b) node[dot]{} -- (18.6,11.4) coordinate (Fn);
+\draw (Fn) node[dot]{} -- (19.5,11.4) to[C, l={C21}] (19.5,10.1) node[ground]{};
+\draw (Fn) to[R, l={\nv{R8$^{\ast}$}{47k}}] (18.6,9.2) coordinate (Dn);
+\draw (Dn) node[dot]{} -- (17.6,9.2) to[C, l_={C22}] (17.6,7.8) node[ground]{};
+
+\draw (Dn) -- (20.2,9.2) coordinate (Dr) to[pR, l_={R9}, n=vol] (20.2,7.0) node[ground]{};
+\node[lab, anchor=north] at (20.2,6.7) {volume 500k};
+% AGC feed through R6
+\draw (Dr) node[dot]{} -- (22.4,9.2) to[R, l_={\nv{R6}{2.2M}}] (22.4,11.2) -- (22.4,\AGC);
+% gram sockets
+\draw (Dr) -- (20.2,10.2) -- (20.9,10.2) node[ocirc]{};
+\node[lab, anchor=west] at (21.0,10.2) {gram};
+
+% V3 triode
+\draw (25.0,9.9) node[triode](V3t){};
+\node[sec, anchor=west] at (25.15,11.3) {V3 triode};
+\draw (vol.wiper) -- (21.0,8.1) to[C, l_={\nv{C24}{0.005\,\textmu F}}] (23.2,8.1) coordinate (g3);
+\draw (g3) node[dot]{} |- (V3t.control);
+\draw (g3) to[R, l={\nv{R10}{4.7M}}] (23.2,6.4) node[ground]{};
+\draw (V3t.anode) -- (25.0,11.8) coordinate (Va3) to[R, l_={\nv{R11}{680k}}] (25.0,13.6) -- (25.0,\HT) node[dot]{};
+\draw (V3t.cathode) -- (24.65,8.2) coordinate (K3) to[R, l={\nv{R12}{100}}] (24.65,6.6) node[ground]{};
+
+% coupling, grid leak, tone control
+\draw (Va3) node[dot]{} to[C, l={\nv{C25}{0.1\,\textmu F}}] (27.4,11.8) coordinate (Cg);
+\draw (Cg) node[dot]{} to[R, l_={\nv{R13}{470k}}] (27.4,9.6) -- (27.4,9.4) node[ground]{};
+\draw (Cg) -- (28.9,11.8) to[pR, l_={\nv{R14}{tone 500k}}, n=tone] (28.9,9.2) to[C, l_={\nv{C27}{0.002\,\textmu F}}] (28.9,7.6) node[ground]{};
+\draw (tone.wiper) -- (29.8,10.5) coordinate (W);
+\draw (W) node[dot]{} -- (29.8,10.1) to[C, l={\nv{C28}{100\,pF}}] (29.8,8.8) node[ground]{};
+\draw (W) -- (29.8,10.9) to[R, l={\nv{R16}{47k}}] (31.05,10.9) |- (31.725,10.383);
+
+% ---------------------------------------------------------------- V4 output
+\draw (32.6,10.6) node[pentode](V4){};
+\node[sec, anchor=west] at (33.25,9.75) {V4 7C5};
+\node[lab, anchor=west] at (33.25,9.4) {beam tetrode};
+\node[val, anchor=west] at (33.25,9.05) {beam plates to k};
+\draw (V4.screen) -- (31.35,10.6) -- (31.35,13.0) -- (31.6,13.0) -- (31.6,\HT) node[dot]{};
+\draw (V4.cathode) -- (32.25,8.7) coordinate (K4) to[R, l_={\nv{R18}{270}}] (32.25,7.1) node[ground]{};
+\draw (K4) node[dot]{} -- (33.3,8.7) to[eC, l={\nv{C30}{25\,\textmu F}}] (33.3,7.1) node[ground]{};
+
+% output transformer T1: raw HT enters at the tap; V4 anode current flows down,
+% the rest of the supply current flows up through L14 and R17 (hum bucking)
+\node[sec] at (35.3,16.1) {T1};
+\draw (V4.anode) -- (32.6,12.0) coordinate (P0) to[L, l_={primary}] (32.6,13.8) coordinate (Tap) to[L, l_={L14}] (32.6,15.6) coordinate (P2);
+\draw (P0) node[dot]{} -- (34.0,12.0) to[C, l_={\nv{C29}{0.005\,\textmu F}}] (34.0,13.8) coordinate (C29t);
+\draw (Tap) node[dot]{} -- (C29t) node[dot]{} -- (34.0,17.8) -- (40.4,17.8);
+\draw (P2) -- (32.6,16.3) to[R, l={\nv{R17}{2.7k}}] (31.6,16.3) -- (31.6,\HT);
+\draw[core] (35.3,11.8) -- (35.3,15.6); \draw[core] (35.5,11.8) -- (35.5,15.6);
+\draw (36.2,14.2) coordinate (S1t) to[L] (36.2,12.2) coordinate (S1b);
+\node[lab, anchor=west] at (36.45,13.2) {3\,\textohm};
+\draw (S1b) -- (36.2,11.8) node[ground]{};
+\draw (S1t) node[dot]{} -- (37.6,14.2) coordinate (Ex) -- (39.3,14.2) -- (39.3,13.55);
+\draw (39.3,12.25) -- (39.3,11.8) -- (36.2,11.8);
+\draw (39.15,12.25) rectangle (39.45,13.55);
+\draw (39.45,12.25) -- (40.0,11.75) -- (40.0,14.05) -- (39.45,13.55);
+\node[lab, anchor=west] at (40.1,12.9) {8 in};
+\draw (Ex) node[dot]{} -- (37.6,13.5) node[ocirc]{};
+\node[lab, anchor=north] at (37.6,13.4) {ext LS};
+% negative feedback R15 from the secondary to V3's cathode
+\draw (S1t) -- (36.2,17.2) -- (26.2,17.2) -- (26.2,10.0) to[R, l={\nv{R15}{470}}] (26.2,8.2) -- (K3) node[dot]{};
+\node[lab, anchor=south] at (29.0,17.2) {negative feedback};
+% HT decoupling
+\draw (27.6,\HT) node[dot]{} to[eC, l={\nv{C26}{32\,\textmu F}}] (27.6,13.4) node[ground]{};
+
+% ---------------------------------------------------------------- power supply
+\node[sec, anchor=west] at (41.0,11.2) {V5 7Y4};
+\draw (40.4,17.8) node[dot]{} -- (40.4,16.3) to[eC, l_={\nv{C31}{16\,\textmu F}}] (40.4,14.6) node[ground]{};
+\node[lab, anchor=south] at (37.6,17.8) {raw HT, about 280\,V};
+\draw (42.2,14.6) node[diodetube, rotate=180](D1){};
+\draw (43.8,14.6) node[diodetube, rotate=180](D2){};
+\path (0,16.0) coordinate (KL); \draw (D1.cathode) -- (D1.cathode |- KL) coordinate (Kj) -- (D2.cathode |- KL) -- (D2.cathode);
+\draw (Kj) node[dot]{} -- (Kj |- 0,17.8) -- (40.4,17.8);
+\draw (D2.anode) -- (43.8,12.6) -- (46.0,12.6) coordinate (Sa);
+\draw (D1.anode) -- (42.2,8.4) -- (46.0,8.4) coordinate (Sc);
+\draw (Sa) to[L] (46.0,10.5) coordinate (CT) to[L] (Sc);
+\draw (CT) node[dot]{} -- (45.2,10.5) node[ground, rotate=-90]{};
+\node[val, anchor=east] at (45.75,11.7) {250\,V};
+\node[val, anchor=east] at (45.75,9.3) {250\,V};
+\draw[core] (46.9,4.9) -- (46.9,13.0); \draw[core] (47.1,4.9) -- (47.1,13.0);
+\node[sec] at (47.0,13.5) {T2};
+\draw (46.0,7.2) to[L] (46.0,5.2);
+\node[lab, anchor=east, align=right] at (45.7,6.2) {6.3\,V: heaters,\\ dial lamp};
+\draw (48.0,12.6) coordinate (Pa) to[L] (48.0,11.4) coordinate (Pb) to[L] (48.0,10.2) coordinate (Pc) to[L] (48.0,5.2) coordinate (Pd);
+\draw (Pa) -- (49.6,12.6) node[swc]{};
+\draw (Pb) node[dot]{} -- (49.0,11.4) node[swc]{};
+\draw (Pc) node[dot]{} -- (49.0,10.2) node[swc]{};
+\node[lab, anchor=west] at (49.7,12.6) {240\,V};
+\node[lab, anchor=west] at (49.1,11.4) {220\,V};
+\node[lab, anchor=west] at (49.1,10.2) {200\,V};
+\node[val, anchor=west] at (48.3,9.5) {mains tapping};
+\draw (Pd) -- (48.6,5.2) to[nos] (50.2,5.2) -- (51.0,5.2) node[ocirc]{};
+\node[lab, anchor=north] at (49.4,4.95) {on/off};
+\draw (49.6,12.6) -- (49.6,13.4) -- (51.0,13.4) -- (51.0,9.6) node[ocirc]{};
+\node[lab, align=center] at (51.0,7.4) {AC\\mains};
+
+% ---------------------------------------------------------------- notes
+\node[lab, align=left, anchor=north west, text width=22cm] at (0,-3.4)
+ {Cossor Melody Maker 500 and 501AC, Loctal valve version, redrawn from BRTR Service Data Sheet R95. The wavechange switch S1 is shown on medium wave, with its sections simplified. T1's tapped primary bucks hum: the raw HT enters at the tap, V4's anode current flows down through the primary and the rest of the set's current flows up through L14 and R17.
+ $^{\ast}$The sheet's drawing labels this resistor R18 as well as V4's cathode resistor; R8 (47\,k\textohm) is in the component list but not on the drawing.};
+\end{circuitikz}
+\end{document}

@@ -1,0 +1,176 @@
+% Idealised equivalent circuits for the Cossor 501AC valve stages.
+% One page per stage: the real fragment on the left, the model on the right.
+% Build: pdflatex equivalents.tex && pdf2svg equivalents.pdf eq_%d.svg all
+\documentclass[border=6pt,multi=circuitikz]{standalone}
+\usepackage[siunitx,american]{circuitikz}
+\usetikzlibrary{calc}
+\usepackage{amsmath}
+\ctikzset{inductor=cute, tubes/width=1.25, tubes/height=1.55,
+  bipole label style/.style={font=\scriptsize},
+  resistors/scale=0.75, capacitors/scale=0.75, inductors/scale=0.75, sources/scale=0.85,
+  diodes/scale=0.8, bipoles/length=1.25cm}
+\tikzset{
+  lab/.style={font=\scriptsize},
+  head/.style={font=\footnotesize\bfseries, gray!70!black},
+  arrowto/.style={-latex, very thick, gray!60}}
+\newcommand{\nv}[2]{\shortstack{\scriptsize #1\\[-1pt]{\tiny\color{gray!50!black}#2}}}
+\begin{document}
+
+% ======================================================================= 1 rectifier
+\begin{circuitikz}[line width=0.5pt]
+\node[head, anchor=west] at (0,5.2) {In the set: T2 and the 7Y4};
+\draw (0,4) to[L] (0,2) coordinate (ct) to[L] (0,0);
+\draw (ct) -- (-0.6,2) node[ground, rotate=-90]{};
+\node[lab, anchor=east] at (-0.2,3) {250 V}; \node[lab, anchor=east] at (-0.2,1) {250 V};
+\draw (1.6,3.0) node[diodetube, rotate=180](d1){};
+\draw (3.0,3.0) node[diodetube, rotate=180](d2){};
+\draw (0,4) -- (0.6,4) -- (0.6,1.6) -| (d1.anode);
+\draw (0,0) -- (3.0,0) -- (d2.anode);
+\path (0,4.6) coordinate (kk);
+\draw (d1.cathode) -- (d1.cathode |- kk) -- (d2.cathode |- kk) -- (d2.cathode);
+\draw (d2.cathode |- kk) -- (4.2,4.6) coordinate (h) to[eC, l={\nv{C31}{16\,\textmu F}}] (4.2,2.6) node[ground]{};
+\draw (h) -- (5.4,4.6) to[R, l={\nv{load}{58 mA}}] (5.4,2.6) node[ground]{};
+\draw[arrowto] (6.3,2.6) -- (7.3,2.6);
+\node[head, anchor=west] at (7.8,5.2) {Model: ideal switch plus resistance};
+\draw (8.0,4) to[sV, l_={$v_s$}] (8.0,2) coordinate (c2) to[sV, l_={$v_s$}] (8.0,0);
+\draw (c2) -- (7.5,2) node[ground, rotate=-90]{};
+\draw (8.0,4) to[R, l={$R_w$}] (9.6,4) to[D, l={ideal}] (11.0,4) to[R, l={$r_v$}] (12.4,4) coordinate (h2);
+\draw (8.0,0) to[R, l_={$R_w$}] (9.6,0) to[D, l_={ideal}] (11.0,0) to[R, l_={$r_v$}] (12.4,0) -- (h2);
+\draw (h2) -- (13.4,4) to[C, l={$C$}] (13.4,1.8) node[ground]{};
+\draw (13.4,4) -- (14.6,4) to[R, l={$R_L$}] (14.6,1.8) node[ground]{};
+\node[lab, align=left, anchor=north west] at (8.0,-0.6) {$r_v$ stands in for the 7Y4's Child-law drop,\\ about 28 V at 100 mA and 58 V at 300 mA.};
+\end{circuitikz}
+
+% ======================================================================= 2 detector
+\begin{circuitikz}[line width=0.5pt]
+\node[head, anchor=west] at (0,4.4) {In the set: L13 and the 7C6 diodes};
+\draw (0,3.2) coordinate (top) to[L, l_={L13}] (0,1.2) coordinate (bot);
+\draw (1.6,2.6) node[diodetube](dd){};
+\draw (top) -- (0,3.9) -- (1.6,3.9) -- (dd.anode);
+\draw (dd.cathode) -- ++(0,-0.35) node[ground]{};
+\node[lab, anchor=west] at (2.3,2.6) {strapped diodes};
+\draw (bot) -- (0,0.6) -- (1.2,0.6) to[R, l={R8}] (2.6,0.6) coordinate (o1) to[pR, l={R9}, n=p9] (2.6,-1.4) node[ground]{};
+\draw (o1) -- (3.6,0.6) to[R, l={R6}] (5.0,0.6) -- (5.4,0.6) node[right, lab]{AGC};
+\draw[arrowto] (5.9,1.5) -- (6.9,1.5);
+\node[head, anchor=west] at (7.4,4.4) {Model: ideal diode, RC load, envelope source};
+\draw (8.0,0) to[sV] (8.0,3.0) to[D, l={ideal}] (10.0,3.0) coordinate (n);
+\draw (n) to[C, l_={$C$}] (10.0,0);
+\draw (n) -- (11.4,3.0) to[R, l={$R$}] (11.4,0);
+\draw (8.0,0) -- (11.4,0) node[ground]{};
+\draw (n) -- (12.6,3.0) node[ocirc]{} node[right, lab, align=left]{$\approx V_c[1+m(t)]$:\\ audio plus DC};
+\node[lab, align=left, anchor=north west] at (7.6,-0.7) {Source: $v_{IF}=V_c[1+m(t)]\sin\omega_{IF}t$. $RC \gg 1/f_{IF}$ to hold the peak; $RC \ll 1/f_{audio}$ to follow the envelope.\\ In the set the polarity is reversed, so the DC is negative: that is the AGC.};
+\end{circuitikz}
+
+% ======================================================================= 3 triode amplifier
+\begin{circuitikz}[line width=0.5pt]
+\node[head, anchor=west] at (0,5.9) {In the set: V3 triode};
+\draw (2.4,2.4) node[triode](v){};
+\draw (-0.6,2.4) node[ocirc]{} node[left, lab]{$v_{in}$} to[C, l={C24}] (0.8,2.4) coordinate (g) -- (v.control);
+\draw (g) to[R, l_={R10}] (0.8,0.4) node[ground]{};
+\draw (v.anode) -- (2.4,3.9) coordinate (a) to[R, l_={R11}] (2.4,5.0) node[vcc]{} node[right, lab]{\,208 V};
+\draw (a) -- (3.4,3.9) to[C, l={C25}] (4.8,3.9) coordinate (o) to[R, l={R13}] (4.8,1.9) node[ground]{};
+\draw (o) -- (5.4,3.9) node[ocirc]{} node[right, lab]{$v_{out}$};
+\draw (v.cathode) -- (2.05,0.9) to[R, l_={R12}] (2.05,-0.2) node[ground]{};
+\draw[arrowto] (6.3,2.4) -- (7.3,2.4);
+\node[head, anchor=west] at (7.6,5.9) {Model: Th\'evenin source, mid-band};
+\draw (8.0,2.4) node[ocirc]{} node[left, lab]{$v_g$} -- (8.6,2.4) node[right, lab]{g};
+\draw (10.4,0.9) coordinate (k) to[cV, l={$\mu v_{gk}$}] (10.4,2.9) to[R, l={$r_a$}] (10.4,4.4) coordinate (a2);
+\draw (a2) -- (12.4,4.4) to[R, l={\shortstack{\scriptsize $R_L=$ R11 $\parallel$ R13\\ \tiny 278k}}] (12.4,1.9) node[ground]{};
+\draw (12.4,4.4) -- (13.2,4.4) node[ocirc]{} node[right, lab]{$v_{out}$};
+\draw (k) to[R, l_={$R_k$}] (10.4,-0.2) node[ground]{};
+\node[lab, align=left, anchor=north west] at (8.0,-0.7) {$\mu=80$, $r_a=157$ k at the contact-bias point. \quad
+  $A=\dfrac{\mu R_L}{R_L+r_a+(\mu+1)R_k}\approx 50$};
+\end{circuitikz}
+
+% ======================================================================= 4 oscillator
+\begin{circuitikz}[line width=0.5pt]
+\node[head, anchor=west] at (0,5.6) {Model: piecewise-linear valve, tuned grid, anode feedback winding};
+% valve as a current source with cutoff
+\draw (0,3.4) coordinate (a) to[cI, l_={\shortstack{\scriptsize $g_m\max(v_g+V_{co},0)$}}] (0,0);
+\draw (a) -- (1.6,3.4) to[R, l={$r_a$}] (1.6,0);
+\draw (1.6,3.4) -- (2.9,3.4) to[R, l={R4}] (2.9,0);
+\draw (2.9,3.4) -- (3.6,3.4) to[C, l={C10}] (5.0,3.4) to[L, l={L8}, name=lf] (5.0,0.8) -- (5.0,0);
+\draw (0,0) -- (5.0,0) node[ground]{};
+\draw (6.4,0.8) to[L, l_={L9}, name=lt] (6.4,3.4) coordinate (t);
+\draw (6.4,0.8) -- (6.4,0);
+\node[lab] at (5.7,3.0) {$M$};
+\draw[<->, gray] (5.35,2.6) -- (6.05,2.6);
+\draw (t) -- (7.6,3.4) to[C, l={$C_T$}] (7.6,0);
+\draw (7.6,3.4) -- (8.8,3.4) to[R, l={$R_T$}] (8.8,0);
+\draw (8.8,3.4) -- (9.6,3.4) to[C, l={C9}] (11.0,3.4) coordinate (g);
+\draw (g) to[R, l={R3}] (11.0,0);
+\draw (g) -- (12.4,3.4) to[D, l={\shortstack{\scriptsize ideal\\ \scriptsize grid diode}}] (12.4,0);
+\draw (g) -- (12.4,3.4) -- (13.2,3.4) node[ocirc]{} node[right, lab]{$v_g$, controls the source};
+\draw (6.4,0) -- (12.4,0) node[ground]{};
+\node[lab, align=left, anchor=north west] at (0,-0.7) {$g_m=1.35$ mA/V, $r_a=10.4$ k (7J7 triode data); $V_{co}\approx V_a/\mu\approx 10.7$ V. Start-up needs loop gain above one;\\
+  the amplitude settles when grid-leak bias on C9 pushes the valve into cutoff for enough of each cycle to cut the average gain back to one.};
+\end{circuitikz}
+
+% ======================================================================= 5 IF pentode
+\begin{circuitikz}[line width=0.5pt]
+\node[head, anchor=west] at (0,6.4) {In the set: V2 7B7};
+\draw (2.6,2.4) node[pentode](v){};
+\draw (0,2.183) node[ocirc]{} node[left, lab]{from L6} -- (v.control);
+\draw (v.anode) -- (2.6,3.9) coordinate (a) to[L, l_={L12}] (2.6,5.4) coordinate (ht);
+\draw (a) -- (3.8,3.9) to[C, l_={C20}] (3.8,5.4) -- (ht);
+\draw (ht) -- (2.6,5.6) node[vcc]{};
+\draw (v.cathode) -- (2.25,0.9) node[ground]{};
+\node[lab, anchor=east] at (1.6,1.2) {grid bias = AGC};
+\draw[arrowto] (5.0,2.4) -- (6.0,2.4);
+\node[head, anchor=west] at (6.4,6.4) {Model: Norton source with AGC-controlled $g_m$};
+\draw (7.0,2.4) node[ocirc]{} node[left, lab]{$v_g$} -- (7.5,2.4) node[right, lab]{g};
+\draw (9.0,3.6) coordinate (a2) to[cI, l_={\shortstack{\scriptsize $g_m(V_{AGC})\,v_g$}}] (9.0,0);
+\draw (a2) -- (10.6,3.6) to[R, l={$r_a$}] (10.6,0);
+\draw (10.6,3.6) -- (11.8,3.6) to[L, l={L12}] (11.8,0);
+\draw (11.8,3.6) -- (13.0,3.6) to[C, l={C20}] (13.0,0);
+\draw (13.0,3.6) -- (14.2,3.6) to[R, l={$R_D$}] (14.2,0);
+\draw (14.2,3.6) -- (15.0,3.6) node[ocirc]{} node[right, lab]{$v_a$};
+\draw (9.0,0) -- (14.2,0) node[ground]{};
+\node[lab, align=left, anchor=north west] at (7.0,-0.7) {$g_m=1.7$ mA/V, $r_a=700$ k; $R_D=Q\omega L\approx 339$ k for an assumed $Q=100$.\\
+  At resonance $A=g_m\,(r_a\parallel R_D)\approx 388$. AGC makes $g_m$ a function of the bias.};
+\end{circuitikz}
+
+% ======================================================================= 6 output
+\begin{circuitikz}[line width=0.5pt]
+\node[head, anchor=west] at (0,6.2) {In the set: V4 7C5 and T1};
+\draw (2.4,2.4) node[pentode](v){};
+\draw (0,2.183) node[ocirc]{} node[left, lab]{$v_g$} -- (v.control);
+\draw (v.anode) -- (2.4,3.9) to[L, l_={T1}] (2.4,5.3) node[vcc]{};
+\draw (v.cathode) -- (2.05,0.9) coordinate (k) to[R, l_={R18}] (2.05,-0.4) node[ground]{};
+\draw (k) -- (3.1,0.9) to[eC, l={C30}] (3.1,-0.4) node[ground]{};
+\draw[arrowto] (4.6,2.4) -- (5.6,2.4);
+\node[head, anchor=west] at (6.0,6.2) {Model: Norton source, reflected load};
+\draw (6.0,4.6) node[ocirc]{} node[left, lab]{$v_g$} -- (6.5,4.6) node[right, lab]{g (no grid current)};
+\path (8.6,0.9) coordinate (k2); \draw (8.6,3.9) coordinate (a2) to[cI, l_={$g_m v_{gk}$}] (k2);
+\draw (a2) -- (10.6,3.9) to[R, l={$r_a$}] (10.6,0.9) -- (k2);
+\draw (a2) -- (12.4,3.9) to[R, l={\shortstack{\scriptsize $n^2R_{spk}$\\ \tiny 5 k}}] (12.4,-0.4) node[ground]{};
+\draw (12.4,3.9) -- (13.2,3.9) node[ocirc]{} node[right, lab]{$v_a$};
+\draw (k2) to[R, l_={R18}] (8.6,-0.4) node[ground]{};
+\draw (k2) -- (9.6,0.9) -- (9.6,0.6) to[eC, l={C30}] (9.6,-0.4) node[ground]{};
+\node[lab, align=left, anchor=north west] at (6.6,-1.0) {$g_m=3.79$ mA/V, $r_a=75.5$ k. With C30: $A=g_m(r_a\parallel 5\,\mathrm k)\approx 17.8$.\\
+  Without C30: $A=\mu R_L/(R_L+r_a+(\mu+1)R_k)\approx 9$ (the model ignores screen current in $R_k$).};
+\end{circuitikz}
+
+% ======================================================================= 7 mixer
+\begin{circuitikz}[line width=0.5pt]
+\node[head, anchor=west] at (0,5.0) {Model: the heptode as a multiplier};
+\draw (0,0) to[sV, l={$v_s$, station}] (0,3.0) -- (0.8,3.0) node[right, lab]{g1};
+\draw (0,0) node[ground]{};
+\draw (2.6,0) to[sV, l={$v_o$, oscillator}] (2.6,3.0) -- (3.4,3.0) node[right, lab]{g3};
+\draw (2.6,0) node[ground]{};
+\draw (7.4,3.6) coordinate (a) to[cI, l_={$i$}] (7.4,0);
+\node[lab, align=left, anchor=north] at (7.4,-0.55) {$i=g(t)\,v_s$, with\\ $g(t)=g_0+g_1\cos\omega_o t+\dots$};
+\draw (a) -- (9.0,3.6) to[R, l={$r_a$}] (9.0,0);
+\draw (9.0,3.6) -- (10.2,3.6) to[L, l={L5}] (10.2,0);
+\draw (10.2,3.6) -- (11.4,3.6) to[C, l={C7}] (11.4,0);
+\draw (11.4,3.6) -- (12.6,3.6) to[R, l={$R_D$}] (12.6,0);
+\draw (12.6,3.6) -- (13.4,3.6) node[ocirc]{} node[right, lab]{IF out};
+\draw (7.4,0) -- (12.6,0) node[ground]{};
+\draw[-latex, gray] (4.4,3.0) to[out=0, in=150] (6.6,2.2);
+\draw[-latex, gray] (1.8,3.0) to[out=20, in=160] (6.6,2.6);
+\node[lab, gray, anchor=south] at (4.6,3.9) {both grids act on one electron stream};
+\node[lab, align=left, anchor=north west] at (0,-1.7) {$g_1\cos\omega_o t\cdot V_s\cos\omega_s t$ contains $\tfrac12 g_1V_s\cos(\omega_o-\omega_s)t$, so the conversion conductance is $g_c=g_1/2$.\\
+  Tuned to 470 kc/s, the anode circuit keeps only that term: $v_{IF}=g_c\,V_s\,(r_a\parallel R_D)$. 7J7 data: $g_c=0.31$ mA/V, $r_a=1.5$ M.};
+\end{circuitikz}
+
+\end{document}

@@ -1,0 +1,453 @@
+---
+title: "Inside a 1950 Cossor Melody Maker 501AC, Part 2"
+subtitle: "The full schematic, an ngspice model of the audio and power stages, where to find parts, and how to check every component"
+description: "The second post on the Cossor 501AC. The whole circuit redrawn in circuitikz; Koren valve models fitted to datasheets and an ngspice model of the power supply, hum-bucking output transformer, output stage and first audio stage, checked against the service sheet; simulated faults; where Loctal valves, capacitors and transformer rewinds still come from; and a staged procedure for testing every component before and after first power-up."
+author: "Paul Milne"
+date: "2026-11-30"
+categories: [electronics, radio, valves, spice, restoration, crystal-set-to-superhet]
+image: cossor_501ac.svg
+bibliography: references.bib
+resources:
+  - spice_power.csv
+  - spice_response.csv
+  - spice_hum.csv
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+---
+
+[Part 1](../cossor-501ac/index.qmd) read the Cossor 501AC from its
+service sheet and checked the design with hand arithmetic. This part
+redraws the whole circuit, builds an ngspice model of the stages that
+can be modelled from the sheet's data, and then turns to the practical
+questions: can you still get the parts, and how do you find out which of
+the original ones still work?
+
+For how each valve works in its stage, see
+[How the Valves Work in a Superhet](/explainers/valves-in-a-superhet/).
+
+## The schematic
+
+![Cossor Melody Maker 500 and 501AC, Loctal version, redrawn from BRTR Service Data Sheet R95. The wavechange switch is shown on medium wave.](cossor_501ac.svg){#fig-schematic width=100%}
+
+The redraw follows the BRTR sheet [@brtr-r95] with three changes, all of
+them noted on the drawing:
+
+- **The wavechange switch is simplified.** The original shows five
+  switch sections spread around the coil pack. Here each section is a
+  small three-way contact set (S, M, L), drawn in the medium-wave
+  position.
+- **The 7S7 is drawn as two valves.** Its heptode is drawn with the
+  pentode symbol, with the injection grid (g3) in the suppressor
+  position and wired to the triode's grid. The triode is drawn
+  separately, under the heptode.
+- **One label is corrected.** The sheet's drawing labels two resistors
+  R18: V4's cathode resistor, and the series resistor in the IF filter
+  between C21 and C22. The component list has a 47 kΩ R8 that appears
+  nowhere on the drawing, so the filter resistor is labelled R8 here.
+
+The redraw also makes the hum-bucking arrangement easier to see than on
+the sheet. The 7Y4's output does not go to the HT rail. It goes to a tap
+on the output transformer's primary. V4's anode current flows from the
+tap down through the main section, and everything else flows from the
+tap up through L14 and R17 to the HT rail.
+
+## Simulating it in ngspice
+
+### What can be modelled
+
+The sheet gives values for every resistor and capacitor and the DC
+resistance of every winding, but not the inductances, Q factors or
+coupling of the RF and IF coils. Without those, a simulation of the
+front end, the IF strip or the oscillator would mostly be a simulation
+of my guesses. So the model covers the stages that can be pinned to the
+sheet:
+
+- the mains transformer, 7Y4 rectifier and reservoir;
+- T1 with its tapped primary, R17 and C26;
+- V4 with its grid circuit and tone control;
+- V3's triode, with contact bias and the R15/R12 feedback network.
+
+The rest of the set is lumped into a 9.1 kΩ load on the HT rail, which
+draws the sheet's total of 58 mA.
+
+### Valve models
+
+ngspice has no valve models, so I used Norman Koren's equations
+[@koren-1; @koren-2]. For a pentode, the anode current is
+
+$$
+E_1 = \frac{V_{g2}}{K_P}\ln\!\left(1+\exp\!\left[K_P\left(\frac{1}{\mu}+\frac{V_{g1}}{V_{g2}}\right)\right]\right),
+\qquad
+I_a = \frac{2E_1^{\,x}}{K_{G1}}\arctan\!\frac{V_a}{K_{VB}},
+$$
+
+and the triode form replaces $V_{g2}$ with $V_a$ and the grid term with
+$V_g/\sqrt{K_{VB}+V_a^2}$. The 7C5 is electrically a 6V6 [@rtype-7c5],
+and the 7C6 triode matches the 6SQ7's high-μ triode, so I fitted the
+parameters by least squares to published data for those types
+[@tubepad-6v6; @dl7avf-triodes]:
+
+| Point | Datasheet | Model |
+|---|---|---|
+| **7C5 (6V6GT)** $V_a/V_{g2}/V_{g1}$ = 250/250/−12.5 V | 45 mA, 4.1 mA/V, 52 kΩ | 45.8 mA, 4.15 mA/V, 50 kΩ |
+| 315/225/−13 V | 34 mA, 3.75 mA/V, 77 kΩ | 33.5 mA, 3.62 mA/V, 111 kΩ |
+| 180/180/−8.5 V | 29 mA, 3.7 mA/V, 58 kΩ | 29.1 mA, 3.58 mA/V, 40 kΩ |
+| **7C6 triode (6SQ7)** $V_a/V_g$ = 250/−2 V | 0.9 mA, 1.1 mA/V, 91 kΩ | 0.90 mA, 1.19 mA/V, 83 kΩ |
+| 100/−1 V | 0.4 mA, 0.9 mA/V, 110 kΩ | 0.40 mA, 0.82 mA/V, 123 kΩ |
+
+: Fitted parameters: 7C5 μ = 10.97, x = 1.44, K~G1~ = 2306, K~P~ = 30.5, K~VB~ = 39.3, K~G2~ = 6500; 7C6 triode μ = 110, x = 1.2, K~G1~ = 1217, K~P~ = 563, K~VB~ = 14 825. {#tbl-fit}
+
+Anode current and transconductance fit well everywhere. The 7C5's
+anode resistance is right at the main operating point but drifts at the
+other two, which is the known weak spot of the simple Koren pentode
+model. The 7Y4 is a Child-law diode, $I = kV^{3/2}$, fitted to the
+6X5's 22 V drop at 70 mA.
+
+V3 has no cathode bias. Its grid returns to chassis through 4.7 MΩ (R10),
+and the few hundred nanoamps of electrons that reach the grid by their
+own thermal energy hold it about 0.8 V negative. That is *contact
+bias*, and the model includes it as an exponential grid current.
+
+Some values are not on the sheet, so I assumed them:
+
+- **T1:** 8 H total primary inductance, a 41:1 turns ratio to the 3 Ω
+  speaker (5 kΩ reflected), and coupling of 0.995. L14's share of the
+  turns comes from the ratio of its 13 Ω to the primary's 280 Ω.
+- **Mains supply:** 392 V peak per half-winding, with 310 Ω in series
+  (the sheet's 265 Ω plus the primary referred across). These were set
+  so that the HT comes out close to the sheet's figure.
+- **Speaker:** a plain 3 Ω resistor.
+- **Signal source:** the volume control wiper, at about 125 kΩ.
+- **Tone control:** set to minimum cut.
+
+The decks run in ngspice; here I used its WebAssembly build
+[@eecircuit], and the same decks run unchanged in a native install.
+
+### Operating point against the sheet
+
+| | Service sheet | Model |
+|---|---|---|
+| HT, rectifier cathode | 280 V | 280 V (285 V with the mains model) |
+| V4 anode | 268 V | 271 V |
+| V4 anode current | 32 mA | 33.3 mA |
+| V4 cathode | 9 V, 34.5 mA | 9.9 V, 36.5 mA |
+| V4 screen (HT rail) | 202 V | 208 V |
+| Total HT current | 58 mA | 59.7 mA |
+| V3 anode | 46 V | 54.7 V true; 34.5 V through a 250 kΩ meter |
+| V3 grid | – | −0.76 V (contact bias) |
+
+: DC operating point. The sheet's readings were taken on a 1 kΩ/V meter. {#tbl-op}
+
+Everything lands within a few per cent, about what valve-to-valve
+spread would give. The V3 anode is the exception, and it shows why old
+service sheets say which meter they used. The anode feeds through
+680 kΩ, so a 1 kΩ/V meter on its 250 V range (250 kΩ) drags the reading
+from 55 V down to 34 V. The sheet's 46 V lies between the two. A modern
+10 MΩ multimeter reads close to the true value, so expect *more* than
+the sheet says on high-resistance anodes and screens.
+
+### Ripple and hum
+
+```{ojs}
+hum = FileAttachment("spice_hum.csv").csv({typed: true})
+humCases = ["tapped primary (as built)", "conventional primary", "tapped primary with C31 at 4 µF"]
+```
+
+```{ojs}
+//| label: fig-ripple
+//| fig-cap: "Raw HT on the reservoir C31 over the last 40 ms of each simulation. The ripple is about 22 V peak to peak with a healthy 16 µF capacitor, and 81 V when it has lost three quarters of its capacitance."
+Plot.plot({
+  width: 760, height: 280, marginLeft: 45,
+  x: {label: "time (ms)"}, y: {label: "volts", grid: true},
+  color: {legend: true, domain: humCases, range: ["#1d4e89", "#b07d00", "#c1121f"]},
+  marks: [Plot.line(hum, {x: "t_ms", y: "raw", stroke: "case", strokeWidth: 1.5})]
+})
+```
+
+```{ojs}
+//| label: fig-hum
+//| fig-cap: "Hum across the speaker with no signal. Tapping the HT into the primary reduces it from 5.2 to 3.3 mV rms; a tired reservoir raises it to 12.7 mV."
+Plot.plot({
+  width: 760, height: 280, marginLeft: 45,
+  x: {label: "time (ms)"}, y: {label: "millivolts at the speaker", grid: true},
+  color: {legend: true, domain: humCases, range: ["#1d4e89", "#b07d00", "#c1121f"]},
+  marks: [Plot.ruleY([0], {stroke: "#bbb"}), Plot.line(hum, {x: "t_ms", y: "spk_mv", stroke: "case", strokeWidth: 1.5})]
+})
+```
+
+| Case | Ripple on C31 (pk–pk) | Ripple on HT rail (pk–pk) | Hum at speaker |
+|---|---|---|---|
+| As built (tapped primary) | 21.7 V | 0.46 V | 3.3 mV rms |
+| Conventional primary | 21.7 V | 0.46 V | 5.2 mV rms |
+| As built, C31 down to 4 µF | 80.6 V | 1.44 V | 12.7 mV rms |
+
+: Simulated ripple and 100 Hz hum. {#tbl-hum}
+
+The reservoir ripple is 22 V rather than the 36 V of the simple formula
+in Part 1, which assumes the capacitor carries the whole load all the
+time. The tapped primary takes about 4 dB off the hum. That figure
+depends on the turns split I assumed for L14, so treat it as an
+indication rather than a measurement. The large effect is the reservoir
+capacitor: losing three quarters of C31 nearly quadruples the hum, which
+is the classic sign of a dried-out electrolytic.
+
+### Feedback and frequency response
+
+```{ojs}
+resp = FileAttachment("spice_response.csv").csv({typed: true})
+```
+
+```{ojs}
+//| label: fig-response
+//| fig-cap: "Gain from the volume-control wiper to the speaker, relative to the gain at 1 kHz with feedback. Feedback trades 11 dB of gain for a band from 38 Hz to 16 kHz; without it the band is 119 Hz to 5.6 kHz. With C30 open, V4's cathode resistor is no longer bypassed and the gain falls by 2.5 dB."
+Plot.plot({
+  width: 760, height: 320, marginLeft: 45,
+  x: {type: "log", label: "frequency (Hz)", domain: [10, 100000]},
+  y: {label: "dB", grid: true, domain: [-25, 15]},
+  color: {legend: true, domain: ["with feedback", "feedback removed", "with feedback and C30 open"], range: ["#1d4e89", "#b07d00", "#c1121f"]},
+  marks: [Plot.ruleY([-3], {stroke: "#ccc", strokeDasharray: "3,3"}), Plot.line(resp, {x: "f", y: "db", stroke: "case", strokeWidth: 1.6})]
+})
+```
+
+With feedback, the gain from the volume wiper to the speaker is 4.0. With
+R15 removed it is 14.5, so the loop gives about 11 dB of feedback. That
+is a generous amount for a 1950 table set, and most of it goes into
+flattening the output transformer's response at both ends.
+
+### Output power and distortion
+
+```{ojs}
+pw = FileAttachment("spice_power.csv").csv({typed: true})
+pwLong = pw.flatMap(d => [{p: d.p_out, v: d.thd, k: "total"}, {p: d.p_out, v: d.h2, k: "2nd harmonic"}, {p: d.p_out, v: d.h3, k: "3rd harmonic"}])
+```
+
+```{ojs}
+//| label: fig-thd
+//| fig-cap: "Distortion against output power at 1 kHz into 3 Ω. Second harmonic, typical of a single-ended stage, dominates up to about 2.5 W; above that the 7C5 runs out of swing and third harmonic takes over."
+Plot.plot({
+  width: 760, height: 300, marginLeft: 45,
+  x: {label: "output power (W)"}, y: {label: "distortion (%)", grid: true},
+  color: {legend: true, domain: ["total", "2nd harmonic", "3rd harmonic"], range: ["#1d4e89", "#2a7a2a", "#c1121f"]},
+  marks: [Plot.ruleX([2.5], {stroke: "#ccc", strokeDasharray: "3,3"}), Plot.line(pwLong, {x: "p", y: "v", stroke: "k", strokeWidth: 1.6}), Plot.dot(pwLong, {x: "p", y: "v", fill: "k", r: 2.5})]
+})
+```
+
+The model gives 2.46 W at 6.4 % total harmonic distortion, which matches
+the sheet's "2.5 W undistorted" once you allow for how loosely that
+phrase was used in 1950. At 1 W the distortion is 3.6 %.
+
+### Two faults worth simulating
+
+**A leaky C25.** The coupling capacitor between V3's anode and V4's grid
+has about 55 V on one side and 0 V on the other. Model it with 2 MΩ of
+leakage and V4's grid sits at +9.7 V instead of zero. The anode current
+rises from 33 to 49 mA, and the anode dissipation from 8.7 to 12.3 W,
+over the 6V6's 12 W rating [@tubepad-6v6]. That is how old sets cook
+their output valves and, eventually, the mains transformer. It is also
+why the coupling capacitor is the first part to replace
+[@vr-initial].
+
+**An open C30.** Without its bypass capacitor, V4's 270 Ω cathode
+resistor puts current feedback around the stage. The set still works,
+2.5 dB quieter (@fig-response). This is a fault you would not hear
+unless you knew to listen for it.
+
+## Can you still get the parts?
+
+### Valves
+
+The Loctal base was already on its way out by the time this set was
+made. B7G and then B9A miniatures replaced it within a few years of its
+UK debut [@rtype-b8b]. The valves themselves are not rare, because
+American factories made millions of them:
+
+- **7B7, 7C5, 7C6 and 7Y4** are listed by US surplus dealers as new old
+  stock [@surplus-7].
+- **7S7** is the hardest to find, but the 7J7 is a sensible equivalent
+  [@rtype-7s7; @rm-7j7], and the two are sometimes sold together
+  [@nesstone]. Its British equivalents are the X148 and X81
+  [@rtype-7s7].
+- **7C5:** a 6V6 on an Octal base is electrically the same valve
+  [@rtype-7c5]. The Model 500 sometimes shipped with a 6V6GT
+  [@brtr-r95], but fitting one means changing the socket.
+
+Valves are usually the last thing to fail in a set like this. Test them,
+and replace only those with shorts, gas or a milky getter. Low emission
+alone is acceptable at first [@vr-initial].
+
+### Capacitors
+
+Every wax-paper capacitor should be replaced as routine
+[@vr-caps]. In practice that means everything from 0.002 µF upwards
+except the micas and ceramics in the RF and IF circuits:
+
+- **C1, C17, C19, C24, C25, C27, C29:** metallised polypropylene or
+  polyester film, 630 V where there is HT on either side (C25 and C29),
+  400 V elsewhere.
+- **C26, C30, C31:** modern electrolytics, 450 V for C26 and C31. Either
+  restuff the original aluminium can, so the chassis looks original, or
+  fit axial parts underneath and leave the old can disconnected. Choose
+  a ripple-current rating above the set's total HT current
+  [@vr-caps].
+- **Anything across the mains:** class X2 only [@vr-caps].
+
+The British Vintage Wireless Society has supplied members with new
+capacitors made to fit inside original cans [@bvws-caps].
+
+### Transformers
+
+T2 is the part to worry about on this chassis, because its wrapping is
+scorched. If it fails an insulation test it can be rewound: UK firms
+still design and build mains and output transformers for valve
+equipment [@majestic]. A rewinder will want the sheet's winding data:
+
+- **Primary:** 40, 43.5 and 47 Ω at the 200, 220 and 240 V tappings.
+- **HT winding:** 265 + 265 Ω, for 250-0-250 V at about 60 mA.
+- **Heater winding:** 6.3 V, carrying about 2.2 A for the five valves
+  and the dial lamp.
+
+### Service data
+
+The BVWS sells the Trader service sheets on disc [@bvws], and individual
+sheets for most British sets are available as PDFs [@vr-service].
+
+## Checking every component
+
+The work goes in stages, from cold checks with a meter to signal tracing
+on a working set. Do each stage before the next, because a fault found
+cold costs nothing, and the same fault found hot can cost a transformer.
+
+::: {.callout-warning}
+This set runs at 280 V DC and has no fuse. According to the sheet, only
+the AC/DC 501U has fuses [@brtr-r95]. Fit a 3 A fused plug at the very
+least, and discharge C31 before touching anything under the chassis.
+:::
+
+### 1. Look before measuring
+
+Look for scorched resistors, melted wax, swollen or weeping
+electrolytics, and earlier repairs that don't match the sheet
+[@vr-initial]. On this chassis, the wax running down the first IF can
+and the browned wrapping on T2 are already two entries on the list.
+
+### 2. Winding resistances, cold
+
+Measure every winding against the sheet's coil table. An open winding,
+or one far from its listed value, settles the question before any power
+is applied.
+
+| Winding | Sheet | Winding | Sheet |
+|---|---|---|---|
+| L3 MW aerial | 3.5 Ω | L4 LW aerial | 13.5 Ω |
+| L5, L6 1st IF | 9 Ω each | L12, L13 2nd IF | 9 Ω each |
+| L8 SW feedback | 2.6 Ω | L9 MW oscillator | 2.8 Ω |
+| L10 LW oscillator | 7.5 Ω | L11 MW/LW feedback | 5.5 Ω |
+| T1 primary | 280 Ω | T1 L14 section | 13 Ω |
+| T2 primary, 200/220/240 V | 40/43.5/47 Ω | T2 HT winding | 265 + 265 Ω |
+
+: Winding resistances from BRTR sheet R95. L1, L2, L7 and the secondaries read "very low". {#tbl-windings}
+
+Two more resistance checks:
+
+- **Mains input:** with the switch on, a transformer set should read a
+  couple of hundred ohms between live and neutral. Tens of ohms needs
+  investigating before power goes on [@vr-initial].
+- **HT to chassis:** measured across C31, the reading should start low
+  and climb as the capacitor charges. A reading that stays below about
+  10 kΩ means a leaky capacitor or a short on the HT line
+  [@vr-initial].
+
+### 3. Insulation of T2
+
+A meter on its ohms range applies a volt or two, which says nothing
+about insulation that has been cooked. Test T2 with an insulation tester
+at 500 V, with the transformer disconnected:
+
+- primary to each secondary;
+- every winding to the frame.
+
+Healthy windings read well into the tens of megohms or more. Anything
+low, or falling while you watch, means a rewind.
+
+### 4. Valves
+
+Check that each valve is the right type or a valid equivalent. On a
+valve tester, check the rectifier and output valve first, for
+electrode shorts, grid leakage and open heaters [@vr-initial]. A spare
+7Y4 is cheap insurance [@surplus-7].
+
+### 5. Capacitors and resistors
+
+- **Replace C25 before anything else.** The simulation above shows why.
+- **Old electrolytics:** reform them slowly from a current-limited HT
+  supply, or simply replace them. Acceptable leakage after reforming is
+  about 1 mA per 30 µF [@vr-initial].
+- **High-value resistors:** measure them with one end lifted. These
+  drift upwards with age: R4 33k, R6 2.2M, R7 12k, R10 4.7M, R11 680k,
+  R13 470k.
+
+### 6. First power-up
+
+Use a series lamp limiter or a variac, and set the voltage selector to
+its highest tapping [@vr-power; @vr-limiter]. Then watch, in order:
+
+1. **Heaters and dial lamp.** All five heaters should glow evenly. Any
+   that is dark, or brighter than the rest, needs investigating
+   [@vr-power].
+2. **HT on C31.** It should start rising after 10–15 seconds as the
+   7Y4 warms up. Switch off and watch it decay: a voltage that collapses
+   almost instantly means a leaky smoothing capacitor
+   [@vr-power].
+3. **V4's grid.** It should read close to 0 V. A positive reading means
+   C25 is leaking or the valve is faulty [@vr-power]. In the simulation,
+   2 MΩ of leakage gives +9.7 V.
+4. **V4's cathode.** About 9 V here means about 33 mA of cathode
+   current. 14 V or more means the valve is being overrun.
+
+### 7. Voltages against the sheet
+
+With the lamp limiter removed, compare the voltages with @tbl-op and the
+sheet's table in Part 1. Remember that the sheet's figures were taken on
+a 1 kΩ/V meter: high-resistance points such as V3's anode will read
+higher on a modern meter.
+
+### 8. Signal tracing
+
+Work backwards from the speaker:
+
+1. **Audio stages.** Touch the centre tag of the volume control: a loud
+   buzz shows the audio stages and power supply are working
+   [@vr-power].
+2. **Oscillator.** Measure the DC voltage on the 7S7 triode's grid,
+   across R3. A working oscillator rectifies its own grid drive and
+   shows several volts negative there; 0 V means it has stopped. A set
+   whose noise changes with tuning but which receives nothing usually
+   has a dead oscillator [@vr-power].
+3. **IF and detector.** Inject 470 kc/s at V2's grid, then at V1's
+   signal grid, and listen for a stronger tone at each step back.
+4. **AGC.** Measure the AGC line: it should go more negative on a strong
+   station.
+
+Once all of this is done, align the set using the procedure in Part 1.
+
+<!-- Space for the actual restoration: what was found, what was replaced, readings before and after. -->
+
+## Reproducing this
+
+- **Schematic:** the circuitikz source and its build script are in
+  `src/cossor_501ac/circuits`.
+- **Simulation:** the fitting script, the deck generator and the run
+  script are in `src/cossor_501ac/spice`. `run.sh` fits the valve
+  models, writes the decks, runs them and exports the CSVs this post
+  plots.
+- **Assumptions:** every assumed value is marked ASSUMED in
+  `build_decks.py`.
+
+## References
+
+::: {#refs}
+:::

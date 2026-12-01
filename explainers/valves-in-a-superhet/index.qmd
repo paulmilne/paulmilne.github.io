@@ -1,0 +1,647 @@
+---
+title: "How the Valves Work in a Superhet"
+subtitle: "Diode, triode, pentode, variable-μ pentode, beam tetrode and triode-heptode, each doing its job in a 1950 Cossor"
+description: "An explainer behind the Cossor Melody Maker 501AC posts. How a hot cathode emits electrons and why space charge gives the three-halves power law; the diode as rectifier and detector; the triode as amplifier and oscillator; why the screen grid and then the suppressor grid were added; how a remote-cutoff pentode makes automatic gain control work; how the beam tetrode delivers power; and how a triode-heptode multiplies two signals to change frequency. With interactive characteristic curves computed from Koren models of the set's own valves."
+author: "Paul Milne"
+date: "2026-11-30"
+categories: [explainer, electronics, valves, radio, superheterodyne]
+image: thumbnail.png
+bibliography: references.bib
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+---
+
+The [Cossor 501AC](/electronics/cossor-501ac/) has five valves, and each
+does a different job. One rectifies, one changes frequency, one amplifies
+at a fixed frequency under automatic control, one detects and
+pre-amplifies, and one drives the loudspeaker. By 1950 each job had its
+own specialised valve, and the differences between them are a compressed
+history of thirty years of valve development. This explainer works through
+them in the order the electrons would meet the ideas: emission, the diode,
+the triode, the extra grids, and finally the mixer.
+
+| Valve | Type | Stage in the 501AC | What it does |
+|---|---|---|---|
+| 7Y4 | Double diode | Power supply | Rectifies 250-0-250 V AC to about 280 V DC |
+| 7S7 | Triode-heptode | Frequency changer | Triode oscillates; heptode multiplies signal by oscillator |
+| 7B7 | Remote-cutoff pentode | IF amplifier | Amplifies at 470 kc/s; gain set by the AGC voltage |
+| 7C6 | Double diode, high-μ triode | Detector, AGC, first audio | Diodes recover audio and AGC; triode amplifies the audio |
+| 7C5 | Beam tetrode | Output | Delivers about 2.5 W to the speaker |
+
+The curves below come from the Koren models fitted in
+[Part 2](/electronics/cossor-501ac-2/): the 7C5 fitted to 6V6GT data and
+the 7C6 triode to 6SQ7 data [@koren-1].
+
+Each section also gives the valve's idealised equivalent circuit: the
+real stage beside a model built from ideal sources, switches and
+resistors, with the 501AC's own values. Each model is checked in ngspice
+against the full valve model. Where the two agree, the model captures the
+physics that matters; where they disagree, the difference is instructive.
+For the two valves not modelled in Part 2, I fitted Koren models to
+single published operating points: the 7B7 to Sylvania's data
+[@tubedb-7b7], and the 7S7's triode to data for the equivalent 7J7
+[@tubedb-7j7; @rtype-7s7]. A single-point fit is only trustworthy near
+that point, which is all a small-signal model needs.
+
+## Getting electrons out of the cathode
+
+Every valve here has an indirectly heated cathode: a nickel tube coated
+with barium and strontium oxides, with a heater inside it. Heat gives
+some electrons in the coating enough energy to escape over the surface
+barrier. The emitted current density follows Richardson's law, rising
+as $T^2 e^{-W/kT}$, where $W$ is the work function
+[@ieee-thermionic]. Oxide coatings bring the effective work function down
+to roughly 1 to 1.5 eV, which is why a cathode at a dull red heat emits
+plenty [@ieee-thermionic].
+
+In normal operation, though, the cathode emits far more electrons than
+the valve uses. The surplus hangs in front of the cathode as a cloud of
+negative charge, the *space charge*, and pushes most new electrons back.
+The current is then set not by the temperature but by how hard the
+anode's field can pull through the cloud. For parallel plates, solving
+Poisson's equation with the electrons' own charge included gives the
+Child–Langmuir law [@space-charge; @childs-law]:
+
+$$
+J = \frac{4\varepsilon_0}{9}\sqrt{\frac{2e}{m}}\,\frac{V^{3/2}}{d^2}.
+$$
+
+The three-halves power is the backbone of every valve model. Real
+geometries change the constant, called the perveance, but not the
+exponent. This is also why a weak valve can still work: as long as
+emission exceeds what the space charge lets through, a cathode that has
+lost half its emission gives the same current. Low emission only
+shows up when the valve is asked for peaks of current near its limit.
+
+## The diode: rectifier and detector
+
+A diode has just a cathode and an anode. Electrons flow when the anode
+is positive and not when it is negative, so it conducts one way only.
+That one property does two different jobs in this set.
+
+**The 7Y4 as rectifier.** The 7Y4 has two anodes and one cathode.
+Each anode connects to one end of the 250-0-250 V winding, so whichever
+end is positive conducts, and the reservoir C31 is charged on both
+halves of the cycle. The diode conducts only near the voltage peaks,
+for perhaps a quarter of each half-cycle, so its peak current is several
+times the 58 mA average. The Child-law fit to this type gives a drop of
+about 28 V at 100 mA and 58 V at 300 mA, which is why the HT is 280 V
+and not the 353 V peak of the winding. A silicon diode would drop under
+a volt, which is why replacing a valve rectifier with silicon raises the
+HT.
+
+![The rectifier as an idealised circuit. Each half of the HT winding is a sine source with its winding resistance $R_w$; each half of the 7Y4 is an ideal switch in series with a fixed resistance $r_v$.](eqc_rectifier.svg){#fig-eq-rect width=100%}
+
+The simplest model treats each anode as an ideal diode. A slightly better
+one adds a fixed resistance for the valve's drop. ngspice compares both
+with the Child-law diode from Part 2, all three feeding the reservoir C31
+and a 58 mA load:
+
+| Rectifier model | DC on C31 | Ripple, peak to peak |
+|---|---|---|
+| Ideal diodes | 315 V | 25.5 V |
+| Ideal diodes + 200 Ω | 291 V | 21.6 V |
+| Child-law 7Y4 | 286 V | 21.3 V |
+
+: The valve's own drop costs about 30 V of HT; a fixed 200 Ω resistor captures most of it. {#tbl-eq-rect}
+
+![Raw HT on C31 for the three rectifier models.](sim_rectifier.png){#fig-sim-rect}
+
+The ideal switch gets the waveform right but the voltage about 10 %
+high. Adding a resistor recovers most of the difference, because over the
+short conduction pulses the 7Y4 behaves roughly like a resistor of a
+couple of hundred ohms.
+
+**The 7C6 diodes as detector.** The same one-way action recovers the
+audio. The IF signal from the second IF transformer, L13, drives the
+strapped diodes. They charge C21, C22 and the volume control R9 to the
+peak of each IF cycle, and the resistance lets that voltage follow the
+slower changes of the envelope, which are the audio. The detector's
+output has two parts:
+
+- **Audio:** the varying part, taken from the volume control to V3's
+  grid.
+- **DC:** a negative voltage proportional to the carrier strength,
+  filtered by R6 and C17. That is the AGC voltage fed back to V1 and V2.
+
+A strong station makes this voltage more negative, which turns down the
+IF gain. The remote-cutoff section explains why that works without
+distortion.
+
+![The detector as an idealised circuit: an ideal diode charging an RC load from an amplitude-modulated source.](eqc_detector.svg){#fig-eq-det width=100%}
+
+The model is an envelope detector: the diode charges the capacitance to
+each IF peak, and the resistance lets the voltage fall slowly enough to
+hold the peak but quickly enough to follow the audio. ngspice runs the
+real component values (C21, R8, C22, R9, and R6 with C17 for the AGC)
+with an ideal diode and a 5 V carrier modulated 30 % at 1 kHz.
+
+![Detector input envelope and output across R9. The output is negative because of how the diodes are connected, and sits at the envelope's peak less the R8–R9 divider loss.](sim_detector.png){#fig-sim-det}
+
+The output across R9 averages −4.33 V for a 5 V carrier, with 2.67 V
+peak to peak of audio where 3.0 V is in the envelope. Both are about
+88 %. Most of the shortfall is the divider formed by R8 (47 kΩ) and R9
+(500 kΩ), which passes 91 %; the diode itself recovers about 95 % of the
+peak. The AGC line takes much longer to follow, because R6 and C17 give
+it a time constant of 0.22 s, slow enough to ignore the audio.
+
+## The triode: amplifier and oscillator
+
+Put a wire mesh between cathode and anode and hold it a volt or two
+negative. Electrons pass through the gaps, but the grid's field acts on
+the space charge directly, and because it is much closer to the cathode
+than the anode is, a small change on the grid has the same effect as a
+large change on the anode. The current depends on a combination of the
+two:
+
+$$
+I_a \approx K\left(V_g + \frac{V_a}{\mu}\right)^{3/2},
+$$
+
+where $\mu$, the *amplification factor*, measures how many times more
+effective the grid is than the anode. Two small-signal quantities follow
+from this:
+
+- **Transconductance:** $g_m = \partial I_a/\partial V_g$.
+- **Anode resistance:** $r_a = \partial V_a/\partial I_a$.
+
+They are related by $\mu = g_m r_a$.
+
+**The 7C6 triode as an audio amplifier.** V3's anode is fed through
+R11, 680 kΩ, from a 208 V rail. The grid has no bias supply: it returns
+to chassis through 4.7 MΩ, and the few electrons that reach the grid
+with enough thermal energy charge it to about −0.8 V. This is
+*contact bias*. The operating point is where the valve's curve for that
+grid voltage crosses the resistor's load line.
+
+```{ojs}
+//| echo: false
+tri = (va, vg) => {
+  const MU = 110, EX = 1.2, KG1 = 1217, KP = 563, KVB = 14825;
+  if (va <= 0) return 0;
+  const e1 = va / KP * Math.log1p(Math.exp(KP * (1 / MU + vg / Math.sqrt(KVB + va * va))));
+  return e1 > 0 ? 2 * Math.pow(e1, EX) / KG1 : 0;
+}
+pen = (va, vs, vg) => {
+  const MU = 10.97, EX = 1.44, KG1 = 2306, KP = 30.49, KVB = 39.32;
+  if (va <= 0) return 0;
+  const e1 = vs / KP * Math.log1p(Math.exp(KP * (1 / MU + vg / vs)));
+  return e1 > 0 ? 2 * Math.pow(e1, EX) / KG1 * Math.atan(va / KVB) : 0;
+}
+bisect = (f, lo, hi) => { for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; (f(lo) * f(m) <= 0) ? hi = m : lo = m; } return (lo + hi) / 2; }
+```
+
+```{ojs}
+viewof vg3 = Inputs.range([-2.0, -0.2], {value: -0.76, step: 0.02, label: "V3 grid bias (V)"})
+```
+
+```{ojs}
+//| label: fig-triode
+//| fig-cap: "Anode characteristics of the 7C6 triode (Koren model fitted to 6SQ7 data), with the 680 kΩ load line from 208 V. The dot is the operating point for the chosen bias; −0.76 V is the contact bias found in the Part 2 simulation."
+{
+  const HT = 208, RL = 680e3, RAC = 680e3 * 470e3 / (680e3 + 470e3);
+  const curves = [];
+  for (const vg of [0, -0.5, -1, -1.5, -2, -2.5])
+    for (let va = 0; va <= 220; va += 2) curves.push({va, ia: tri(va, vg) * 1e3, vg: `${vg} V`});
+  const vq = bisect(v => tri(v, vg3) - (HT - v) / RL, 0.1, HT);
+  const iq = tri(vq, vg3);
+  const gm = (tri(vq, vg3 + 1e-3) - tri(vq, vg3 - 1e-3)) / 2e-3;
+  const ra = 0.2 / (tri(vq + 0.1, vg3) - tri(vq - 0.1, vg3));
+  const gain = gm * ra * RAC / (RAC + ra);
+  return html`${Plot.plot({
+    width: 720, height: 320, marginLeft: 50, clip: true,
+    x: {label: "anode voltage (V)", domain: [0, 220]},
+    y: {label: "anode current (mA)", domain: [0, 0.6], grid: true},
+    color: {legend: true},
+    marks: [
+      Plot.line(curves, {x: "va", y: "ia", stroke: "vg", strokeWidth: 1.4}),
+      Plot.line([{va: 0, ia: HT / RL * 1e3}, {va: HT, ia: 0}], {x: "va", y: "ia", stroke: "#444", strokeDasharray: "4,3"}),
+      Plot.dot([{va: vq, ia: iq * 1e3}], {x: "va", y: "ia", r: 6, fill: "#c1121f"})
+    ]})}
+  <p style="font-variant-numeric: tabular-nums">Operating point ${vq.toFixed(1)} V, ${(iq * 1e3).toFixed(3)} mA &nbsp;·&nbsp;
+  g<sub>m</sub> = ${(gm * 1e3).toFixed(2)} mA/V &nbsp;·&nbsp; r<sub>a</sub> = ${(ra / 1e3).toFixed(0)} kΩ &nbsp;·&nbsp;
+  μ = ${(gm * ra).toFixed(0)} &nbsp;·&nbsp; stage gain into R11 ∥ R13 ≈ ${gain.toFixed(0)}</p>`
+}
+```
+
+At the contact-bias point the triode runs at only 0.24 mA. Its
+transconductance is about 0.5 mA/V and its anode resistance about
+157 kΩ. The AC load is R11 in parallel with V4's grid resistor R13,
+about 278 kΩ, so the stage gain is
+
+$$
+A = \frac{\mu R_L}{R_L + r_a} \approx 51.
+$$
+
+A triode like this is ideal for audio but poor at radio frequencies,
+because of the capacitance between grid and anode. The amplified anode
+voltage drives current back through it, so the input sees that
+capacitance multiplied by about $1+A$ (the Miller effect). At 470 kc/s
+that would load the IF transformer and could make the stage oscillate.
+That is the problem the next grid solves.
+
+![The triode amplifier as a Thévenin source. The valve becomes a voltage source $\mu v_{gk}$ (inverting, as the polarity marks show) behind its anode resistance $r_a$.](eqc_triode.svg){#fig-eq-triode width=100%}
+
+Including the unbypassed 100 Ω cathode resistor R12, the model's gain is
+
+$$
+A = \frac{\mu R_L}{R_L + r_a + (\mu+1)R_k} \approx 50.
+$$
+
+![Gain of the V3 stage from C24 to the output, full Koren model against the Thévenin model.](sim_triode.png){#fig-sim-triode}
+
+At 1 kHz ngspice gives 50.15 for the full model and 50.18 for the
+idealised one. The difference is at low frequencies, where the full
+model's gain falls away below about 100 Hz. The cause is the contact
+bias. The grid current that biases V3 also gives the grid an incremental
+input resistance of roughly $0.1\ \text{V}/I_g$. With
+$I_g \approx 0.76\ \text{V}/4.7\ \text{M}\Omega \approx 0.16\ \mu\text{A}$,
+that is about 0.6 MΩ in parallel with R10. With C24 at 0.005 µF, the
+coupling network's corner moves from about 7 Hz to about 60 Hz. An ideal
+source draws no grid current, so the model misses it.
+
+**The 7S7 triode as oscillator.** The triode in V1 has a different job:
+to oscillate. Its anode drives the feedback winding (L8 or L11) through
+C10, and that winding is coupled to the tuned oscillator coil in its
+grid circuit, in the phase that reinforces any disturbance. Oscillation
+builds up until the grid swings positive on each peak. The grid then
+conducts like a diode and charges C9 negative, and R3 lets the charge
+leak away. The amplitude settles where the grid-leak bias cuts the loop
+gain back to one. That is why a working oscillator shows several volts
+negative across R3, and why that reading is the quickest oscillator test
+in Part 2.
+
+![The oscillator as an idealised circuit. The valve is a current source with a hard cutoff, the tuned grid circuit is L9 with $C_T$ and its loss $R_T$, the feedback winding L8 couples to it through mutual inductance $M$, and the grid is an ideal diode.](eqc_oscillator.svg){#fig-eq-osc width=100%}
+
+Here a small-signal model is not enough. ngspice runs three versions
+with the same tank (assumed values: L9 = 100 µH, 250 pF, Q = 80, which
+puts it near 1 Mc/s):
+
+- **A linear current source $g_m v_g$:** it starts oscillating and grows
+  without limit. Grid-leak bias changes nothing, because a linear source
+  has the same gain at any bias.
+- **A piecewise-linear valve:** $g_m\max(v_g+V_{co},0)$ with an ideal grid
+  diode. This settles at 37 V peak to peak on the tank with −17.5 V of
+  grid bias.
+- **The Koren 7S7 triode:** this settles at 29 V peak to peak with
+  −12.6 V of grid bias.
+
+![Tank amplitude (log scale) and grid DC voltage after switch-on. The linear model grows exponentially; the two models that can cut off settle within about 40 µs.](sim_oscillator.png){#fig-sim-osc}
+
+Both limiting models oscillate at 1.008 Mc/s, the tank's resonant
+frequency. They differ in amplitude because a real valve cuts off
+gradually rather than at a sharp knee. The lesson is in the linear
+case: an oscillator's amplitude is set by nonlinearity, and in this
+circuit the nonlinearity is the grid conducting on the positive peaks
+and the anode current cutting off on the negative ones.
+
+## Screen and suppressor: the IF pentode
+
+**The screen grid.** A second grid, held at a fixed positive voltage
+and bypassed to chassis, sits between the control grid and the anode. It
+accelerates the electrons, and most pass through to the anode, but it
+electrostatically shields the control grid from the anode. Grid-to-anode
+capacitance falls from picofarads to hundredths of a picofarad, and
+because the anode now has little influence on the current, $r_a$ rises
+from tens of kilohms to megohms [@tetrode].
+
+**The tetrode kink.** The screen-grid valve, or tetrode, had a flaw.
+Electrons arriving at the anode knock out secondary electrons. Whenever
+the anode swings below the screen's voltage, the screen collects them,
+and anode current *falls* as anode voltage rises. That region of
+negative resistance, the tetrode kink, ruled the plain tetrode out as an
+output valve [@rtype-kink].
+
+**The suppressor grid.** In 1926 Gilles Holst and Bernard Tellegen at
+Philips added a third grid, coarsely wound and connected to the cathode,
+between screen and anode [@suppressor-grid; @pentode]. Primary electrons
+arrive with plenty of energy and pass straight through. The slow
+secondaries see a field pushing them back to the anode, and the kink
+disappears. The result is the pentode.
+
+**The 7B7 in the IF stage.** A pentode in the IF stage is effectively a
+current source of $g_m v_g$ driving the tuned primary of the second IF
+transformer. At resonance the tuned circuit's dynamic resistance $R_D$
+is large, so the stage gain is about $g_m R_D$. With the valve's own
+$r_a$ in the megohms, it barely damps the tuned circuit, so the IF
+selectivity is preserved.
+
+![The IF pentode as a Norton source driving the tuned primary of the second IF transformer.](eqc_if.svg){#fig-eq-if width=100%}
+
+For the tuned circuit I assumed a Q of 100 with C20's 100 pF, which
+needs 1.15 mH of inductance at 470 kc/s and gives a dynamic resistance
+$R_D = Q\omega L \approx 339$ kΩ.
+
+![Gain from V2's grid to its anode around 470 kc/s, full Koren model against the Norton model.](sim_if.png){#fig-sim-if}
+
+The two curves are indistinguishable: 387.9 at resonance for the full
+model and 388.0 for the Norton model, with the same 6.5 kc/s bandwidth.
+A pentode really is close to an ideal current source. The valve's
+700 kΩ anode resistance lowers the effective Q from 100 to about 67,
+which is why it matters that $r_a$ is so high. A triode with
+$r_a \approx 10$ kΩ in the same place would flatten the tuned circuit's
+Q to about 3.
+
+## Variable-μ: how AGC turns the gain down
+
+AGC works by making the IF valve's grid more negative on strong signals,
+which lowers its transconductance. With an ordinary sharp-cutoff pentode
+that fails. The grid is uniformly wound, so at large negative bias the
+current approaches cutoff abruptly, and the characteristic is strongly
+curved just where a strong signal is being handled. A curved
+characteristic multiplies signals together. The modulation of one
+station appears on another (cross-modulation), and the carrier's own
+modulation is distorted.
+
+Stuart Ballantine and Harold Snow's answer, published in 1930, was a
+grid wound with a varying pitch [@ballantine-snow]. Where the turns are
+close, the valve behaves as a high-μ valve and cuts off at a few volts.
+Where they are widely spaced, it behaves as a low-μ valve that keeps
+conducting at tens of volts. Together, the transconductance falls
+smoothly and roughly exponentially with bias. They reported cross-talk
+cut to a five-hundredth of the existing type's
+[@ballantine-snow]. British writers picked up the "new American"
+variable-μ valve within months, specifically for volume control and AVC
+[@rtype-varimu].
+
+```{ojs}
+viewof agc = Inputs.range([0, -30], {value: -6, step: 0.5, label: "AGC bias (V)"})
+```
+
+```{ojs}
+//| label: fig-varimu
+//| fig-cap: "Transconductance against grid bias for a sharp-cutoff pentode and a remote-cutoff (variable-μ) pentode, both at 100 V screen. The remote-cutoff valve is modelled, for illustration, as three parallel sections with μ of 40, 12 and 4, the effect of a grid with tight, medium and open pitch. These are not fitted 7B7 data."
+{
+  const sect = (vg, mu, kg) => { const vs = 100, KP = 30, EX = 1.4; const e = vs / KP * Math.log1p(Math.exp(KP * (1 / mu + vg / vs))); return e > 0 ? 2 * Math.pow(e, EX) / kg : 0; };
+  const sharp = vg => sect(vg, 40, 1800);
+  const remote = vg => 0.62 * sect(vg, 40, 1800) + 0.28 * sect(vg, 12, 1800) + 0.10 * sect(vg, 4, 1800);
+  const g = (f, vg) => (f(vg + 0.01) - f(vg - 0.01)) / 0.02 * 1e3;
+  const pts = [];
+  for (let vg = -40; vg <= 0.001; vg += 0.25) {
+    pts.push({vg, gm: Math.max(g(sharp, vg), 1e-4), k: "sharp cutoff"});
+    pts.push({vg, gm: Math.max(g(remote, vg), 1e-4), k: "remote cutoff (variable-μ)"});
+  }
+  const db = f => 20 * Math.log10(Math.max(g(f, agc), 1e-6) / g(f, -1.5));
+  return html`${Plot.plot({
+    width: 720, height: 320, marginLeft: 55, clip: true,
+    x: {label: "control-grid bias (V)", domain: [-40, 0]},
+    y: {type: "log", label: "transconductance (mA/V)", domain: [1e-3, 5], grid: true},
+    color: {legend: true, range: ["#b07d00", "#1d4e89"]},
+    marks: [Plot.ruleX([agc], {stroke: "#c1121f", strokeDasharray: "4,3"}), Plot.line(pts, {x: "vg", y: "gm", stroke: "k", strokeWidth: 1.6})]
+  })}
+  <p style="font-variant-numeric: tabular-nums">Gain change from −1.5 V to ${agc} V:
+  sharp cutoff ${isFinite(db(sharp)) && db(sharp) > -100 ? db(sharp).toFixed(0) + " dB" : "cut off"},
+  remote cutoff ${db(remote).toFixed(0)} dB</p>`
+}
+```
+
+Move the bias slider and the difference is clear. The sharp-cutoff valve
+holds its gain and then falls off a cliff a few volts later. The
+remote-cutoff valve rolls off over tens of volts, so the AGC loop has a
+smooth control to work with, and at any setting the characteristic is
+only gently curved over the range of the signal. In the 501AC both V1's
+heptode signal grid and V2 are under AGC, so a strong station turns down
+two stages at once.
+
+In the equivalent circuit (@fig-eq-if), AGC is a single change: $g_m$
+becomes a function of the bias, $g_m(V_{AGC})$. Because the IF stage's
+gain is $g_m(r_a \parallel R_D)$, the stage gain follows the
+transconductance curve in @fig-varimu decibel for decibel.
+
+## The beam tetrode: power for the speaker
+
+An output valve has different priorities. It needs a large current
+swing at modest anode voltage and as little wasted power as possible.
+The pentode's suppressor works, but its wires get in the way of the
+electron stream and bend the characteristic at low anode voltage.
+
+The beam tetrode removes the suppressor grid and does the job with the
+electrons' own charge. The design came from three EMI engineers, who
+filed a patent in 1933 [@beam-tetrode]:
+
+- **Aligned grids:** the control-grid and screen-grid wires are wound
+  with the same pitch and lined up, so the screen sits in the control
+  grid's electron shadow and collects little current.
+- **Concentrated beams:** the electrons are formed into dense sheets.
+  Plates at cathode potential stop them spreading sideways
+  [@rtype-beam].
+- **Wide screen-to-anode spacing:** in that gap the dense beam creates a
+  minimum of potential, a "virtual cathode", which turns the anode's
+  secondary electrons back just as a suppressor grid would
+  [@rtype-beam].
+
+The first beam tetrode on the market was the Marconi N40 in 1935
+[@beam-tetrode]. RCA's 6L6 followed in 1936 [@wiki-6l6], and the 6V6 is
+its lower-powered sibling for domestic sets [@wiki-6v6]. The 7C5 in the 501AC is a 6V6 on a Loctal base
+[@rtype-7c5].
+
+```{ojs}
+viewof drive = Inputs.range([0, 12], {value: 8, step: 0.5, label: "Grid drive (V peak)"})
+```
+
+```{ojs}
+//| label: fig-beam
+//| fig-cap: "7C5 anode characteristics at the 501AC's screen voltage (199 V relative to cathode), from the Koren model fitted to 6V6GT data. The dashed line is the 5 kΩ AC load line through the operating point found in Part 2. The red segment is the swing for the chosen grid drive."
+{
+  const VS = 198.6, VQ = 260.8, IQ = pen(260.8, 198.6, -9.86), VGQ = -9.86, RL = 5000;
+  const curves = [];
+  for (const vg of [0, -2.5, -5, -7.5, -10, -12.5, -15, -17.5, -20])
+    for (let va = 1; va <= 520; va += 4) curves.push({va, ia: pen(va, VS, vg) * 1e3, vg: `${vg} V`});
+  const ll = va => IQ - (va - VQ) / RL;
+  const swing = vg => { const v = bisect(va => pen(va, VS, vg) - ll(va), 1, 600); return {va: v, ia: ll(v) * 1e3}; };
+  const hi = swing(VGQ + drive), lo = swing(VGQ - drive);
+  const p = (hi.ia - lo.ia) / 1e3 * (lo.va - hi.va) / 8;
+  const d2 = Math.abs(((hi.ia + lo.ia) / 2 - IQ * 1e3) / (hi.ia - lo.ia)) * 100;
+  return html`${Plot.plot({
+    width: 720, height: 340, marginLeft: 50, clip: true,
+    x: {label: "anode voltage relative to cathode (V)", domain: [0, 520]},
+    y: {label: "anode current (mA)", domain: [0, 90], grid: true},
+    color: {legend: true},
+    marks: [
+      Plot.line(curves, {x: "va", y: "ia", stroke: "vg", strokeWidth: 1.2}),
+      Plot.line([{va: VQ - (0.09 - IQ) * RL, ia: 90}, {va: VQ + IQ * RL, ia: 0}], {x: "va", y: "ia", stroke: "#444", strokeDasharray: "4,3"}),
+      Plot.line([hi, lo], {x: "va", y: "ia", stroke: "#c1121f", strokeWidth: 4}),
+      Plot.dot([{va: VQ, ia: IQ * 1e3}], {x: "va", y: "ia", r: 6, fill: "#c1121f"})
+    ]})}
+  <p style="font-variant-numeric: tabular-nums">Swing ${lo.va.toFixed(0)}–${hi.va.toFixed(0)} V, ${hi.ia.toFixed(0)}–${lo.ia.toFixed(0)} mA
+  &nbsp;·&nbsp; output ≈ ${p.toFixed(2)} W &nbsp;·&nbsp; second harmonic ≈ ${d2.toFixed(1)} %</p>`
+}
+```
+
+The output transformer reflects the 3 Ω speaker as about 5 kΩ at the
+anode. The anode swings either side of its quiescent 261 V, and because
+the transformer stores energy, it can swing well *above* the supply
+voltage. The anode current swings further up than it can go down, so
+the output is asymmetric, which is second-harmonic distortion. The
+slider's estimate uses the classic three-point load-line method,
+without feedback. A 10 V peak drive gives about 2.2 W with 8 % second
+harmonic. The Part 2 simulation, which includes the set's 11 dB of
+overall feedback, gave 2.5 W at about 6 % total distortion.
+
+![The output stage as a Norton source driving the speaker as reflected through T1, with R18 and C30 in the cathode.](eqc_output.svg){#fig-eq-out width=100%}
+
+| V4 gain, grid to anode at 1 kHz | Full Koren model | Norton model |
+|---|---|---|
+| C30 in circuit | 17.76 | 17.76 |
+| C30 open | 7.92 | 9.05 |
+
+: The model is exact while R18 is bypassed and slightly optimistic when it isn't. {#tbl-eq-out}
+
+With C30 bypassing R18, the model matches the full valve exactly. With
+C30 open, the model predicts a gain of 9.05 and the full model gives
+7.92. The model ignores the screen grid, but the screen current also
+flows through R18 and adds to the cathode signal. That is a small effect
+the idealised circuit leaves out. Without feedback, losing C30 more than halves the
+stage gain (−7 dB). Inside the set's 11 dB feedback loop, the overall
+loss falls to the 2.5 dB found in Part 2.
+
+## The triode-heptode: changing frequency by multiplication
+
+A superhet needs a stage whose output contains the *product* of the
+signal and the local oscillator. Multiplying two sinusoids gives their
+sum and difference frequencies:
+
+$$
+\cos\omega_s t \cdot \cos\omega_o t = \tfrac12\cos(\omega_o-\omega_s)t + \tfrac12\cos(\omega_o+\omega_s)t.
+$$
+
+A valve can multiply because its anode current depends on two grids at
+once. In the 7S7's heptode, the electron stream from the cathode passes
+five grids in turn [@rtype-7s7]:
+
+1. **g1, the signal grid:** a remote-cutoff grid carrying the aerial
+   signal and the AGC bias. It sets how many electrons leave the cathode
+   region.
+2. **g2, a screen:** shields the signal grid from the next grid.
+3. **g3, the injection grid:** joined internally to the triode's grid,
+   so it swings with the oscillator. It sets what fraction of the stream
+   passes on.
+4. **g4, a second screen,** joined to g2.
+5. **g5, the suppressor.**
+
+To first order, the anode current is
+
+$$
+i_a \approx f(v_{g1})\,h(v_{g3}),
+$$
+
+a product of a function of the signal and a function of the oscillator.
+The IF transformer in the anode picks out the difference term at
+470 kc/s. The figure of merit is the *conversion conductance*: IF
+current out per volt of signal in [@patent-conversion]. It is well below
+the same section's transconductance as a plain amplifier, because the
+oscillator grid only lets the stream through for part of each cycle.
+
+```{ojs}
+viewof fsig = Inputs.range([530, 1600], {value: 1000, step: 10, label: "Station (kc/s)"})
+viewof showImage = Inputs.toggle({label: "Add a station on the image frequency", value: false})
+```
+
+```{ojs}
+//| label: fig-mixer
+//| fig-cap: "Spectrum of the heptode's anode current for a 1 mV station and an oscillator tracking 470 kc/s above it, using a product model i = f(v_signal)·h(v_oscillator) with a soft-switching oscillator function. The IF transformer selects the component at 470 kc/s. A second station 940 kc/s above the first also lands on 470 kc/s: the image."
+{
+  const fo = fsig + 470, fi = fsig + 940;
+  const fsamp = 40000, N = 8000;  // kc/s and samples: 0.2 ms
+  const x = new Float64Array(N);
+  for (let n = 0; n < N; n++) {
+    const t = n / fsamp;
+    const vs = 1e-3 * Math.cos(2 * Math.PI * fsig * t) + (showImage ? 1e-3 * Math.cos(2 * Math.PI * fi * t) : 0);
+    const vo = 8 * Math.cos(2 * Math.PI * fo * t);
+    const f = 1 + 40 * vs;                     // linearised signal grid
+    const h = 1 / (1 + Math.exp(-vo / 2));     // oscillator grid switches the stream
+    x[n] = f * h;
+  }
+  const spec = [];
+  for (let k = 50; k <= 4200; k += 10) {
+    let re = 0, im = 0; const w = 2 * Math.PI * k / fsamp;
+    for (let n = 0; n < N; n++) { re += x[n] * Math.cos(w * n); im -= x[n] * Math.sin(w * n); }
+    spec.push({f: k, a: Math.max(20 * Math.log10(2 * Math.hypot(re, im) / N), -120)});
+  }
+  return Plot.plot({
+    width: 720, height: 300, marginLeft: 50,
+    x: {label: "frequency (kc/s)", domain: [0, 4200]},
+    y: {label: "relative level (dB)", domain: [-120, 0], grid: true},
+    marks: [
+      Plot.rectX([{x1: 455, x2: 485}], {x1: "x1", x2: "x2", y1: -120, y2: 0, fill: "#2a7a2a", fillOpacity: 0.12}),
+      Plot.ruleY([-120]),
+      Plot.lineY(spec, {x: "f", y: "a", stroke: "#1d4e89", strokeWidth: 1.2}),
+      Plot.text([{f: 470, a: -5, t: "IF"}], {x: "f", y: "a", text: "t", fill: "#2a7a2a"})
+    ]})
+}
+```
+
+The spectrum shows the oscillator and its harmonics (the oscillator
+grid switches the stream rather than modulating it gently), the signal
+itself, and sidebands around each oscillator harmonic. The only one the
+IF transformer passes is the line at 470 kc/s. Switch on the image
+station and a second line lands on exactly the same frequency, which is
+why the aerial tuned circuit has to reject it before it reaches the
+mixer, as worked through in [Part 1](/electronics/cossor-501ac/).
+
+![The heptode as a multiplier: a current source $g(t)\,v_s$ whose transconductance is switched by the oscillator.](eqc_mixer.svg){#fig-eq-mix width=100%}
+
+The equivalent circuit makes the conversion conductance concrete. If
+the oscillator varies the signal grid's transconductance as
+$g(t) = g_0 + g_1\cos\omega_o t + \dots$, then the term
+$g_1\cos\omega_o t \cdot V_s\cos\omega_s t$ contains
+$\tfrac12 g_1 V_s\cos(\omega_o-\omega_s)t$, so $g_c = g_1/2$. I
+calibrated the product model so that $g_c$ matches the 7J7's published
+0.31 mA/V [@tubedb-7j7], and fed it a 1 mV station at 1 Mc/s, with the
+same assumed IF tank as the IF stage.
+
+![Spectrum of the anode voltage with the tuned IF load. The 470 kc/s line is about 40 dB above the others.](sim_mixer.png){#fig-sim-mix}
+
+The prediction is
+$v_{IF} = g_c V_s (r_a \parallel R_D) = 0.31\ \text{mA/V} \times 1\ \text{mV} \times 276\ \text{k}\Omega \approx 85.7$ mV.
+ngspice gives 85.5 mV. Everything else the multiplier produces (the
+signal itself, the oscillator and the sum frequency) lands where the
+tuned circuit's impedance is low, which is how the IF transformer does
+the selecting.
+
+**Why a triode-heptode.** Earlier single-valve frequency changers, the
+American pentagrid converters, used the first two grids of the one
+electron stream as the oscillator. They were cheap but tended to stop
+oscillating at high frequencies, which ruled them out for short wave
+[@rtype-trihex]. Putting a separate triode in the same envelope, with
+its grid joined to the injection grid, gives the oscillator its own
+electron stream and leaves the signal grid well screened. Mains sets
+adopted the triode-hexode, a German invention, and its descendant the
+triode-heptode [@rtype-pentagrid; @rtype-heptode]. The 7S7 is an American
+Loctal version of the same idea, introduced in 1948 [@rtype-7s7].
+
+## The five valves together
+
+Followed along the signal path, the electrons do five things:
+
+- **7Y4:** a diode makes DC from AC.
+- **7S7:** a triode oscillates, and a heptode multiplies the station by
+  the oscillator to move it to 470 kc/s.
+- **7B7:** a remote-cutoff pentode amplifies at that fixed frequency,
+  with its gain turned down smoothly by the detector's DC.
+- **7C6:** diodes recover the audio and the AGC voltage, and a high-μ
+  triode amplifies the audio fifty-fold.
+- **7C5:** a beam tetrode converts the HT into a few watts in the
+  speaker.
+
+Each grid added after the triode solved a specific problem
+of the one before: the triode's grid capacitance, the tetrode's kink,
+the sharp cutoff under AGC, the suppressor's losses in output valves.
+By 1950 a five-valve table set contained the whole lineage.
+
+## Reproducing this
+
+- **Equivalent-circuit diagrams:** the circuitikz source and its build
+  script are in `src/cossor_501ac/equivalents`.
+- **Simulations:** `eq_decks.py` writes the ngspice decks, and `run.sh`
+  runs them and redraws the figures. Values not on the service sheet are
+  marked ASSUMED in the decks.
+
+## References
+
+::: {#refs}
+:::
