@@ -36,3 +36,16 @@ curl -sL -o data/mpd2023_web.xlsx "https://dataverse.nl/api/access/datafile/4213
 # Part 8 (welfare and inactivity): ONS Labour Market Statistics (all series) and OBR October 2026 EFO charts and tables
 curl -sL -A "$UA" -o data/ons_lms.csv "https://www.ons.gov.uk/file?uri=/employmentandlabourmarket/peopleinwork/employmentandemployeetypes/datasets/labourmarketstatistics/current/lms.csv"
 curl -sL -A "$UA" -o data/obr_efo_oct2026_charts.zip "https://obr.uk/download/october-2026-economic-and-fiscal-outlook-charts-and-tables-zip-file/"
+
+# Part 9: OECD Revenue Statistics (tax revenue, % of GDP, general government)
+for c in T_1100 T_1200 T_2000 T_4000 T_5000; do
+  curl -sL -o oecd_rev_$c.csv "https://sdmx.oecd.org/public/rest/data/OECD.CTP.TPS,DSD_REV_COMP_OECD@DF_RSOECD,/..S13.$c..PT_B1GQ.A?startPeriod=1990&format=csvfilewithlabels"
+done
+python3 -c "import pandas as pd,glob; pd.concat([pd.read_csv(f) for f in sorted(glob.glob('oecd_rev_T_*.csv'))]).to_csv('oecd_rev.csv',index=False)"
+curl -sL -o oecd_rev_total.csv "https://sdmx.oecd.org/public/rest/data/OECD.CTP.TPS,DSD_REV_COMP_OECD@DF_RSOECD,/..S13._T..PT_B1GQ.A?startPeriod=1965&format=csvfilewithlabels"
+# Part 9 also uses the OBR public finances databank (October 2026), saved as obr_databank_oct2026.xlsx from https://obr.uk/data/
+
+# Part 10: OECD product market regulation, employment protection and house prices
+curl -sL -A "Mozilla/5.0" -o oecd_pmr.csv "https://sdmx.oecd.org/public/rest/data/OECD.ECO.GCRD,DSD_PMR@DF_PMR,/all?format=csvfilewithlabels"
+curl -sL -A "Mozilla/5.0" -o oecd_epl.csv "https://sdmx.oecd.org/public/rest/data/OECD.ELS.JAI,DSD_EPL@DF_EPL,/all?format=csvfilewithlabels"
+curl -sL -A "Mozilla/5.0" -o oecd_hpi.csv "https://sdmx.oecd.org/public/rest/data/OECD.ECO.MPD,DSD_AN_HOUSE_PRICES@DF_HOUSE_PRICES,/.A..?format=csvfilewithlabels"
