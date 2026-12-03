@@ -1,0 +1,186 @@
+---
+title: "Encoding: Turning Surprise into Bits"
+subtitle: "How a code turns probabilities into lengths. Prefix codes and the Kraft inequality, Shannon's source coding theorem, Huffman's algorithm, block codes, arithmetic coding, and why a code built on the wrong model costs exactly the relative entropy. Prediction and compression are the same problem. With a Huffman coder you can type into"
+description: "An explainer on lossless source coding for the Information series: uniquely decodable and prefix codes, the Kraft–McMillan inequality, the source coding theorem H ≤ L < H + 1 and its proof from Gibbs' inequality, Huffman coding of English letters, coding in blocks, arithmetic coding and asymmetric numeral systems, cross-entropy as the cost of a wrong model, and the link between language models and compressors."
+image: fig_encoding_lengths.png
+author: "Paul Milne"
+date: "2026-12-02"
+categories: [explainer, information theory, coding, compression]
+resources:
+  - huffman.js
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+```{=html}
+<style>
+.hf-wrap { display: flex; flex-direction: column; gap: .6rem; font-size: .85rem; margin: 1rem 0; }
+.hf-in { width: 100%; font-family: monospace; font-size: .9rem; padding: .4rem; border: 1px solid #ccc; border-radius: 4px; }
+.hf-stats { display: flex; flex-direction: column; gap: .15rem; }
+.hf-table table { border-collapse: collapse; font-family: monospace; font-size: .8rem; }
+.hf-table th, .hf-table td { padding: .1rem .6rem; border-bottom: 1px solid #eee; text-align: right; }
+.hf-table th { color: #555; font-weight: 600; }
+.hf-code { font-family: monospace; color: #1f5fa8; word-break: break-all; text-align: left !important; }
+.hf-dim { color: #777; font-size: .78rem; }
+</style>
+```
+
+[Part 1](../../information/part-1-surprise/index.qmd) of the Information series defines the surprise of an outcome as $-\log_2 p$
+bits, and the [logarithms explainer](../logarithms/index.qmd) explains why it has to be a logarithm. This explainer shows that the
+number is not just a convenient measure: it is, almost exactly, **the length of the shortest name you can give the outcome** in
+binary. Encoding is where surprise becomes something you can store and send.
+
+## Codes and the prefix condition
+
+A **code** assigns each source symbol a string of bits, its **codeword**. Concatenate the codewords and you have the encoded
+message. The code is only useful if the message can be split back into codewords unambiguously.
+
+Morse code is not decodable on its own: E is `·` and I is `··`, so `··` could be EE or I. Morse relies on gaps, which are a third
+symbol. The clean way to avoid the problem is a **prefix code**, in which no codeword is the start of another. Then the decoder reads
+bits until they spell a codeword, outputs the symbol, and starts again; it never needs to look ahead.
+
+Prefix codes are leaves of a binary tree: each codeword is a path from the root, 0 for left and 1 for right, and the prefix condition
+says no codeword sits above another. A codeword of length $\ell$ uses up a fraction $2^{-\ell}$ of the tree. That gives the
+**budget** every code must live within:
+
+> **Kraft inequality.** A prefix code with codeword lengths $\ell_1, \dots, \ell_n$ exists if and only if
+> $$\sum_i 2^{-\ell_i} \le 1.$$
+
+McMillan proved that the same inequality holds for **any** uniquely decodable code, prefix or not, so nothing is lost by insisting on
+the prefix condition. Short codewords are expensive: one codeword of length 1 spends half the budget.
+
+## The source coding theorem
+
+Given symbol probabilities $p_i$, which lengths minimise the average length $L = \sum_i p_i \ell_i$? Spend the budget where the
+probability is.
+
+> **Theorem (Shannon, 1948).** Every uniquely decodable code has $L \ge H(p)$. There is a prefix code with $L < H(p) + 1$.
+
+*Proof.* Let $c = \sum_j 2^{-\ell_j} \le 1$ and $r_i = 2^{-\ell_i}/c$, a probability distribution. Then
+
+$$
+L - H = \sum_i p_i \ell_i + \sum_i p_i \log_2 p_i = \sum_i p_i \log_2 \frac{p_i}{r_i} - \log_2 c = D(p\,\|\,r) + \log_2 \frac{1}{c} \ge 0,
+$$
+
+since relative entropy is never negative and $c \le 1$. For the upper bound choose $\ell_i = \lceil -\log_2 p_i \rceil$. These satisfy
+Kraft, because $2^{-\ell_i} \le p_i$, and each is less than $-\log_2 p_i + 1$. $\blacksquare$
+
+The proof says more than the statement. The ideal length of a codeword is its surprise, $\ell_i = -\log_2 p_i$, and the waste of any
+code is a relative entropy between the true probabilities and the probabilities $2^{-\ell_i}$ that the code implicitly assumes.
+**Every code is a probability model**, and every probability model is a code.
+
+## Huffman's algorithm
+
+In 1952 David Huffman, a student in Robert Fano's information theory class at MIT, found the optimal prefix code for a known
+distribution. Fano had offered the class a term paper on finding the most efficient binary code as an alternative to the final exam,
+and Huffman's paper solved a problem Fano and Shannon had not. The algorithm is greedy: take the two least
+probable symbols, make them siblings under a new node whose probability is their sum, and repeat until one node is left. The two
+rarest symbols must be the deepest leaves of an optimal tree, so merging them never loses anything.
+
+For English letters (an approximate frequency table, ignoring spaces), the entropy is 4.18 bits per letter, the Huffman code averages
+4.21, and a fixed-length code needs $\log_2 26 = 4.70$. E gets 3 bits and Z gets 9, close to their surprises of 3.0 and 10.5 bits.
+
+![Left: Huffman codeword lengths for English letters against their surprise. Centre: a binary source with P(1) = 0.1 has entropy 0.469 bits, but a symbol-by-symbol code cannot use less than 1 bit; Huffman-coding blocks of k symbols brings the cost per symbol down to H. Right: a code designed for a source with P(1) = q, used on a source with P(1) = 0.1, costs H(p) + D(p‖q) bits per symbol.](fig_encoding_lengths.png)
+
+## Blocks, and the last bit
+
+The "+1" in the theorem matters when the entropy is small. A source that emits 1 with probability 0.1 has $H = 0.469$ bits, but no
+symbol-by-symbol code can spend less than one whole bit per symbol. Coding **blocks** of $k$ symbols as single super-symbols spreads
+the overhead: $H \le L_k/k < H + 1/k$. This is also where the typical set of Part 1 comes from. Long blocks are almost always
+typical, there are only about $2^{kH}$ typical blocks, and naming one of them takes about $kH$ bits.
+
+## Arithmetic coding
+
+Blocks work but the code tables grow exponentially. **Arithmetic coding**, developed by Rissanen and Pasco in 1976, avoids tables
+altogether. Start with the interval $[0, 1)$; for each symbol, divide the current interval in proportion to the symbol probabilities
+and keep the piece for the symbol that occurred. After the whole message the interval has width equal to the probability of the
+message, $\prod_t p(x_t)$. Writing down a binary fraction inside it takes about
+
+$$
+-\log_2 \prod_t p(x_t) = \sum_t -\log_2 p(x_t) \text{ bits},
+$$
+
+the total surprise of the message, plus at most two bits. The probabilities can change from symbol to symbol, so the model can
+**adapt** or be conditioned on everything seen so far, which block Huffman codes cannot do.
+
+![Arithmetic coding of AABA with P(A) = 0.7. Each symbol narrows the interval in proportion to its probability; the final width is the probability of the message, and a number inside it needs about −log₂ of the width in bits.](fig_arithmetic.png)
+
+Modern compressors such as Zstandard use **asymmetric numeral systems** (ANS), introduced by Jarek Duda, which reach the same
+compression as arithmetic coding with operations closer to Huffman's in speed.
+
+## A wrong model costs the relative entropy
+
+Suppose the source really has distribution $p$ but your code was built for $q$, with lengths $-\log_2 q_i$. The average length is
+the **cross-entropy**
+
+$$
+H(p, q) = -\sum_i p_i \log_2 q_i = H(p) + D(p\,\|\,q).
+$$
+
+The excess over the best possible is exactly the relative entropy. This is the cleanest interpretation of $D(p\,\|\,q)$: the number
+of extra bits per symbol you pay for believing $q$ when the truth is $p$. It is not symmetric, because being confidently wrong about
+a common symbol (small $q_i$ where $p_i$ is large) is very expensive, while wasting a little probability on symbols that never happen
+is cheap.
+
+## Prediction is compression
+
+Arithmetic coding turns any predictor into a compressor whose output length is the predictor's total surprise on the data. So
+predicting well and compressing well are the same problem. The training loss of a language model, the average of $-\log p(\text{next
+token})$, is literally the number of nats per token an arithmetic coder driven by the model would need, and *perplexity* is $2$ to
+the power of that number in bits. Shannon estimated in 1951, using people guessing the next letter, that printed English carries
+roughly one bit per letter once its long-range structure is used, against 4.18 for letter frequencies alone. Delétang and colleagues
+at Google DeepMind showed in 2024 that large language models used this way compress text better than gzip and, surprisingly, images
+and audio too.
+
+Tokenisers are compressors as well: byte-pair encoding, the subject of
+[an earlier post](../../ai/byte-pair-encoding-statistics/index.qmd), merges frequent pairs to shorten the sequence, and its
+statistics are those of this explainer. When the distribution is not known in advance at all, **universal** codes such as
+Lempel–Ziv still approach the entropy rate of any stationary source; their limit, the length of the shortest program, is Kolmogorov
+complexity, in [Part 7](../../information/part-7-kolmogorov/index.qmd).
+
+Source coding removes redundancy. Channel coding, in the [error-correcting codes](../error-correcting-codes/index.qmd)
+explainer, puts carefully chosen redundancy back so that errors can be corrected. Shannon's separation theorem says the two jobs can be
+done one after the other without loss.
+
+## Try it
+
+Type a message. The table builds its Huffman code from the symbol counts: frequent symbols get short codewords, and the lengths
+track the surprise $-\log_2 p$. The average length always lies between the entropy and the entropy plus one bit.
+
+```{ojs}
+//| echo: false
+huffView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("huffman.js", document.baseURI).href);
+  mod.mountHuffman(host);
+  return host;
+}
+```
+
+Try a message of one repeated letter, then one where every character is different, then a paragraph of ordinary prose.
+
+## Summary
+
+- A prefix code is a binary tree; codeword lengths must satisfy Kraft's inequality $\sum 2^{-\ell_i} \le 1$, for any decodable code.
+- Average length is at least the entropy, and lengths $\lceil -\log_2 p_i \rceil$ come within one bit of it: ideal length = surprise.
+- Huffman's greedy merge gives the optimal prefix code; coding blocks spreads the last bit; arithmetic coding and ANS remove it.
+- A code built for $q$ on data from $p$ costs $H(p) + D(p\,\|\,q)$: relative entropy is the price of a wrong model.
+- Prediction and compression are one problem; a language model's loss is a code length.
+
+*Code: [`src/information`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/information): `figs_encoding.py`. The interactive is `huffman.js` in this explainer's folder.*
+
+## References
+
+- C. E. Shannon, ["A mathematical theory of communication"](https://doi.org/10.1002/j.1538-7305.1948.tb01338.x), *Bell System Technical Journal* 27, 379 and 623 (1948).
+- C. E. Shannon, ["Prediction and entropy of printed English"](https://doi.org/10.1002/j.1538-7305.1951.tb01366.x), *Bell System Technical Journal* 30, 50 (1951).
+- L. G. Kraft, [*A device for quantizing, grouping, and coding amplitude-modulated pulses*](http://hdl.handle.net/1721.1/12390), MS thesis, MIT (1949).
+- B. McMillan, ["Two inequalities implied by unique decipherability"](https://doi.org/10.1109/TIT.1956.1056818), *IRE Transactions on Information Theory* 2, 115 (1956).
+- D. A. Huffman, ["A method for the construction of minimum-redundancy codes"](https://doi.org/10.1109/JRPROC.1952.273898), *Proceedings of the IRE* 40, 1098 (1952).
+- J. Rissanen, ["Generalized Kraft inequality and arithmetic coding"](https://doi.org/10.1147/rd.203.0198), *IBM Journal of Research and Development* 20, 198 (1976).
+- I. H. Witten, R. M. Neal and J. G. Cleary, ["Arithmetic coding for data compression"](https://doi.org/10.1145/214762.214771), *Communications of the ACM* 30, 520 (1987).
+- J. Duda, ["Asymmetric numeral systems"](https://arxiv.org/abs/1311.2540), arXiv:1311.2540 (2013).
+- J. Ziv and A. Lempel, ["A universal algorithm for sequential data compression"](https://doi.org/10.1109/TIT.1977.1055714), *IEEE Transactions on Information Theory* 23, 337 (1977).
+- G. Delétang et al., ["Language modeling is compression"](https://arxiv.org/abs/2309.10668), ICLR (2024).
+- T. M. Cover and J. A. Thomas, [*Elements of Information Theory*](https://doi.org/10.1002/047174882X), 2nd edn (Wiley, 2006), chapter 5.

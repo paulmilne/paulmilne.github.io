@@ -1,0 +1,317 @@
+---
+title: "Counting: Factorials, Permutations, Combinations and Stirling"
+subtitle: "Probability began as counting. Factorials and why 52! is beyond astronomical, permutations and combinations, Pascal's triangle, power sets, the Gamma function, Stirling's formula derived two ways, and what counting gives probability: the bell curve, the Poisson law, random walks, the birthday problem, derangements, entropy, and the Landau free energy of a magnet. With a counting calculator"
+description: "An explainer for the Information series on combinatorics and its links to probability. Factorials, permutations, combinations and multinomial coefficients; stars and bars; power sets, the Boolean lattice, events and σ-algebras, Cantor's theorem; the Gamma function and its functional equation; Stirling's formula from an integral and from Laplace's method, with its correction series; the de Moivre–Laplace and Poisson limits; random-walk returns and Pólya recurrence; the birthday problem and square-root collisions; derangements and 1/e; counting arrangements as entropy, Boltzmann's S = k ln W, and the mean-field free energy of the Ising model."
+image: fig_limits.png
+author: "Paul Milne"
+date: "2026-12-02"
+categories: [explainer, combinatorics, probability, information theory]
+resources:
+  - count.js
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+```{=html}
+<style>
+.ct-wrap { display: grid; grid-template-columns: minmax(260px, 1fr) 1.3fr; gap: 1rem; margin: 1rem 0 .5rem; font-size: .85rem; align-items: start; }
+.ct-ctl { display: flex; flex-direction: column; gap: .45rem; }
+.ct-out { display: flex; flex-direction: column; gap: .2rem; font-family: monospace; font-size: .78rem; word-break: break-all; }
+.ct-cv { width: 100%; height: auto; border: 1px solid #ddd; border-radius: 4px; background: #fff; }
+.ct-bday { display: flex; flex-direction: column; gap: .35rem; font-size: .85rem; margin-bottom: 1rem; padding-top: .5rem; border-top: 1px solid #eee; }
+.ct-dim { color: #777; font-size: .78rem; }
+@media (max-width: 760px) { .ct-wrap { grid-template-columns: 1fr; } }
+</style>
+```
+
+When every outcome is equally likely, a probability is a ratio of two counts: the number of ways the event can happen over the number of
+ways anything can happen. That is how probability started, in Pascal and Fermat's letters about dice and interrupted games, and it is
+still where most exact results come from. Counting also connects straight to the [Information series](../../information/index.qmd):
+the [logarithms explainer](../logarithms/index.qmd) showed that the logarithm of a count is an amount of information, and this
+explainer supplies the counts.
+
+## Factorials
+
+The number of ways to arrange $n$ distinct objects in a row is
+
+$$
+n! = n \times (n-1) \times \cdots \times 2 \times 1,
+$$
+
+because there are $n$ choices for the first place, $n - 1$ for the second, and so on. By convention $0! = 1$: there is exactly one way to
+arrange nothing.
+
+Factorials grow faster than any exponential $a^n$. A deck of 52 cards can be ordered in $52! \approx 8.07 \times 10^{67}$ ways, which is
+225.6 bits. Shuffle a deck properly and the order you hold has almost certainly never existed before in the history of card games. How
+properly? Bayer and Diaconis analysed the riffle shuffle under the Gilbert–Shannon–Reeds model, which experiments had shown describes
+how real people shuffle cards, and asked how many riffles it takes to mix a deck. Their answer, for 52 cards, is about seven. The
+[Enigma post](../../intelligence/breaking-enigma/index.qmd) in the Intelligence series is a story about counts of this kind: how many
+settings there were, and how mathematics avoided having to try them all.
+
+## Permutations and combinations
+
+Choosing $k$ of $n$ objects **in order** gives the **permutation**
+
+$$
+{}^nP_k = n(n-1)\cdots(n-k+1) = \frac{n!}{(n-k)!}
+$$
+
+possibilities. If the order does not matter, each unordered set has been counted $k!$ times, once for each ordering, so the number of
+**combinations** is the binomial coefficient
+
+$$
+\binom{n}{k} = \frac{n!}{k!\,(n-k)!}.
+$$
+
+A poker hand is 5 cards from 52: $\binom{52}{5} = 2{,}598{,}960$ hands. A lottery that draws 6 balls from 49 has
+$\binom{49}{6} = 13{,}983{,}816$ possible draws.
+
+The coefficients satisfy Pascal's rule $\binom{n}{k} = \binom{n-1}{k-1} + \binom{n-1}{k}$ (the last object is either chosen or not), which builds
+Pascal's triangle row by row, and they are the coefficients of the **binomial theorem**
+
+$$
+(x + y)^n = \sum_{k=0}^{n} \binom{n}{k} x^k y^{n-k}.
+$$
+
+Setting $x = y = 1$ gives $\sum_k \binom{n}{k} = 2^n$, the number of subsets of $n$ things, which is why a row of Pascal's triangle divided by
+$2^n$ is a probability distribution: the number of heads in $n$ fair coin flips.
+
+Two generalisations come up constantly:
+
+- **Multinomial coefficients.** Dividing $n$ objects into groups of sizes $n_1, \dots, n_m$ can be done in $\dfrac{n!}{n_1!\cdots n_m!}$ ways.
+  This is the count behind entropy, below.
+- **Stars and bars.** Placing $k$ identical balls into $n$ boxes can be done in $\binom{n+k-1}{k}$ ways: arrange $k$ stars and $n - 1$
+  dividing bars in a row. In statistical mechanics this is the difference between counting distinguishable particles (Maxwell–Boltzmann)
+  and indistinguishable bosons (Bose–Einstein): the same physics with a different count.
+
+## Power sets
+
+The **power set** $\mathcal{P}(S)$ of a set $S$ is the set of all its subsets, including the empty set and $S$ itself. If $S$ has $n$
+elements, $\mathcal{P}(S)$ has $2^n$. Two proofs, each worth having:
+
+- **By bits.** A subset is fixed by answering, for each element, "in or out?". That is a string of $n$ bits, its **indicator** or
+  characteristic function, and every string gives a different subset. So there are $2^n$ subsets, and naming one takes exactly $n$ bits:
+  the power set is the [logarithms explainer](../logarithms/index.qmd)'s count of yes/no questions turned into a set.
+- **By size.** Group the subsets by how many elements they have. There are $\binom{n}{k}$ of size $k$, so
+  $\sum_k \binom{n}{k} = 2^n$, the binomial theorem with $x = y = 1$. Each row of Pascal's triangle is the power set sorted by size.
+
+Ordered by inclusion, the subsets form a **Boolean lattice**: union and intersection are its join and meet, and its diagram is an
+$n$-dimensional cube, with each edge adding one element (flipping one bit). Choosing a subset uniformly at random is the same as flipping $n$
+fair coins, which is why the size of a random subset follows the binomial distribution below.
+
+**Power sets are where probability lives.** For a finite sample space $\Omega$, an *event* is any subset of $\Omega$, so the collection of
+all events is $\mathcal{P}(\Omega)$: a die has $2^6 = 64$ events, from "impossible" ($\varnothing$) to "certain" ($\Omega$). The rules of
+probability are rules about the lattice: $P(A \cup B) = P(A) + P(B) - P(A \cap B)$, and more generally the inclusion–exclusion formula, which is
+a sum over all subsets of a family of events and gives the derangement count further down. For infinite sample spaces the full power set is
+too big. There are subsets of the interval $[0, 1]$ (Vitali's construction) to which no length can consistently be assigned, so measure theory
+restricts events to a **σ-algebra**, a sub-collection of $\mathcal{P}(\Omega)$ closed under complements and countable unions.
+
+**Power sets are always bigger.** Cantor proved that no set can be mapped onto its own power set, even an infinite one. Suppose
+$f: S \to \mathcal{P}(S)$ were onto, and let $D = \{x \in S : x \notin f(x)\}$. Then $D = f(d)$ for some $d$, and $d \in D$ exactly when
+$d \notin D$. So $|\mathcal{P}(S)| > |S|$ always: there are more sets of natural numbers than natural numbers, and an endless ladder of larger
+infinities. This **diagonal argument** is the same move as Gödel's incompleteness, Turing's halting problem, and the Berry-paradox proof
+that Kolmogorov complexity cannot be computed in [Part 7](../../information/part-7-kolmogorov/index.qmd).
+
+**Power sets of power sets measure variety.** A yes/no rule on $n$-bit inputs (a Boolean function) picks out the subset of inputs it says
+"yes" to, so there are $2^{2^n}$ of them: 16 for $n = 2$, about $1.8 \times 10^{19}$ for $n = 6$. This double exponential is how fast the
+number of possible **policies** grows with the number of distinctions a system can draw, and it is why Ashby insisted that a regulator's
+variety be counted over the responses it can actually make, not over every conceivable mapping. The variety ledger of
+[Part 4](../../information/part-4-agent-cybernetics/index.qmd) counts disturbance classes, not subsets of them, for the same reason.
+
+![Left: the 16 subsets of {a, b, c, d} arranged by size; each edge adds one element, so the diagram is a 4-dimensional cube, and the grey labels give each subset's 4-bit indicator string. The row sizes 1, 4, 6, 4, 1 are a row of Pascal's triangle. Right: the number of elements n, of subsets 2ⁿ, and of Boolean functions 2^(2ⁿ), on a log scale.](fig_power_set.png)
+
+## The Gamma function
+
+The factorial extends beyond the integers. Euler's **Gamma function**
+
+$$
+\Gamma(x) = \int_0^\infty t^{x-1} e^{-t}\, dt
+$$
+
+satisfies $\Gamma(n + 1) = n!$ and, by integration by parts, the functional equation
+
+$$
+\Gamma(x + 1) = x\,\Gamma(x).
+$$
+
+Many functions satisfy that equation. The Bohr–Mollerup theorem picks out Gamma as the only one that is positive with $\ln\Gamma$ convex.
+It is the same style of argument as the Cauchy equation in the [logarithms explainer](../logarithms/index.qmd#the-equation-that-forces-the-logarithm)
+and the functional equations of my [MSc dissertation](../../papers/rg-critical-phenomena/index.qmd): an equation plus a regularity
+condition fixes a function. Half-integer values give $\Gamma(\tfrac12) = \sqrt\pi$, which is where the $\pi$ in the normal distribution and
+in Stirling's formula comes from.
+
+## Stirling's formula
+
+Exact factorials are unwieldy; their logarithms are not. The crude estimate comes from replacing a sum by an integral:
+
+$$
+\ln n! = \sum_{k=1}^{n} \ln k \approx \int_1^n \ln x\, dx = n\ln n - n + 1.
+$$
+
+The sharp version uses **Laplace's method** on the Gamma integral. Write $n! = \int_0^\infty e^{\,n\ln t - t}\, dt$. The exponent has a
+single maximum at $t = n$, where its second derivative is $-1/n$, so near the peak it is approximately $n\ln n - n - (t - n)^2/(2n)$. The
+integral of that Gaussian gives
+
+$$
+n! \approx \sqrt{2\pi n}\,\left(\frac{n}{e}\right)^{n}.
+$$
+
+The approximation is good even for small $n$: 8.4% low at $n = 1$, 0.84% at $n = 10$, 0.16% at $n = 52$. The relative error is close to
+$1/(12n)$, and Stirling's series continues
+
+$$
+\ln n! = n\ln n - n + \tfrac12\ln(2\pi n) + \frac{1}{12n} - \frac{1}{360n^3} + \frac{1}{1260n^5} - \cdots,
+$$
+
+an asymptotic series: each truncation is excellent for large $n$, though the series does not converge. Robbins showed in 1955 that the
+correction term always lies between $1/(12n + 1)$ and $1/(12n)$.
+
+The history is shared. The formula appears as Example 2 to Proposition 28 of Stirling's *Methodus Differentialis*, published in
+London in 1730. Stirling corresponded with de Moivre about it, and de Moivre extended his own earlier results with Stirling's ideas in a
+supplement to his *Miscellanea Analytica* a few months later. De Moivre had found the form $n^{n+1/2}e^{-n}$; Stirling identified the constant as $\sqrt{2\pi}$.
+
+![Left: n! against 2ⁿ, eⁿ and nⁿ on a log scale; the dotted line is 52!. Right: the error in ln n! left by Stirling's formula (points) follows 1/(12n) (line); after the next two terms of the series the error falls below 10⁻¹⁰ by n = 30.](fig_stirling.png)
+
+## What counting gives probability
+
+### The bell curve
+
+The probability of $k$ heads in $n$ fair flips is $\binom{n}{k}2^{-n}$. Apply Stirling's formula to the three factorials, write $k = np$, and
+the result is
+
+$$
+\binom{n}{np} \approx \frac{2^{\,n\,h(p)}}{\sqrt{2\pi n\,p(1-p)}}, \qquad h(p) = -p\log_2 p - (1-p)\log_2(1-p).
+$$
+
+The exponent is the binary entropy. Expanding $h(p)$ to second order around $p = \tfrac12$ turns $2^{n h(p) - n}$ into a Gaussian with mean
+$n/2$ and variance $n/4$. That is the **de Moivre–Laplace theorem**, the first central limit theorem, found by de Moivre in 1733 using exactly
+this asymptotic analysis of factorials. It also shows where the typical set of [Part 1](../../information/part-1-surprise/index.qmd) comes
+from: there are about $2^{n h(p)}$ sequences with a fraction $p$ of heads.
+
+### Rare events: the Poisson law
+
+If instead $n$ is large and $p$ small with $np = \lambda$ fixed, then
+
+$$
+\binom{n}{k}p^k(1-p)^{n-k} \;\to\; \frac{\lambda^k e^{-\lambda}}{k!},
+$$
+
+because $\binom{n}{k} \approx n^k/k!$ and $(1 - \lambda/n)^n \to e^{-\lambda}$. Counts of many independent rare events (decays, arrivals,
+defects) are Poisson.
+
+![Left: the probabilities of 0 to 40 heads in 40 flips and the de Moivre–Laplace normal curve. Centre: a binomial with n = 1,000 and p = 0.003 against a Poisson distribution with λ = 3. Right: the probability that a ±1 random walk is back at its start after n steps, exactly, by Stirling's approximation √(2/(πn)), and from 20,000 simulated walks.](fig_limits.png)
+
+### Random walks come home
+
+A walk of $\pm1$ steps is back at the origin after $n$ steps (for even $n$) when exactly half the steps went each way, which has probability
+$\binom{n}{n/2}2^{-n} \approx \sqrt{2/(\pi n)}$ by Stirling. That falls so slowly that the sum over all $n$ diverges: the expected number of
+returns is infinite, and a one-dimensional walk returns to its start with probability 1. Pólya proved in 1921 that the same holds in two
+dimensions but not in three, where the return probability per step falls like $n^{-3/2}$ and the sum converges. A drunkard finds his way
+home; a drunk bird may not.
+
+### The birthday problem
+
+How many people must be in a room for an even chance that two share a birthday? The probability that $n$ people all have different
+birthdays (ignoring leap years) is a ratio of permutations:
+
+$$
+\frac{365 \times 364 \times \cdots \times (365 - n + 1)}{365^n} = \frac{365!}{(365-n)!\;365^n} \approx e^{-n(n-1)/(2 \cdot 365)}.
+$$
+
+The chance of a shared birthday passes 50% at $n = 23$ (50.7%). The approximation shows why: there are $\binom{n}{2} \approx n^2/2$ pairs,
+each matching with probability $1/365$, so collisions become likely once $n$ is around $\sqrt{2 \cdot 365 \ln 2}$. In general, among $d$
+equally likely possibilities, **repeats appear after about $\sqrt d$ draws**. This is why hash functions need twice as many bits as you might
+expect, and it is the same coincidence-counting that underlies the Good–Turing estimates in
+[Part 4](../../information/part-4-agent-cybernetics/index.qmd): how often things recur tells you how many there are.
+
+### Derangements and 1/e
+
+Put $n$ letters into $n$ addressed envelopes at random. The chance that **no** letter reaches its own envelope is, by inclusion–exclusion,
+
+$$
+\frac{D_n}{n!} = \sum_{j=0}^{n}\frac{(-1)^j}{j!} \;\to\; \frac{1}{e} = 0.3679\ldots,
+$$
+
+and it is within 0.001 of $1/e$ from $n = 6$ onwards. Adding more letters barely changes the answer.
+
+![Left: the probability that at least two of n people share a birthday, exactly and by the exponential approximation; 23 people give 50.7%. Right: the probability that a random permutation of n letters leaves none in its own envelope, exactly and by simulation, converging to 1/e.](fig_birthday_derangement.png)
+
+## Counting is entropy
+
+Take $n$ symbols with $n_i$ of type $i$. The number of distinct sequences is the multinomial coefficient, and Stirling's formula gives
+
+$$
+\ln \frac{n!}{n_1!\cdots n_m!} \approx -n\sum_i \frac{n_i}{n}\ln\frac{n_i}{n} = n\,H_{\text{nats}},
+$$
+
+the derivation in the [logarithms explainer](../logarithms/index.qmd#counting-arrangements-where-entropy-comes-from). Entropy is the
+logarithm of a count of arrangements, per symbol. Boltzmann's $S = k\ln W$ is this statement about microstates, and maximising $W$ subject to
+a fixed total energy (with Stirling and a Lagrange multiplier) gives the Gibbs distribution of
+[Part 1](../../information/part-1-surprise/index.qmd#surprise-is-energy-over-temperature).
+
+The same count produces a phase transition. In the Ising model of Appendix B of my dissertation, take $N$ spins with magnetisation per
+spin $m$. The number of configurations is $\binom{N}{N(1+m)/2}$, and by the entropy form of Stirling its logarithm is
+$N\,s(m)$ with
+
+$$
+s(m) = \ln 2 - \frac{m^2}{2} - \frac{m^4}{12} - \cdots \quad\text{(nats per spin)}.
+$$
+
+In the mean-field (Curie–Weiss) model each spin feels the average of all the others, so the energy per spin is $-\tfrac12 J m^2$ and the
+free energy per spin is
+
+$$
+f(m) = -\frac{J}{2}m^2 - kT\,s(m) = -kT\ln 2 + \frac{kT - J}{2}\,m^2 + \frac{kT}{12}\,m^4 + \cdots.
+$$
+
+This is a **Landau free energy**, the mean-field version of the Ginzburg–Landau theory in section 2.1.1 of the
+[dissertation](../../papers/rg-critical-phenomena/index.qmd). The coefficient of $m^2$ changes sign at $kT_c = J$. Above it the minimum is
+at $m = 0$; below it the minimum splits into $\pm m^*$ with $m^* \propto (T_c - T)^{1/2}$, the mean-field critical exponent $\beta = \tfrac12$.
+A phase transition, out of nothing more than counting arrangements and Stirling's formula. The Curie–Weiss calculations in
+[Part 3](../../information/part-3-geometry/index.qmd#the-metric-explodes-at-a-critical-point) use these exact binomial counts.
+
+## Try it
+
+Set $n$ and $k$ for exact factorials, permutations and combinations (computed with arbitrary-precision integers), the size of Stirling's
+error, and the entropy approximation to $\log_2\binom{n}{k}$. The chart shows the row of Pascal's triangle divided by $2^n$ against the normal
+curve. Below it, change the number of people and the length of the year in the birthday problem.
+
+```{ojs}
+//| echo: false
+countView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("count.js", document.baseURI).href);
+  mod.mountCount(host);
+  return host;
+}
+```
+
+## Summary
+
+- $n!$ orders $n$ things; $n!/(n-k)!$ chooses $k$ in order; $\binom{n}{k}$ chooses $k$ without order; multinomials split into groups.
+- A set of $n$ things has $2^n$ subsets, one per $n$-bit string; they are the events of a finite probability space, and Cantor's diagonal argument makes every power set strictly bigger than its set.
+- $\Gamma(x+1) = x\Gamma(x)$ extends the factorial, and log-convexity makes the extension unique.
+- Stirling: $n! \approx \sqrt{2\pi n}\,(n/e)^n$, with relative error about $1/(12n)$, from Laplace's method on the Gamma integral.
+- Stirling turns binomials into the normal curve, gives the Poisson limit, and shows a 1D random walk returns like $n^{-1/2}$.
+- Collisions among $d$ possibilities appear after about $\sqrt d$ draws; derangements tend to $1/e$.
+- The log of a multinomial is $n$ times the entropy, and for spins it yields the Landau free energy and a critical point.
+
+*Code: [`src/information`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/information): `figs_counting.py`. The interactive is `count.js` in this explainer's folder.*
+
+## References
+
+- J. Stirling, [biography and the *Methodus Differentialis*](https://mathshistory.st-andrews.ac.uk/Biographies/Stirling/), MacTutor History of Mathematics, University of St Andrews.
+- A. de Moivre, [biography](https://mathshistory.st-andrews.ac.uk/Biographies/De_Moivre/), MacTutor History of Mathematics, University of St Andrews.
+- H. Robbins, ["A remark on Stirling's formula"](https://doi.org/10.2307/2308012), *American Mathematical Monthly* 62, 26 (1955).
+- NIST *Digital Library of Mathematical Functions*, [§5.11, asymptotic expansions of the Gamma function](https://dlmf.nist.gov/5.11).
+- D. Bayer and P. Diaconis, ["Trailing the dovetail shuffle to its lair"](https://doi.org/10.1214/aoap/1177005705), *Annals of Applied Probability* 2, 294 (1992).
+- G. Pólya, ["Über eine Aufgabe der Wahrscheinlichkeitsrechnung betreffend die Irrfahrt im Straßennetz"](https://doi.org/10.1007/BF01458701), *Mathematische Annalen* 84, 149 (1921).
+- R. L. Graham, D. E. Knuth and O. Patashnik, [*Concrete Mathematics*](https://www-cs-faculty.stanford.edu/~knuth/gkp.html), 2nd edn (Addison-Wesley, 1994), chapters 5 and 9.
+- P. Flajolet and R. Sedgewick, [*Analytic Combinatorics*](https://algo.inria.fr/flajolet/Publications/book.pdf) (Cambridge, 2009).
+- J. Bagaria, ["Set theory"](https://plato.stanford.edu/entries/set-theory/), *Stanford Encyclopedia of Philosophy* (Cantor's theorem and the power set).
+- T. Tao, [*An Introduction to Measure Theory*](https://terrytao.files.wordpress.com/2011/01/measure-book1.pdf) (AMS, 2011), chapter 1 (non-measurable sets and σ-algebras).
+- W. R. Ashby, [*An Introduction to Cybernetics*](http://pespmc1.vub.ac.be/books/IntroCyb.pdf) (Chapman & Hall, 1956), chapter 7 (variety).
+- E. T. Jaynes, ["Information theory and statistical mechanics"](https://doi.org/10.1103/PhysRev.106.620), *Physical Review* 106, 620 (1957).
+- P. Milne, [*RG Functional Equations & Critical Phenomena in Thermodynamics and Financial Markets*](../../papers/rg-critical-phenomena/index.qmd), MSc dissertation, The Open University.

@@ -1,0 +1,205 @@
+---
+title: "Information, Part 1: Surprise"
+subtitle: "Surprise is the logarithm of an improbability, and entropy is the surprise you expect. Long sequences are almost all equally surprising, which is why compression works; in physics, surprise is energy measured in units of temperature; and there are two different things called surprise, only one of which means you learnt something"
+description: "Part 1 of the Information series. Shannon surprise and entropy, recapped from the cybernetics explainer; the asymptotic equipartition property and the typical set; surprise in the Gibbs distribution, where −ln p = E/kT + ln Z, and the maximum-entropy principle; surprisal in language and perplexity; and the difference between Shannon surprise and Bayesian surprise, the KL divergence between posterior and prior, which separates noise from news. With an interactive coin-flipping experiment."
+image: fig_typical_set.png
+author: "Paul Milne"
+date: "2026-12-02"
+categories: [information theory, entropy, surprise, statistical mechanics]
+resources:
+  - surprise.js
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+```{=html}
+<style>
+.sp-wrap { display: grid; grid-template-columns: minmax(240px, 1fr) 1.6fr; gap: 1rem; margin: 1rem 0; font-size: .85rem; align-items: start; }
+.sp-ctl { display: flex; flex-direction: column; gap: .5rem; }
+.sp-ctl button { font-size: .8rem; padding: .15rem .5rem; }
+.sp-stats { display: flex; flex-direction: column; gap: .2rem; font-family: monospace; font-size: .78rem; }
+.sp-cv { width: 100%; height: auto; border: 1px solid #ddd; border-radius: 4px; background: #fff; }
+@media (max-width: 760px) { .sp-wrap { grid-template-columns: 1fr; } }
+</style>
+```
+
+This series is about information: what it is, how much of it an observation contains, how much can be extracted, what shape the space
+of probability distributions has when you measure it with information, and what all of this says about agents that have to regulate a
+world they can only partly see. It ends with the information-theoretic side of the paper,
+[*Instrumenting Agent Cybernetics*](../../papers/instrumenting-agent-cybernetics/index.qmd), and takes in thermodynamics, the free
+energy principle, Maxwell's demon and the incompressibility of random strings along the way.
+
+| | |
+|---|---|
+| **Part 1** | Surprise (this post) |
+| [Part 2](../part-2-extraction/index.qmd) | Extracting information: sufficiency, rate–distortion and the renormalisation group |
+| [Part 3](../part-3-geometry/index.qmd) | The geometry of information: Fisher's metric, curvature and critical points |
+| [Part 4](../part-4-agent-cybernetics/index.qmd) | Information and agent cybernetics |
+| [Part 5](../part-5-free-energy/index.qmd) | The free energy principle |
+| [Part 6](../part-6-maxwells-demon/index.qmd) | Maxwell's demon and the cost of a bit |
+| [Part 7](../part-7-kolmogorov/index.qmd) | Kolmogorov complexity: surprise without probability |
+| Explainers | [Logarithms](../../explainers/logarithms/index.qmd) · [Counting](../../explainers/counting/index.qmd) · [Encoding](../../explainers/encoding/index.qmd) · [Entropy and information](../../explainers/entropy-and-information/index.qmd) |
+
+The [entropy and information](../../explainers/entropy-and-information/index.qmd) explainer, written for the cybernetics series, already
+covers joint and conditional entropy, mutual information, relative entropy, the data processing inequality and channel capacity. This
+series assumes it and goes further.
+
+## Surprise
+
+If an event has probability $p$, its **surprise** (or *surprisal*, or *self-information*) is
+
+$$
+s = -\log_2 p \ \text{bits}.
+$$
+
+It is zero for a certain event, grows without limit as $p \to 0$, and adds over independent events because their probabilities multiply.
+The [logarithms explainer](../../explainers/logarithms/index.qmd) shows that those properties force the logarithm, and the
+[encoding explainer](../../explainers/encoding/index.qmd) shows that $-\log_2 p$ is the length, in bits, of the codeword an optimal
+code gives the event. Surprise is the cost of writing down what happened.
+
+Surprise belongs to an **observer**, not to the event. It is computed from the probability the observer assigned, and two observers
+with different models are differently surprised by the same outcome. If the world draws from $p$ but you predict with $q$, your average
+surprise is the **cross-entropy**
+
+$$
+H(p, q) = \mathbb{E}_p[-\log_2 q(X)] = H(p) + D(p\,\|\,q),
+$$
+
+the entropy of the world plus a penalty for being wrong about it. You can never do better on average than the entropy $H(p)$, the
+surprise expected by an observer who knows $p$ exactly. The training loss of a language model is a cross-entropy, and its
+**perplexity**, $2^{H(p,q)}$, is the number of equally likely choices that would leave you as surprised: a perplexity of 20 means the
+model is, on average, as uncertain as if it were choosing uniformly among 20 tokens.
+
+## Long sequences are equally surprising
+
+Here is a strange fact. Flip a coin that lands heads with probability 0.2, a thousand times. The single most likely sequence is all
+tails, with probability $0.8^{1000} \approx 10^{-97}$. But you will never see it, or anything like it. You will see about 200 heads,
+and every sequence with about 200 heads has the same probability, about $2^{-1000 H}$ with $H = 0.722$ bits.
+
+Because the flips are independent, $-\log_2 p(x_1, \dots, x_n) = \sum_t -\log_2 p(x_t)$ is a sum of independent surprises, and the law
+of large numbers says its average converges to the expected surprise:
+
+$$
+-\frac{1}{n}\log_2 p(X_1, \dots, X_n) \;\longrightarrow\; H(X).
+$$
+
+This is the **asymptotic equipartition property**. It divides the $2^n$ sequences into a **typical set** of about $2^{nH}$ sequences,
+which between them carry almost all the probability, and everything else. When $H < 1$ the typical set is a vanishing fraction of all
+sequences, which is why a compressor need only give names to the typical ones: $nH$ bits suffice, Shannon's source coding theorem
+again. The [logarithms explainer](../../explainers/logarithms/index.qmd#counting-arrangements-where-entropy-comes-from) gets the same
+count $2^{nH}$ directly from Stirling's formula.
+
+![Left: six runs of a coin with P(heads) = 0.2. Each run's average surprise per flip settles at the entropy, 0.722 bits. Centre: the distribution of per-flip surprise across all sequences of length n tightens around H as n grows. Right: the typical set, sequences whose per-flip surprise is within 0.05 bits of H, captures nearly all the probability while its share of all possible sequences falls exponentially.](fig_typical_set.png)
+
+## Surprise is energy over temperature
+
+Statistical mechanics has been using surprise since before it had the name. In thermal equilibrium at temperature $T$, a system is
+found in a state of energy $E$ with the Gibbs probability
+
+$$
+p(E) = \frac{e^{-E/kT}}{Z}, \qquad Z = \sum_{\text{states}} e^{-E/kT},
+$$
+
+so its surprise, in nats, is
+
+$$
+-\ln p = \frac{E}{kT} + \ln Z.
+$$
+
+Up to a constant, **surprise is energy measured in units of the temperature**. High-energy states are surprising, and they are less
+surprising when it is hot. The average surprise is the entropy, $S/k = \langle E \rangle/kT + \ln Z$, which rearranges into the
+thermodynamic identity $F = \langle E \rangle - TS$ with the free energy $F = -kT\ln Z$. [Part 5](../part-5-free-energy/index.qmd) takes
+that identity to the brain.
+
+Jaynes turned this round in 1957. Suppose all you know about a system is its average energy. Of all distributions with that average,
+the one that assumes nothing else, the one with **maximum entropy**, is the Gibbs distribution, with the temperature as the Lagrange
+multiplier. Statistical mechanics is then inference: the least surprising description consistent with what you have measured. The
+Ising model of a magnet, in Appendix B of [MSc dissertation](../../papers/rg-critical-phenomena/index.qmd), is the Gibbs distribution
+with $E = -J\sum_{\langle ij \rangle} s_i s_j$, and its critical point reappears in Parts 2 and 3.
+
+![Left: for a Gibbs distribution over seven energy levels, surprise is a straight line in energy with slope 1/kT. Right: the distributions themselves. Raising the temperature flattens them and raises the entropy.](fig_gibbs_surprise.png)
+
+## Surprise in language
+
+People read surprising words more slowly. Hale (2001) and Levy (2008) proposed **surprisal theory**: the effort of processing a word is
+proportional to its surprise given the words before it, $-\log p(w_t \mid w_1, \dots, w_{t-1})$. Eye-tracking and reading-time studies
+support it, and modern language models supply the probabilities. Shannon himself measured the entropy of English by asking people to
+guess the next letter of a text and counting their guesses; the [encoding explainer](../../explainers/encoding/index.qmd#prediction-is-compression)
+picks up the result.
+
+## Two kinds of surprise
+
+Watch a television tuned to static. Every frame is wildly improbable: a particular arrangement of random pixels has a Shannon surprise
+of millions of bits. Yet after the first second you learn nothing. Shannon surprise measures how unlikely an observation was; it does
+not measure how much it **changed your mind**.
+
+Itti and Baldi made the distinction precise. If an observer holds beliefs $P(\theta)$ about the hidden state of the world and sees an
+observation $x$, the **Bayesian surprise** is the relative entropy between the beliefs after and before:
+
+$$
+S_B(x) = D\bigl(P(\theta \mid x) \,\|\, P(\theta)\bigr).
+$$
+
+Static is high in Shannon surprise and low in Bayesian surprise: each frame is unpredictable, but it moves nobody's beliefs. A change in
+the world is the reverse. Itti and Baldi showed that where people look in a video is better predicted by Bayesian surprise than by
+Shannon surprise or by simple measures of saliency.
+
+The figure tracks a level through a noisy sensor with a scalar [Kalman filter](../../explainers/kalman-filter/index.qmd). When the level
+jumps, both kinds of surprise rise. When the sensor gets noisier, Shannon surprise rises further and stays high, while Bayesian surprise
+**falls**: noisy observations are each less likely, and each one rightly moves the estimate less.
+
+![Top: observations of a level that jumps at t = 400 and t = 1200, through a sensor whose noise quadruples between t = 800 and 1200, with a Kalman filter's estimate. Middle: Shannon surprise of each observation under the filter's prediction. Bottom: Bayesian surprise, the KL divergence between the filter's beliefs after and before each observation, on a log scale. The jumps produce spikes in both; the extra noise raises Shannon surprise and lowers Bayesian surprise.](fig_bayesian_surprise.png)
+
+(For a continuous observation the Shannon surprise is $-\log_2$ of a probability **density**, so its zero point depends on the units;
+only differences between its values carry meaning. Bayesian surprise is a relative entropy and has no such ambiguity.)
+
+There is an identity that ties the two together. Average the Bayesian surprise over everything you might observe and you get the
+**mutual information** between the hidden state and the observation:
+
+$$
+\mathbb{E}_x\bigl[D\bigl(P(\theta \mid x) \,\|\, P(\theta)\bigr)\bigr] = I(\theta; X).
+$$
+
+Expected Bayesian surprise is the information an experiment carries about what you want to know. Designing an experiment to maximise it
+is Bayesian optimal design; [Part 2](../part-2-extraction/index.qmd) asks how much of it any summary of the data can keep.
+
+## Try it
+
+Flip a coin with true bias $p$. Three observers keep score. Blue knows $p$; its average surprise settles at $H(p)$. Orange is stuck on a
+wrong belief $q$ and settles at $H(p) + D(p\,\|\,q)$, the price of the wrong model. Green starts knowing nothing and uses Laplace's rule,
+$P(\text{heads}) = (h + 1)/(n + 2)$; it converges to $H(p)$, paying a **regret** of about $\tfrac{1}{2}\log_2 n$ bits in total for having
+had to learn. Its total Bayesian surprise is the information it has gained about $p$, and it grows like that same $\tfrac12\log_2 n$:
+learning one real number to precision $1/\sqrt{n}$ costs half a log.
+
+```{ojs}
+//| echo: false
+surpriseView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("surprise.js", document.baseURI).href);
+  mod.mountSurprise(host);
+  return host;
+}
+```
+
+## Summary
+
+- Surprise $-\log_2 p$ is the code length of an event, and belongs to an observer's model; cross-entropy $H(p) + D(p\,\|\,q)$ is the average surprise of a wrong model.
+- For long sequences, per-symbol surprise concentrates on $H$: about $2^{nH}$ typical sequences carry all the probability.
+- In a Gibbs distribution, surprise is $E/kT + \ln Z$; maximum entropy recovers statistical mechanics as inference.
+- Shannon surprise measures improbability; Bayesian surprise $D(\text{posterior}\,\|\,\text{prior})$ measures belief change. Noise is surprising but not informative.
+- Expected Bayesian surprise is the mutual information between the hidden state and the observation.
+
+*Code: [`src/information`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/information): `figs_part1.py`. The interactive is `surprise.js` in this post's folder.*
+
+## References
+
+- C. E. Shannon, ["A mathematical theory of communication"](https://doi.org/10.1002/j.1538-7305.1948.tb01338.x), *Bell System Technical Journal* 27, 379 and 623 (1948).
+- T. M. Cover and J. A. Thomas, [*Elements of Information Theory*](https://doi.org/10.1002/047174882X), 2nd edn (Wiley, 2006), chapter 3 (the AEP).
+- E. T. Jaynes, ["Information theory and statistical mechanics"](https://doi.org/10.1103/PhysRev.106.620), *Physical Review* 106, 620 (1957).
+- L. Itti and P. Baldi, ["Bayesian surprise attracts human attention"](https://doi.org/10.1016/j.visres.2008.09.007), *Vision Research* 49, 1295 (2009).
+- J. Hale, ["A probabilistic Earley parser as a psycholinguistic model"](https://aclanthology.org/N01-1021/), NAACL (2001).
+- R. Levy, ["Expectation-based syntactic comprehension"](https://doi.org/10.1016/j.cognition.2007.05.006), *Cognition* 106, 1126 (2008).
+- D. J. C. MacKay, [*Information Theory, Inference, and Learning Algorithms*](https://www.inference.org.uk/itprnn/book.html) (Cambridge, 2003), chapter 4.
+- P. Milne, [*RG Functional Equations & Critical Phenomena in Thermodynamics and Financial Markets*](../../papers/rg-critical-phenomena/index.qmd), MSc dissertation, The Open University.

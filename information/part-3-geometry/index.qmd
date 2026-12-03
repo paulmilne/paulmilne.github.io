@@ -1,0 +1,243 @@
+---
+title: "Information, Part 3: The Geometry of Information"
+subtitle: "Probability distributions form a curved space, and relative entropy, looked at closely, is its metric. Fisher information as a ruler for distinguishability; the quarter-sphere of coin biases and the hyperbolic plane of Gaussians; why the metric is unique; dual flat coordinates and the natural gradient; Fisher information exploding at a critical point; sloppy models; and how this differs from optimal transport"
+description: "Part 3 of the Information series. The Fisher information metric from the second-order expansion of KL divergence; the Bernoulli family as a quarter circle and the categorical simplex as a sphere; Čencov's uniqueness theorem; the Cramér–Rao bound and Jeffreys prior; the Gaussian family as a hyperbolic plane; Amari's dually flat geometry of exponential families and the Pythagorean theorem for KL; the natural gradient; thermodynamic geometry, where the Fisher metric is a susceptibility that diverges at a critical point; sloppy models and the renormalisation group; and the contrast with the Wasserstein geometry of optimal transport. With an interactive geodesic explorer."
+image: fig_gaussian_geometry.png
+author: "Paul Milne"
+date: "2026-12-02"
+categories: [information theory, information geometry, differential geometry, statistical mechanics]
+resources:
+  - fisher.js
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+```{=html}
+<style>
+.fr-wrap { display: grid; grid-template-columns: 1.7fr 1fr; gap: 1rem; margin: 1rem 0; align-items: start; }
+.fr-cv { width: 100%; height: auto; border: 1px solid #ddd; border-radius: 4px; background: #fff; touch-action: none; cursor: grab; }
+.fr-side { font-size: .82rem; font-family: monospace; display: flex; flex-direction: column; gap: .2rem; }
+.fr-side hr { margin: .3rem 0; }
+.fr-dim { font-family: inherit; color: #666; font-size: .78rem; }
+@media (max-width: 760px) { .fr-wrap { grid-template-columns: 1fr; } }
+</style>
+```
+
+[Part 2](../part-2-extraction/index.qmd) ended with the renormalisation group keeping a few **relevant** directions in the space of
+models and forgetting the rest. Talking about directions in a space of probability distributions needs a geometry: a way of saying how
+far apart two distributions are, which directions are long and which are short. This part builds it. The surprising thing is that
+there is essentially only one sensible choice, and it comes straight out of relative entropy.
+
+This post uses the language of the [metrics explainer](../../explainers/metrics/index.qmd) (inner products, metric tensors, how a
+metric turns coordinates into lengths) and, briefly, of the [general relativity series](../../explainers/gr-1-manifolds/index.qmd)
+(manifolds, geodesics and curvature).
+
+## From relative entropy to a metric
+
+Relative entropy $D(p_\theta \,\|\, p_{\theta'})$ measures how distinguishable $p_{\theta'}$ is from $p_\theta$. It is not a distance: it
+is not symmetric and does not obey the triangle inequality. But expand it for nearby parameters, $\theta' = \theta + d\theta$. The
+zeroth- and first-order terms vanish (KL is zero and minimal at $d\theta = 0$), and what is left is a quadratic form:
+
+$$
+D(p_\theta \,\|\, p_{\theta + d\theta}) = \frac{1}{2}\sum_{i,j} g_{ij}(\theta)\, d\theta^i d\theta^j + O(d\theta^3),
+$$
+
+$$
+g_{ij}(\theta) = \mathbb{E}_\theta\!\left[\frac{\partial \log p_\theta(X)}{\partial \theta^i}\,\frac{\partial \log p_\theta(X)}{\partial \theta^j}\right]
+= -\mathbb{E}_\theta\!\left[\frac{\partial^2 \log p_\theta(X)}{\partial \theta^i\,\partial \theta^j}\right].
+$$
+
+The matrix $g$ is the **Fisher information**. It is symmetric and positive semi-definite, so it is a Riemannian metric on the space of
+parameters: the **Fisher–Rao metric**. Locally, relative entropy is half a squared distance, and the asymmetry only shows up at third
+order. C. R. Rao proposed treating $g$ as a metric in 1945, when he was 24.
+
+For a coin with bias $p$, $g(p) = 1/\bigl(p(1-p)\bigr)$. Distances are stretched near $p = 0$ and $p = 1$, where small changes in the bias
+are easy to detect (a coin that should never land heads and then does is obviously different). Change coordinates to
+$\xi = (\sqrt p, \sqrt{1-p})$ and the metric becomes $4(d\xi_1^2 + d\xi_2^2)$: the Bernoulli family **is** a quarter of a circle of radius 2.
+The same trick works for any categorical distribution over $k$ outcomes: the square roots $\sqrt{p_i}$ lie on a sphere, and the
+Fisher–Rao distance is the great-circle distance
+
+$$
+d_{FR}(p, q) = 2\arccos \sum_i \sqrt{p_i q_i},
+$$
+
+twice the angle whose cosine is the Bhattacharyya coefficient. [Part 4](../part-4-agent-cybernetics/index.qmd) uses this formula to
+measure drift in an agent's workload.
+
+![Left: KL divergence from a coin of bias p to one of bias p + δ is a parabola in δ whose curvature is the Fisher information 1/(p(1 − p)), much sharper at p = 0.1 than at p = 0.5. Centre: the Bernoulli family drawn in √p coordinates is a quarter circle; the 13 points are equally spaced in Fisher–Rao distance, so equally hard to tell apart, and their biases (labels) crowd towards 0 and 1. Right: the variance of the estimated bias from 200 flips, scaled by n, against the Cramér–Rao bound p(1 − p).](fig_bernoulli_geometry.png)
+
+## Why this metric and no other
+
+There are many ways to put a metric on a space of distributions. Čencov proved in 1972 that only one respects statistics. Require that
+distances do not change when the data are transformed by a **sufficient statistic** or, more generally, by any reversible relabelling
+of the outcomes (a Markov morphism that loses no information). Then the metric must be a constant multiple of Fisher's. In the
+language of [Part 2](../part-2-extraction/index.qmd): if processing the data cannot change what it tells you, it should not change
+how far apart the hypotheses are, and that single requirement fixes the geometry.
+
+Two classical results then read as geometry:
+
+- **Cramér–Rao.** Any unbiased estimator from $n$ observations has covariance at least $g^{-1}/n$. The metric sets the resolution
+  of the space: you cannot locate a point more precisely than about one unit of Fisher–Rao distance per $\sqrt n$.
+- **Jeffreys prior.** The prior $\pi(\theta) \propto \sqrt{\det g(\theta)}$ is the Riemannian volume element: it spreads belief uniformly
+  over distinguishable distributions, and it is the same whatever coordinates you use. It is also the prior that maximises the
+  Clarke–Barron information of Part 2 for large $n$.
+
+## Gaussians live in the hyperbolic plane
+
+For the normal distribution $N(\mu, \sigma^2)$ the Fisher metric is
+
+$$
+ds^2 = \frac{d\mu^2 + 2\, d\sigma^2}{\sigma^2}.
+$$
+
+With $x = \mu/\sqrt2$ this is $2(dx^2 + d\sigma^2)/\sigma^2$, twice the metric of the **Poincaré upper half-plane**, the standard model of
+hyperbolic geometry, which has constant negative curvature. Three consequences are visible in the figure:
+
+- **Circles shrink towards $\sigma = 0$.** A circle of fixed Fisher–Rao radius is a Euclidean circle (off-centre) whose size is
+  proportional to $\sigma$. Narrow Gaussians are easy to tell apart, so a small move makes a large difference.
+- **Geodesics bow upwards.** The shortest path between two narrow Gaussians with different means is a semicircle through wider ones:
+  it is cheaper to blur, move, and sharpen than to slide a sharp peak sideways.
+- **Distance grows only logarithmically** with the separation of the means once they are far apart, because there is so much room
+  near the boundary.
+
+The left panel shows these. The interactive below lets you drag two Gaussians and compare the Fisher–Rao distance with KL divergence
+in both directions.
+
+![Left: the family of normal distributions in (μ, σ) coordinates. Blue curves are circles of Fisher–Rao radius 0.5 and 1; they shrink as σ falls. The orange semicircle is the Fisher–Rao geodesic between N(−3, 0.6²) and N(3, 0.6²); the dotted straight line joining them is the geodesic of a different geometry, the Wasserstein distance discussed at the end. Right: fitting a Gaussian to data by gradient descent on the negative log-likelihood, with and without the inverse Fisher metric; both take steps of 0.05, and the natural gradient needs fewer than half as many.](fig_gaussian_geometry.png)
+
+```{ojs}
+//| echo: false
+fisherView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("fisher.js", document.baseURI).href);
+  mod.mountFisher(host);
+  return host;
+}
+```
+
+## Dual flat coordinates
+
+Shun-ichi Amari found a second layer of structure in the 1980s. An **exponential family**
+$p_\theta(x) = h(x)\exp(\theta\cdot T(x) - A(\theta))$, the family Part 2 singled out for having sufficient statistics, has two natural
+coordinate systems:
+
+- the **natural parameters** $\theta$, and
+- the **expectation parameters** $\eta = \mathbb{E}_\theta[T(X)] = \nabla A(\theta)$.
+
+They are related by a Legendre transform, exactly as energy and entropy are in thermodynamics, and the Fisher metric is the Hessian of
+the log-partition function, $g = \nabla^2 A(\theta)$, which is the covariance of $T$. In these coordinates the family is **dually flat**:
+straight lines in $\theta$ are one kind of geodesic (the exponential, or $e$-geodesics) and straight lines in $\eta$ are another (the
+mixture, or $m$-geodesics). The Fisher–Rao geodesics of the previous section sit between them, the $\alpha = 0$ member of Amari's one-parameter
+family of $\alpha$-connections.
+
+The payoff is a **Pythagorean theorem** for relative entropy. Project a distribution $p$ onto a flat subfamily $M$ by minimising
+$D(p\,\|\,q)$ over $q \in M$, and call the result $q^*$. Then for every $r \in M$,
+
+$$
+D(p\,\|\,r) = D(p\,\|\,q^*) + D(q^*\,\|\,r).
+$$
+
+KL behaves like a squared distance along orthogonal directions, even though it is not one. Maximum entropy, maximum likelihood, the EM
+algorithm and iterative scaling are all alternating projections of this kind.
+
+## The natural gradient
+
+Gradient descent moves in the direction of steepest descent **in the coordinates you happen to use**. Reparametrise the model and the
+direction changes, which is a sign that it is not intrinsic. Amari's **natural gradient** asks for the steepest descent per unit of
+Fisher–Rao distance instead:
+
+$$
+\theta \leftarrow \theta - \epsilon\, g(\theta)^{-1}\nabla_\theta L(\theta).
+$$
+
+It is invariant under reparametrisation, to first order, and takes large steps where the distribution barely changes and small ones
+where it changes a lot. In the Gaussian fit in the figure it reaches the maximum-likelihood estimate in 122 steps against 269. For neural
+networks the full inverse is far too large, and methods such as K-FAC approximate it with Kronecker-factored blocks; the denominators of
+adaptive optimisers like Adam are sometimes described as a crude diagonal approximation, though the connection is loose.
+
+## The metric explodes at a critical point
+
+For a Gibbs distribution $p(x) \propto \exp(-\beta E(x) + \beta h M(x))$, the parameters are the inverse temperature $\beta$ and the field
+$h$, and the Fisher metric is the covariance of the sufficient statistics: the fluctuations of energy and magnetisation. Those are
+thermodynamic response functions:
+
+$$
+g_{\beta\beta} = \mathrm{Var}(E) = \frac{C}{k\beta^2}, \qquad g_{hh} = \beta^2\,\mathrm{Var}(M) = \beta\, \chi,
+$$
+
+the heat capacity $C$ and the magnetic susceptibility $\chi$ (with $k$ Boltzmann's constant). Near a critical point the susceptibility
+diverges, $\chi \propto |T - T_c|^{-\gamma}$, so **the Fisher metric diverges too**: an infinitesimal change of temperature or field
+produces a macroscopically different distribution. Critical systems are maximally sensitive detectors of their own parameters.
+
+Ruppeiner developed this into **thermodynamic geometry**. The scalar curvature of the Fisher metric on thermodynamic states turns out to
+be proportional to the **correlation volume** $\xi^d$, so curvature measures how far correlations extend, and it too diverges at $T_c$.
+Crooks showed that the same metric controls the minimum dissipation of a process carried out in finite time: driving a system along a
+path of thermodynamic length $\mathcal{L}$ in time $\tau$ costs at least about $\mathcal{L}^2/\tau$ in excess work, so critical regions are
+expensive to cross quickly. [Part 6](../part-6-maxwells-demon/index.qmd) returns to the thermodynamic cost of information.
+
+The figure computes this exactly for the Curie–Weiss model, the mean-field magnet in which every spin interacts equally with every
+other. The Fisher metric along the field peaks at $T_c$ with a height that grows like $\sqrt N$, so it diverges in the limit of an
+infinite system; along $\beta$ it shows the mean-field jump in the heat capacity. These are the response functions whose power-law
+singularities, and their critical exponents, are the subject of section 2.1.4 of my
+[MSc dissertation](../../papers/rg-critical-phenomena/index.qmd); here they appear as the curvature of a space of distributions.
+
+![Left: the Fisher metric of the Curie–Weiss magnet along the field direction, per spin, against temperature, for three system sizes. Its peak at Tc grows like √N. Centre: along β, the metric is the energy variance, which shows the mean-field jump in the heat capacity at Tc. Right: the eight eigenvalues of the Fisher information for a model that sums four decaying exponentials. They spread evenly over eight orders of magnitude: a few stiff directions and many sloppy ones.](fig_critical_fisher.png)
+
+## Stiff and sloppy directions
+
+The right-hand panel shows a different phenomenon. Fit a sum of four decaying exponentials (eight parameters) to data, compute the
+Fisher information, and look at its **eigenvalues**. They are spread roughly evenly over eight decades. A few combinations of parameters
+are **stiff**: changing them changes the predictions a lot, and the data pin them down. Most are **sloppy**: they can change by orders of
+magnitude with almost no observable effect. Sethna's group found this pattern in dozens of models in systems biology, physics and
+elsewhere.
+
+The eigenvectors of the Fisher information are its principal axes, in the sense of the
+[eigenvectors](../../explainers/eigenvectors/index.qmd) and [PCA](../../explainers/pca/index.qmd) explainers: PCA of the
+distinguishability of models, rather than of data. Machta, Chachra, Transtrum and Sethna argued in 2013 that sloppiness is the reason
+simple effective theories work at all, and that it is the renormalisation group in other clothes. Observing a system at coarse
+resolution makes the microscopic directions sloppy (irrelevant) and leaves a few stiff (relevant) ones. That is Part 2's block-spin
+picture restated as geometry: coarse-graining compresses the irrelevant directions of the model manifold, and universality is what is
+left.
+
+## Another geometry: optimal transport
+
+Fisher–Rao is not the only useful geometry on distributions. The **Wasserstein** distance from optimal transport asks how far
+probability mass has to be moved, weighted by distance, to turn one distribution into the other. It sees the geometry of the outcome
+space; Fisher–Rao does not care what the outcomes are, only how distinguishable the distributions are.
+
+For Gaussians the difference is stark. The 2-Wasserstein distance is
+$W_2 = \sqrt{(\mu_1 - \mu_2)^2 + (\sigma_1 - \sigma_2)^2}$, the ordinary Euclidean distance in $(\mu, \sigma)$. Its geodesics are the straight
+dotted lines in the figure, and it treats two needle-sharp spikes a millimetre apart as close, while Fisher–Rao treats them as almost
+completely distinguishable. Both views are correct; they answer different questions. Jordan, Kinderlehrer and Otto showed that
+diffusion (the heat equation, Fokker–Planck dynamics) is the steepest descent of entropy in Wasserstein geometry, and the same idea is
+behind the diffusion models of the [toy diffusion model](../../explainers/toy-diffusion-model/index.qmd) explainer.
+
+## Summary
+
+- The second-order term of KL divergence is the Fisher information $g$, a Riemannian metric on any family of distributions.
+- Categorical distributions form a sphere in $\sqrt p$ coordinates; $d_{FR} = 2\arccos\sum\sqrt{p_iq_i}$. Gaussians form a hyperbolic plane.
+- Čencov: the Fisher metric is the only one invariant under sufficient statistics. Cramér–Rao and Jeffreys prior are statements about it.
+- Exponential families are dually flat; KL obeys a Pythagorean theorem; the natural gradient is steepest descent in this geometry.
+- For Gibbs distributions the metric is a response function: it diverges at critical points, and its curvature measures correlation volume.
+- Fisher eigenvalues of real models are sloppy; coarse-graining makes the irrelevant directions sloppier, which is the RG as geometry.
+- Wasserstein distance measures transport, not distinguishability, and is the right geometry for diffusion.
+
+*Code: [`src/information`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/information): `figs_part3.py`. The interactive is `fisher.js` in this post's folder.*
+
+## References
+
+- R. A. Fisher, ["Theory of statistical estimation"](https://doi.org/10.1017/S0305004100009580), *Mathematical Proceedings of the Cambridge Philosophical Society* 22, 700 (1925).
+- C. R. Rao, ["Information and the accuracy attainable in the estimation of statistical parameters"](https://doi.org/10.1007/978-1-4612-0919-5_16), *Bulletin of the Calcutta Mathematical Society* 37, 81 (1945); reprinted in *Breakthroughs in Statistics* (Springer, 1992).
+- N. N. Čencov, [*Statistical Decision Rules and Optimal Inference*](https://bookstore.ams.org/mmono-53), Translations of Mathematical Monographs 53 (AMS, 1982; Russian original 1972).
+- S. Amari, [*Information Geometry and Its Applications*](https://doi.org/10.1007/978-4-431-55978-8) (Springer, 2016).
+- S. Amari, ["Natural gradient works efficiently in learning"](https://doi.org/10.1162/089976698300017746), *Neural Computation* 10, 251 (1998).
+- J. Martens and R. Grosse, ["Optimizing neural networks with Kronecker-factored approximate curvature"](https://arxiv.org/abs/1503.05671), ICML (2015).
+- G. Ruppeiner, ["Riemannian geometry in thermodynamic fluctuation theory"](https://doi.org/10.1103/RevModPhys.67.605), *Reviews of Modern Physics* 67, 605 (1995).
+- G. E. Crooks, ["Measuring thermodynamic length"](https://doi.org/10.1103/PhysRevLett.99.100602), *Physical Review Letters* 99, 100602 (2007).
+- M. Prokopenko, J. T. Lizier, O. Obst and X. R. Wang, ["Relating Fisher information to order parameters"](https://doi.org/10.1103/PhysRevE.84.041116), *Physical Review E* 84, 041116 (2011).
+- B. B. Machta, R. Chachra, M. K. Transtrum and J. P. Sethna, ["Parameter space compression underlies emergent theories and predictive models"](https://doi.org/10.1126/science.1238723), *Science* 342, 604 (2013).
+- R. Jordan, D. Kinderlehrer and F. Otto, ["The variational formulation of the Fokker–Planck equation"](https://doi.org/10.1137/S0036141096303359), *SIAM Journal on Mathematical Analysis* 29, 1 (1998).
+- G. Peyré and M. Cuturi, ["Computational optimal transport"](https://arxiv.org/abs/1803.00567), *Foundations and Trends in Machine Learning* 11, 355 (2019).
+- P. Milne, [*RG Functional Equations & Critical Phenomena in Thermodynamics and Financial Markets*](../../papers/rg-critical-phenomena/index.qmd), MSc dissertation, The Open University.

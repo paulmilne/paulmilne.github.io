@@ -1,0 +1,172 @@
+---
+title: "Information, Part 2: Extracting Information"
+subtitle: "No processing can create information, but the right summary loses none. Sufficient statistics and why they belong to exponential families; how fast data teaches you a parameter; rate–distortion theory for when you have to lose something; the information bottleneck for keeping only what matters; and block-spin renormalisation as information thrown away on purpose"
+description: "Part 2 of the Information series. The data processing inequality and its equality case, sufficient statistics, the Fisher–Neyman factorisation and the Pitman–Koopman–Darmois theorem; the ½ log n growth of information about a parameter (Clarke–Barron); rate–distortion theory with the Blahut–Arimoto algorithm; the information bottleneck; and Kadanoff's block spins and Wilson's renormalisation group read as lossy compression that keeps the long-range information, simulated on the 2D Ising model."
+image: fig_rate_distortion.png
+author: "Paul Milne"
+date: "2026-12-02"
+categories: [information theory, statistics, renormalization group, compression]
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+[Part 1](../part-1-surprise/index.qmd) separated surprise from information: an observation can be very improbable and teach you nothing.
+This part asks how much information can be **extracted** from data, and what is lost when the data are summarised, compressed or
+coarse-grained. Its one hard limit is the **data processing inequality** from the
+[entropy explainer](../../explainers/entropy-and-information/index.qmd#functions-lose-information): if $\theta \to X \to T$ is a chain
+in which $T$ is computed from $X$, then
+
+$$
+I(\theta; T) \le I(\theta; X).
+$$
+
+A summary can only lose information about $\theta$. The interesting question is when it loses none, and when it must lose some, how to
+choose what to lose.
+
+## Sufficient statistics
+
+A statistic $T(X)$ is **sufficient** for $\theta$ if equality holds, $I(\theta; T) = I(\theta; X)$, for every prior on $\theta$.
+Equivalently, once you know $T$ the rest of the data has a distribution that does not depend on $\theta$: $\theta \to T \to X$ is also a
+Markov chain. Everything the data say about $\theta$ passes through $T$.
+
+The usual test is the **Fisher–Neyman factorisation**: $T$ is sufficient if and only if the likelihood splits as
+
+$$
+p(x \mid \theta) = g\bigl(T(x), \theta\bigr)\, h(x).
+$$
+
+For $n$ coin flips with bias $\theta$, $p(x \mid \theta) = \theta^{k}(1-\theta)^{n-k}$ with $k$ the number of heads, so $T = k$ is
+sufficient. The order of the heads carries no information about the bias. The figure checks this exactly for 12 flips and a prior
+spread over 39 values of $\theta$: the number of heads keeps all 1.284 bits that the whole sequence carries, while every other summary
+loses some. The parity of the number of heads keeps almost nothing.
+
+![Left: mutual information between the bias θ of a coin and various summaries of 12 flips, computed exactly. The count of heads is sufficient and loses nothing; adding the first flip to it gains nothing; the other summaries lose information. Right: how the information in n flips grows. It follows ½ log₂ n (Clarke and Barron's asymptotic formula for a continuous parameter) until it approaches the log₂ 39 bits needed to identify one of the 39 grid values exactly.](fig_sufficiency.png)
+
+Which families have a sufficient statistic of fixed size, however much data arrives? The **Pitman–Koopman–Darmois** theorem says
+that, among families whose support does not depend on the parameter, only **exponential families** do:
+
+$$
+p(x \mid \theta) = h(x)\exp\bigl(\theta \cdot T(x) - A(\theta)\bigr).
+$$
+
+The Bernoulli, Poisson, Gaussian and Gibbs distributions are all of this form, with the sufficient statistics adding up over
+independent observations. Exponential families are also the maximum-entropy distributions of Part 1 (fix the averages of $T$ and
+maximise entropy), and in [Part 3](../part-3-geometry/index.qmd) they turn out to be the **flat** spaces of information geometry.
+It is the same family seen three ways.
+
+## How fast you learn
+
+The right-hand panel shows something general. For a model with $d$ parameters and a smooth prior, Clarke and Barron proved that
+$n$ independent observations carry
+
+$$
+I(\theta; X_1, \dots, X_n) = \frac{d}{2}\log\frac{n}{2\pi e} + h(\theta) + \frac{1}{2}\mathbb{E}\bigl[\log\det \mathcal{I}(\theta)\bigr] + o(1),
+$$
+
+where $h(\theta)$ is the prior's differential entropy and $\mathcal{I}(\theta)$ is the **Fisher information**, the subject of Part 3.
+Each parameter costs half a log: to know a number to precision $1/\sqrt{n}$ you need $\tfrac12\log_2 n$ bits. This is the regret of the
+learning observer in Part 1, and it is the $\tfrac{d}{2}\log n$ penalty in the minimum description length principle and in the Bayesian
+information criterion. The Fisher information enters as a volume: where it is large, the data discriminate finely between nearby
+parameter values, and more bits are extracted.
+
+## When you have to lose something: rate–distortion
+
+Often a sufficient statistic is too large to keep, or the quantity of interest is continuous and cannot be stored exactly at all. Then
+some information must go, and **rate–distortion theory** says how little. Choose a measure $d(x, \hat x)$ of the damage done by
+reproducing $x$ as $\hat x$. The **rate–distortion function** is the fewest bits per symbol with which the source can be described so
+that the average distortion is at most $D$:
+
+$$
+R(D) = \min_{p(\hat x \mid x)\,:\ \mathbb{E}[d(X, \hat X)] \le D} I(X; \hat X).
+$$
+
+Shannon proved in 1959 that this is achievable, by coding long blocks, and that nothing does better. Two cases have closed forms. A
+binary source with $P(1) = p$, reproduced with bit-error rate $D$, needs $R(D) = h(p) - h(D)$ bits. A Gaussian source of variance
+$\sigma^2$, reproduced with mean squared error $D$, needs $R(D) = \tfrac12\log_2(\sigma^2/D)$: every extra bit divides the error by four,
+which is the "6 dB per bit" rule for analogue-to-digital converters.
+
+For other sources, the **Blahut–Arimoto** algorithm finds $R(D)$ by alternating between the best reproduction distribution and the best
+conditional, each step a Gibbs distribution $p(\hat x \mid x) \propto q(\hat x)\, e^{s\, d(x, \hat x)}$, with the slope $s$ playing the part
+of an inverse temperature. The points in the figure are its output.
+
+![Left: the rate–distortion function of a Bernoulli(0.3) source under Hamming distortion, exact and by Blahut–Arimoto. Centre: a Gaussian source, discretised on 161 points, against ½ log₂(σ²/D). Right: the information bottleneck for a toy problem in which X takes 8 values and Y is binary. As the compression of X is relaxed, the information kept about Y climbs towards I(X;Y), quickly at first and then slowly.](fig_rate_distortion.png)
+
+## Keeping what matters: the information bottleneck
+
+Rate–distortion needs a distortion measure, and choosing it is often the hard part. Tishby, Pereira and Bialek proposed in 1999 to let
+the data choose it. If what you care about is some other variable $Y$ (a label, a future, an outcome), compress $X$ into a
+representation $T$ that keeps as much as possible about $Y$ for as few bits about $X$ as possible:
+
+$$
+\min_{p(t \mid x)} \; I(X; T) - \beta\, I(T; Y).
+$$
+
+The data processing inequality caps the useful information at $I(X;Y)$, and the curve in the right-hand panel shows the trade-off:
+the first bits about $X$ buy a lot of information about $Y$, later ones very little. The **relevant** information is defined by what it
+predicts, not by a distortion chosen in advance. The bottleneck has been proposed as a theory of what deep networks learn, with
+training said to pass through a compression phase; Saxe and colleagues showed that the compression depends on the activation
+function and is not general, and the question is still argued.
+
+The bottleneck is also a way of reading the Conant–Ashby good regulator theorem from
+[Part 2 of the cybernetics series](../../complexity/cybernetics-2-requisite-variety/index.qmd). A regulator with a channel of limited
+capacity cannot copy the whole system; it has to keep the part of the state that predicts the outcomes it is meant to hold steady.
+[Part 4](../part-4-agent-cybernetics/index.qmd) measures exactly this for a deployed agent.
+
+## Renormalisation: throwing information away on purpose
+
+Physics has a famous example of deliberate, structured information loss. Leo Kadanoff's **block-spin** argument for the Ising model
+replaces each small block of spins by a single spin, for instance by majority vote, and asks what the coarse-grained system looks like.
+Kenneth Wilson turned this into the **renormalisation group** (RG), a map on the space of Hamiltonians whose fixed points describe
+critical behaviour. Sections 2.1.5 and 2.2 of my [MSc dissertation](../../papers/rg-critical-phenomena/index.qmd) work through both.
+
+Read through Part 2, every RG step is a many-to-one function applied to the microstate. By the data processing inequality, the coarse
+spins carry less information about the microscopic configuration than the fine ones, and the loss is irreversible. What makes the RG
+useful is **which** information survives. Microscopic details (the precise lattice, the short-range couplings) are the **irrelevant**
+directions; they are forgotten. The few quantities that control behaviour at long distances (temperature, field) are the **relevant**
+ones; they are kept. Universality, the reason very different materials share the same critical exponents, is the statement that
+everything else was compressed away.
+
+The simulation makes this visible. The figure samples the 2D Ising model on a 256 × 256 lattice with the Swendsen–Wang algorithm, applies
+majority-rule blocking five times, and measures the mutual information between neighbouring block spins at each level. Away from the
+critical temperature that information collapses within two or three steps. Above $T_c$ the coarse spins become independent; below it
+they all align and stop varying. At $T_c$ the configurations look alike at every level, and neighbouring block spins keep telling you
+about each other: the correlations extend to every scale, which is what a critical fixed point is.
+
+![Left: one critical configuration and three majority-rule coarse-grainings, each halving the lattice. Right: mutual information between horizontally adjacent block spins at each level, on a log scale, averaged over 12 configurations. At T = 2.0 and T = 2.8 it falls towards zero; at the critical temperature it decays slowly. (2×2 majority voting with random tie-breaking is a crude RG step, and the 256 × 256 lattice is finite, so even at Tc the curve drifts down.)](fig_block_spin.png)
+
+Koch-Janusz and Ringel turned the idea round in 2018. Instead of choosing the blocking rule by hand, they trained a neural network to
+find the coarse-graining of a block that **maximises the mutual information with the block's distant environment**, an information
+bottleneck in which $Y$ is "everything far away". The network rediscovered the correct relevant variables for the Ising model and for
+systems where the right blocking rule is not obvious. On this reading, the renormalisation group is an information bottleneck in
+which the relevant information is whatever survives to long distances.
+
+[Part 3](../part-3-geometry/index.qmd) gives the relevant and irrelevant directions a geometry: they are the stiff and sloppy directions
+of the Fisher metric.
+
+## Summary
+
+- Processing cannot add information: $I(\theta; T(X)) \le I(\theta; X)$. Sufficient statistics are the summaries that achieve equality.
+- Fisher–Neyman factorisation identifies them; only exponential families have fixed-size sufficient statistics.
+- $n$ observations carry about $\tfrac{d}{2}\log n$ bits about $d$ parameters, with the Fisher information setting the constant.
+- When information must be lost, $R(D)$ is the fewest bits for a given distortion; Blahut–Arimoto computes it.
+- The information bottleneck keeps what predicts a target variable; a capacity-limited regulator has to solve the same problem.
+- Block-spin renormalisation is lossy compression that keeps long-range information; at a critical point that information survives at every scale.
+
+*Code: [`src/information`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/information): `figs_part2.py` and `ising.py`.*
+
+## References
+
+- T. M. Cover and J. A. Thomas, [*Elements of Information Theory*](https://doi.org/10.1002/047174882X), 2nd edn (Wiley, 2006), chapters 2 and 10.
+- R. A. Fisher, ["On the mathematical foundations of theoretical statistics"](https://doi.org/10.1098/rsta.1922.0009), *Philosophical Transactions of the Royal Society A* 222, 309 (1922).
+- B. S. Clarke and A. R. Barron, ["Information-theoretic asymptotics of Bayes methods"](https://doi.org/10.1109/18.54897), *IEEE Transactions on Information Theory* 36, 453 (1990).
+- R. Blahut, ["Computation of channel capacity and rate-distortion functions"](https://doi.org/10.1109/TIT.1972.1054855), *IEEE Transactions on Information Theory* 18, 460 (1972).
+- N. Tishby, F. C. Pereira and W. Bialek, ["The information bottleneck method"](https://arxiv.org/abs/physics/0004057), arXiv:physics/0004057 (1999/2000).
+- R. Shwartz-Ziv and N. Tishby, ["Opening the black box of deep neural networks via information"](https://arxiv.org/abs/1703.00810), arXiv:1703.00810 (2017).
+- A. M. Saxe et al., ["On the information bottleneck theory of deep learning"](https://openreview.net/forum?id=ry_WPG-A-), ICLR (2018).
+- K. G. Wilson, ["Renormalization group and critical phenomena. I"](https://doi.org/10.1103/PhysRevB.4.3174), *Physical Review B* 4, 3174 (1971).
+- M. Koch-Janusz and Z. Ringel, ["Mutual information, neural networks and the renormalization group"](https://doi.org/10.1038/s41567-018-0081-4), *Nature Physics* 14, 578 (2018).
+- S. M. Apenko, ["Information theory and renormalization group flows"](https://doi.org/10.1016/j.physa.2011.08.014), *Physica A* 391, 62 (2012).
+- R. H. Swendsen and J.-S. Wang, ["Nonuniversal critical dynamics in Monte Carlo simulations"](https://doi.org/10.1103/PhysRevLett.58.86), *Physical Review Letters* 58, 86 (1987).
+- P. Milne, [*RG Functional Equations & Critical Phenomena in Thermodynamics and Financial Markets*](../../papers/rg-critical-phenomena/index.qmd), MSc dissertation, The Open University.

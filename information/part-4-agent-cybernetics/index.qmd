@@ -1,0 +1,214 @@
+---
+title: "Information, Part 4: Information and Agent Cybernetics"
+subtitle: "Requisite variety is an inequality between entropies, and an agent's operator can only estimate them from a finite log. What the log cannot show you, how to estimate it anyway with Good–Turing and Heaps' law, why the elasticity of coverage is 1 − β, why meaning rather than wording is the right unit, and how the Fisher–Rao distance from Part 3 detects a workload that has moved. Measured on the benchmark stream from my paper"
+description: "Part 4 of the Information series. Ashby's law of requisite variety in entropy form and Conant's laws of information; why plug-in estimates of disturbance entropy and coverage fail in an open world; Good–Turing missing mass, Chao1 and coverage-adjusted entropy estimators; Heaps' law and the Enumeration Elasticity Theorem η = 1 − β from Instrumenting Agent Cybernetics, checked in an open and a closed world; semantic entropy as a sufficient statistic for policy uncertainty; and drift detection with the Fisher–Rao distance and a hysteresis-guarded alarm. Uses the 2,000-event benchmark stream from the agent-cybernetics repository, with an interactive replay."
+image: fig_ledger_coverage.png
+author: "Paul Milne"
+date: "2026-12-02"
+categories: [information theory, cybernetics, agents, estimation]
+resources:
+  - ledger.js
+  - ledger_data.json
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+```{=html}
+<style>
+.lg4-wrap { display: flex; flex-direction: column; gap: .5rem; margin: 1rem 0; font-size: .85rem; }
+.lg4-ctl { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+.lg4-ctl input { width: 22rem; max-width: 60vw; }
+.lg4-cv { width: 100%; height: auto; border: 1px solid #ddd; border-radius: 4px; background: #fff; }
+.lg4-stats { font-family: monospace; font-size: .78rem; display: flex; flex-direction: column; gap: .2rem; }
+</style>
+```
+
+The [cybernetics series](../../complexity/cybernetics-1-two-sciences/index.qmd) argued that overseeing AI agents is a regulation problem,
+and [its Part 5](../../complexity/cybernetics-5-governing-agents/index.qmd) applied Ashby's law of requisite variety and the good regulator
+theorem to agents. My paper, [*Instrumenting Agent Cybernetics*](../../papers/instrumenting-agent-cybernetics/index.qmd), asks the
+practical question those arguments leave open: **how would an operator measure any of this** from what a deployed agent actually
+records? This part is the information theory behind that question, using the tools of Parts 1–3 and the 2,000-event benchmark stream from
+the paper's experiments.
+
+## Requisite variety is an entropy inequality
+
+Ashby defined the **variety** of a set as the logarithm of the number of its distinguishable elements: Hartley's measure from the
+[logarithms explainer](../../explainers/logarithms/index.qmd), and the largest entropy a variable with that many values can have. His
+law, proved by counting in *An Introduction to Cybernetics* and then restated with Shannon's entropy, says that if disturbances $D$ act on
+a system, a regulator chooses responses $R$, and the outcome $E$ is determined by the two, then
+
+$$
+H(E) \ \ge\ H(D) - H(R).
+$$
+
+To hold the outcome to a small entropy, the regulator must have at least as much entropy in its responses as the disturbances bring in.
+Conant extended these "laws of information which govern systems" in 1969, and the Conant–Ashby theorem of 1970 added that an optimal
+regulator's response must be a **function** of the disturbance, $H(R \mid D) = 0$: it must be a model of what it regulates.
+[Part 2 of the cybernetics series](../../complexity/cybernetics-2-requisite-variety/index.qmd) proves both.
+
+Two consequences from earlier in this series bite immediately:
+
+- **The data processing inequality caps the regulator.** An agent sees the world through its observation channel (tool outputs, retrieved
+  documents, a token stream). Whatever it does, the information its responses carry about the disturbance cannot exceed what that
+  channel carries: $I(D; R) \le I(D; O)$. A regulator cannot respond to a difference it was never shown.
+- **Capacity forces compression.** A regulator with a finite repertoire must merge disturbances it cannot tell apart. Which ones it
+  merges is the information bottleneck of [Part 2](../part-2-extraction/index.qmd): keep the distinctions that matter for the outcome,
+  discard the rest.
+
+So everything turns on $H(D)$, the entropy of the disturbances. And an operator never sees $D$'s distribution, only a finite log of it.
+
+## What the log cannot show you
+
+The paper's benchmark sends 2,000 requests to a deployed agent. Each request belongs to one of 149 disturbance classes (arithmetic,
+changing a tyre, a climate news story, a translation…), drawn from a Zipf–Mandelbrot law $p_r \propto (r + 2.7)^{-1.5}$, so the true
+distribution is known: its entropy is 5.37 bits and its variety is $\log_2 149 = 7.22$ bits. The operator does not know this. The
+operator has the log.
+
+The obvious estimate, the **plug-in** or maximum-likelihood one, treats the observed class frequencies as the true probabilities. It is
+wrong in a characteristic way. It assigns probability zero to every class not yet seen, so it says the agent has seen everything that can
+happen: coverage 100%, missing mass 0. And because it cannot see the tail, it underestimates the entropy. After 50 events the plug-in
+estimate is 4.19 bits and after 100 it is 4.73, against a true 5.37; after all 2,000 it is still low, at 5.34. The paper's point is that this one estimator errs on
+**both sides of Ashby's inequality at once**: it understates $H(D)$, the variety the regulator must match, and overstates the coverage the
+regulator has achieved.
+
+In the terms of [Part 1](../part-1-surprise/index.qmd), a plug-in model gives infinite surprise to any novel disturbance. Its
+cross-entropy on tomorrow's traffic is infinite as soon as one new class appears.
+
+### Estimating the unseen
+
+Three classical estimators fix this, each using the one statistic that carries information about the unseen: the number of classes seen
+**exactly once**, $N_1$.
+
+- **Good–Turing.** Alan Turing and I. J. Good, working on Enigma at Bletchley Park, needed to estimate how often cipher settings occurred,
+  including settings that had not yet been seen at all. Their answer: the total probability of all unseen classes is about $N_1/n$. At $n = 2{,}000$ the stream
+  has seen 138 classes, 24 of them once, so Good–Turing estimates a missing mass of 0.0120. The true value is 0.0113.
+- **Chao1.** The number of classes that exist is at least $K + N_1^2/(2N_2)$ (bias-corrected, $K + N_1(N_1-1)/(2(N_2+1))$), where $N_2$ counts
+  the doubletons. At $n = 2{,}000$ it gives 148.6 against the true 149.
+- **Coverage-adjusted entropy (Chao–Shen).** Shrink the observed frequencies by the estimated coverage $1 - N_1/n$ and weight each class
+  by the probability that it would have been seen at all. Together with the Miller–Madow correction, which adds $(K-1)/(2n)$ nats, this
+  removes most of the plug-in bias early in the stream: Chao–Shen gives 4.75 bits after 50 events and 5.25 after 100.
+
+![The benchmark stream. Left: distinct disturbance classes seen against events, with a Heaps-law fit K ∝ n^β (β̂ = 0.46 over events 50–2,000) and the Chao1 estimate of the total. Centre: the probability that the next event belongs to a class not yet seen, true and by Good–Turing; the plug-in estimate is zero throughout. Right: estimates of the disturbance entropy H(D) against its true value and against the variety log₂ 149.](fig_ledger_coverage.png)
+
+## Heaps' law and the elasticity of coverage
+
+The discovery curve in the left-hand panel is close to a power law, $K(n) \propto n^{\beta}$: **Heaps' law**, first noticed for the
+growth of vocabulary with the length of a text. For a Zipf law with exponent $\alpha > 1$ and no limit on the number of classes,
+$\beta = 1/\alpha$, and the missing mass falls as
+
+$$
+M(n) \propto n^{\beta - 1}.
+$$
+
+That is the **Enumeration Elasticity Theorem** of the paper: if the effort spent mapping disturbance classes to responses grows by a factor
+$\lambda$, the unhandled fraction of traffic falls by the factor $\lambda^{1-\beta}$, so its elasticity with respect to enumeration effort is
+
+$$
+\eta = 1 - \beta.
+$$
+
+As $\beta \to 1$, $\eta \to 0$: every new event is about as likely to be novel as the last, and enumeration stops buying coverage. At
+$\beta = 0.9$, halving the residual takes a thousandfold increase in effort. Information-theoretically, $\beta$ measures how fast the
+source keeps producing **new surprise**: a source with $\beta$ near 1 has no finite variety to match, and requisite variety must then be met
+by attenuating the disturbances or by a fallback that does not depend on the class, not by listing more cases.
+
+The recorded stream shows a subtlety. Its generator has only 149 classes, so once most have been seen, discovery slows and the missing mass
+falls **faster** than $n^{\beta-1}$. The figure compares it with an open-world version of the same law with a million classes and 200,000
+events. There the Heaps exponent settles at $1/\alpha = 0.667$ and the missing mass falls with slope $-0.35$, against the theorem's
+$-0.333$. In the closed world the local exponent drifts down from about 0.65 to 0.26, which is why a single fitted $\hat\beta$ (0.46 here,
+and 0.40–0.46 in the paper's own comparison) depends on the window. A falling local exponent is itself information: it says the class
+universe is finite and the ledger will close. A steady one says it will not. (The paper flags a further hazard: attenuating disturbances
+also lowers the measured $\beta$, whether or not the system improved.)
+
+![Left: the local Heaps exponent, fitted over ±0.3 decades, for the recorded stream and for an open-world stream from the same Zipf–Mandelbrot law with no cut-off. Right: the true missing mass for both. In the open world it follows n^(β − 1) with β = 1/α = 2/3, as the Enumeration Elasticity Theorem predicts; in the closed world it bends down as the 149 classes run out.](fig_open_closed.png)
+
+Replay the stream yourself. Grey bars are the true class probabilities in rank order, blue dots the observed frequencies, and orange bars
+the classes not yet seen: their total height is the missing mass that Good–Turing estimates from the singletons alone.
+
+```{ojs}
+//| echo: false
+ledgerView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("ledger.js", document.baseURI).href);
+  await mod.mountLedger(host, new URL("ledger_data.json", document.baseURI).href);
+  return host;
+}
+```
+
+## Wording, meaning and the right unit
+
+Requisite variety depends on what counts as **one** disturbance. Count distinct prompts and nearly every request is new ($\beta \approx 1$);
+count the requests' underlying intents and the variety is far smaller. The right partition is the one that is **sufficient** for the
+regulator's decision in the sense of [Part 2](../part-2-extraction/index.qmd): two disturbances belong to the same class when the
+regulator should respond to them the same way. The paper's partition-refinement procedure, with its three admission gates, is a
+practical search for that quotient.
+
+The same distinction appears on the agent's side. Token-level entropy of a model's output mixes two things: paraphrase (many wordings of
+one answer) and genuine uncertainty about what to do. Farquhar and colleagues' **semantic entropy** samples several answers, clusters them
+by mutual entailment, and computes the entropy over **meanings** rather than strings. In this series' terms, the meaning cluster is a
+sufficient statistic for the policy, and semantic entropy is the entropy of that statistic. The paper's determinism instrument
+$H(R \mid D)$, which operationalises the good regulator theorem, needs the same care: a regulator that answers one disturbance class with
+many wordings of one action is deterministic where it counts.
+
+The paper's **feedback-blindness** test is a mutual information too. It intervenes on the content of an agent's observations and measures
+how much the agent's action distribution changes, $\Phi$, an estimate of $I(\text{observation content}; \text{action})$. On the paper's
+demonstrator $\Phi = 0.55$ bits, about 90 times the resampling-noise floor: the agent's actions do depend on what it is shown. An agent with
+$\Phi \approx 0$ is open-loop whatever its architecture diagram says.
+
+## Detecting a workload that has moved
+
+Estimates of $H(D)$ and $\beta$ assume the disturbance distribution is steady. When it moves, the regulator's model is out of date, and the
+`variety_pricing` package's feedback loop needs to know when to re-estimate and re-price without chattering on noise. That needs a
+distance between the current window of traffic and a reference, and [Part 3](../part-3-geometry/index.qmd) gives a principled one: the
+**Fisher–Rao distance** between categorical distributions,
+
+$$
+d_{FR}(p, q) = 2\arccos\sum_i \sqrt{p_i q_i}.
+$$
+
+Three properties make it the right choice over relative entropy for this job:
+
+- **It is finite when something new appears.** $D(\text{window}\,\|\,\text{reference})$ is infinite as soon as the window contains a class
+  the reference never saw, which in an open world is almost always. $d_{FR}$ is bounded by $\pi$.
+- **It is a metric.** It is symmetric and obeys the triangle inequality, so hysteresis bands and thresholds mean the same thing in every
+  direction.
+- **It is invariant under refinement that loses nothing.** By Čencov's theorem, relabelling classes in a way that preserves the
+  information does not change the distance, so a ledger that refines its partition correctly does not raise a false alarm.
+
+The figure applies it to the stream with a window of 300 events and a reference of the first 600. The threshold for each window comes from
+a **permutation test**: shuffle the pooled reference and window 1,000 times and take the 99th percentile of the distances, which accounts
+for the novelty you expect from sampling alone. The alarm has **hysteresis**: it is raised when the permutation $p$-value falls below 0.01
+and cleared only when it rises above 0.05, so it does not flicker around a single threshold. On the recorded stream, whose generator does
+not change, the alarm never fires (the smallest $p$-value is 0.017). For the lower panel the same stream was altered from event 1,200 on, a
+**synthetic** shift in which coding and health requests become five times as common, raising their share from 7.5% to 29% (a Fisher–Rao
+distance of 0.58 between the two generators). The alarm is raised at event 1,425, once enough of the window lies after the shift, and
+stays raised.
+
+![Fisher–Rao distance between the most recent 300 events and the first 600 (blue), the 99th percentile of the same distance under a permutation null (dashed), and a hysteresis alarm (shaded). Top: the recorded stream, which never alarms. Bottom: the same stream with a synthetic shift in the mix of requests from event 1,200; the alarm is raised at 1,425 and holds.](fig_ledger_drift.png)
+
+## Summary
+
+- Requisite variety in entropy form, $H(E) \ge H(D) - H(R)$, needs $H(D)$, which an operator only sees through a finite log.
+- The data processing inequality caps what the regulator can respond to at what its observation channel carries.
+- Plug-in estimates understate $H(D)$ and overstate coverage at the same time; Good–Turing, Chao1 and Chao–Shen use the singletons to estimate the unseen.
+- Heaps' law $K \propto n^\beta$ gives missing mass $\propto n^{\beta-1}$ and the enumeration elasticity $\eta = 1 - \beta$; in a closed world the local $\beta$ falls.
+- The right unit of variety is a sufficient partition: meaning, not wording; semantic entropy is the agent-side version.
+- The Fisher–Rao distance, a permutation null and a hysteresis band give a drift alarm that is finite under novelty and invariant under faithful refinement.
+
+*Code: [`src/information`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/information): `figs_part4.py`, with the stream extracted from the paper's benchmark log as `ledger_stream.csv` and `ledger_true_dist.csv`. The interactive is `ledger.js` in this post's folder.*
+
+## References
+
+- P. Milne, ["Instrumenting Agent Cybernetics: Open-World Estimation of Requisite Variety in Deployed Agents"](../../papers/instrumenting-agent-cybernetics/index.qmd) (2026), [doi:10.13140/RG.2.2.32031.11681](https://doi.org/10.13140/RG.2.2.32031.11681).
+- W. R. Ashby, [*An Introduction to Cybernetics*](http://pespmc1.vub.ac.be/books/IntroCyb.pdf) (Chapman & Hall, 1956), chapter 11.
+- R. C. Conant, ["The information transfer required in regulatory processes"](https://doi.org/10.1109/TSSC.1969.300226), *IEEE Transactions on Systems Science and Cybernetics* 5, 334 (1969).
+- R. C. Conant and W. R. Ashby, ["Every good regulator of a system must be a model of that system"](https://doi.org/10.1080/00207727008920220), *International Journal of Systems Science* 1, 89 (1970).
+- I. J. Good, ["The population frequencies of species and the estimation of population parameters"](https://doi.org/10.1093/biomet/40.3-4.237), *Biometrika* 40, 237 (1953).
+- W. A. Gale and G. Sampson, ["Good–Turing frequency estimation without tears"](https://doi.org/10.1080/09296179508590051), *Journal of Quantitative Linguistics* 2, 217 (1995).
+- A. Chao, ["Nonparametric estimation of the number of classes in a population"](https://www.jstor.org/stable/4615964), *Scandinavian Journal of Statistics* 11, 265 (1984).
+- A. Chao and T.-J. Shen, ["Nonparametric estimation of Shannon's index of diversity when there are unseen species in sample"](https://doi.org/10.1023/A:1026096204727), *Environmental and Ecological Statistics* 10, 429 (2003).
+- L. Paninski, ["Estimation of entropy and mutual information"](https://doi.org/10.1162/089976603321780272), *Neural Computation* 15, 1191 (2003).
+- S. Farquhar, J. Kossen, L. Kuhn and Y. Gal, ["Detecting hallucinations in large language models using semantic entropy"](https://doi.org/10.1038/s41586-024-07421-0), *Nature* 630, 625 (2024).
+- Wang et al., [arXiv:2605.10754](https://arxiv.org/abs/2605.10754) (2026), the cybernetic framework for foundation agents that the paper builds on.

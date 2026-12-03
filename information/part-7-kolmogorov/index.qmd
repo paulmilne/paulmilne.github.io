@@ -1,0 +1,173 @@
+---
+title: "Information, Part 7: Kolmogorov Complexity"
+subtitle: "Surprise without probability. The information in a single string is the length of the shortest program that prints it: random means incompressible, almost every string is random, and no program can compute the measure. Chaitin's incompleteness theorem, why compressors are fooled by √2, Solomonoff's prior and minimum description length, and chaos as a machine that reads out the digits of its initial condition"
+description: "Part 7 of the Information series. Kolmogorov complexity and the invariance theorem; incompressibility and the counting argument; uncomputability via the Berry paradox; Chaitin's information-theoretic incompleteness and Ω, linked to the GEB series; the relation to Shannon entropy for computable sources; practical compressors as upper bounds and their blind spots; Solomonoff induction, MDL and normalised compression distance; and the logistic map, where the Lyapunov exponent, Kolmogorov–Sinai entropy and compressibility agree, linked to the functional equations of my MSc dissertation."
+image: fig_logistic_entropy.png
+author: "Paul Milne"
+date: "2026-12-02"
+categories: [information theory, kolmogorov complexity, computability, chaos]
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+Every measure in this series so far needs a probability distribution. Surprise is $-\log p$; entropy averages it; Fisher information
+differentiates it. But consider the two strings
+
+```
+0101010101010101010101010101010101010101010101010101010101010101
+1100100100001111110110101010001000100001011010001100001000110100
+```
+
+Under a fair coin they are equally likely, $2^{-64}$ each, so equally surprising. Yet the first is obviously patterned and the second
+looks random. (It is not: it is the first 64 bits of $\pi$ in binary, $11.0010010000111\ldots$) Probability cannot tell them apart. In the 1960s Ray Solomonoff,
+Andrey Kolmogorov and Gregory Chaitin independently found a measure that can: the information in an **individual** object.
+
+## The shortest program
+
+Fix a universal computer $U$ (any programming language able to simulate any other). The **Kolmogorov complexity** of a string $x$ is the
+length of the shortest program that prints it and halts:
+
+$$
+K(x) = \min\{\,|p| : U(p) = x\,\}.
+$$
+
+The first string above has a program of a few dozen bits ("print 01 thirty-two times"); so does the second ("print the first 64 bits of π",
+using one of the short algorithms for $\pi$). A string with no description shorter than itself, whose shortest program is essentially
+"print $x$", has $K(x) \approx |x|$, and is called **incompressible**, or **algorithmically random**.
+
+The definition looks as if it depends on the choice of computer. It barely does.
+
+> **Invariance theorem.** For any two universal computers $U$ and $V$ there is a constant $c_{UV}$ such that $|K_U(x) - K_V(x)| \le c_{UV}$
+> for every string $x$.
+
+*Proof.* $U$ can run an interpreter for $V$, a fixed program of length $c$; prefix it to $V$'s shortest program for $x$. $\blacksquare$
+
+The constant may be large, but it does not grow with $x$, so for long strings $K$ is a property of the string.
+
+## Almost every string is random
+
+Counting settles how many strings can be compressed. There are $2^n$ strings of length $n$ but only $2^0 + 2^1 + \dots + 2^{n-k-1} < 2^{n-k}$
+programs shorter than $n - k$ bits. So fewer than a fraction $2^{-k}$ of strings can be compressed by $k$ bits or more: fewer than one in a
+thousand can be shortened by 10 bits. **Almost all strings are incompressible**, which is why lossless compressors make most inputs
+slightly longer, and why the [encoding explainer](../../explainers/encoding/index.qmd)'s gains come entirely from inputs being
+unrepresentative of "all strings".
+
+## No program computes K
+
+Suppose a program could compute $K(x)$. Then this program would also exist: "find the first string, in order of length, whose complexity
+exceeds $n$, and print it". Its length is about $\log_2 n$ bits plus a constant, to specify $n$, so for large $n$ it prints a string of
+complexity greater than $n$ using far fewer than $n$ bits. Contradiction. This is **Berry's paradox** ("the smallest number not definable in
+under eleven words") made rigorous. $K$ is not computable; it can be approximated from above, by finding shorter and shorter programs, but you
+can never know you have found the shortest.
+
+## Chaitin's incompleteness
+
+Chaitin pushed the argument into logic. Take any consistent formal system strong enough for arithmetic, whose axioms and rules can be written
+down in $L$ bits. Then there is a constant $c$ such that the system **cannot prove** $K(x) > L + c$ for any particular $x$, even though all
+but finitely many strings satisfy it. Otherwise "search through all proofs until you find one that some $x$ has $K(x) > L + c$, and print
+that $x$" would be a program of about $L$ bits printing a string of complexity greater than $L + c$.
+
+This is Gödel's incompleteness theorem seen through information: a formal system cannot certify more complexity than it contains. The
+[GEB series](../../geb/mu-puzzle/index.qmd) works through Hofstadter's account of Gödel; Chaitin's version says that most mathematical
+truths are true for no reason shorter than themselves. His **halting probability** $\Omega$, the probability that a randomly chosen program
+halts, is a well-defined real number whose binary digits are algorithmically random: each one is a mathematical fact with no proof shorter
+than the fact.
+
+## Complexity and entropy
+
+Kolmogorov complexity and Shannon entropy measure different things (one string against a distribution), but for long strings from a
+computable source they agree on average:
+
+$$
+\frac{1}{n}\,\mathbb{E}\bigl[K(X_1 \dots X_n)\bigr] \;\longrightarrow\; H \quad\text{(the entropy rate)}.
+$$
+
+A typical sequence from a source of entropy $H$, in the sense of [Part 1](../part-1-surprise/index.qmd)'s typical set, has complexity close
+to $nH$. Practical compressors (Lempel–Ziv in zlib, the Burrows–Wheeler transform in bzip2, LZMA) are computable **upper bounds** on $K$, and
+for statistically simple sources they get close to the entropy. They fail in an instructive way on strings that are simple but not
+statistically simple. The binary digits of $\sqrt 2$ come from a program of a few hundred bits, and a linear congruential random number
+generator is three numbers and a line of code, yet all three compressors leave both at 1 bit per bit. A compressor finds repeated statistics;
+it does not search for programs, which is exactly the search that cannot be done in general.
+
+![Left: compressing 262,144 independent bits with P(1) = p; LZMA comes closest to the entropy h(p). Right: compressed size of four 262,144-bit strings. A fair coin is incompressible. The binary expansion of √2 and the output of a linear congruential generator have tiny Kolmogorov complexity, but no compressor finds it. A block of 1,000 random bits repeated is compressed almost to its true size.](fig_compression.png)
+
+## Induction, description length and similarity
+
+Solomonoff's original motive was prediction. Weight every hypothesis (every program) by $2^{-|p|}$, so shorter explanations are more
+probable, and predict the next symbol by the weighted vote of all programs consistent with the data so far. **Solomonoff induction** is
+uncomputable, but provably converges to the true distribution for any computable source with a total excess surprise bounded by $K$ of that
+source. It is Occam's razor made quantitative.
+
+The computable descendant is Rissanen's **minimum description length** (MDL) principle: choose the model that minimises the length of the
+model plus the length of the data encoded with it. The model cost is where the $\tfrac{d}{2}\log n$ of [Part 2](../part-2-extraction/index.qmd)
+reappears, and the data cost is the cross-entropy, so MDL trades fit against the number of distinguishable models, the volume measured by the
+Fisher metric of [Part 3](../part-3-geometry/index.qmd).
+
+Compression even gives a similarity measure. The **normalised compression distance**
+
+$$
+\mathrm{NCD}(x, y) = \frac{C(xy) - \min(C(x), C(y))}{\max(C(x), C(y))},
+$$
+
+with $C$ a real compressor, approximates how much easier $y$ is to describe once you know $x$. Cilibrasi and Vitányi used it, with no domain
+knowledge, to cluster genomes into phylogenies, music by composer and texts by language.
+
+## Chaos reads out its initial condition
+
+Section 2.3.5 of my [MSc dissertation](../../papers/rg-critical-phenomena/index.qmd) studies the logistic map $x \mapsto rx(1-x)$ through
+functional equations. It also makes the cleanest example of where the information in a chaotic system comes from.
+
+Record only whether each iterate is above or below $\tfrac12$: a sequence of bits. For $r$ below the Feigenbaum point $r_\infty = 3.5699\ldots$
+the attractor is a periodic cycle, the bit sequence repeats, and its entropy rate is zero. Beyond $r_\infty$ the map is chaotic for most $r$,
+interrupted by periodic windows. At $r = 4$ the map is conjugate to the doubling map $\theta \mapsto 2\theta \bmod 1$ through
+$x = \sin^2(\pi\theta/2)$. That conjugacy is a solution of a Schröder-type functional equation, the subject of section 2.3.3 of the
+dissertation, and in the doubling map each step simply shifts the binary expansion of $\theta$ one place left. The bit sequence **is** the
+binary expansion of the initial condition, read out one digit per step.
+
+So a one-line program produces a sequence that is incompressible at 1 bit per step, and there is no contradiction. The program is short, but
+it needs the initial condition, and an initial condition specified to $n$ bits supplies exactly $n$ bits of output before the computation
+has nothing left to say. Deterministic chaos does not create information; it **extracts** it from ever finer digits of the initial state and
+amplifies it to macroscopic size. The rate of extraction is the **Kolmogorov–Sinai entropy**, which for this map equals the positive
+Lyapunov exponent (Pesin's identity), and a theorem of Brudno's says that the Kolmogorov complexity per step of almost every trajectory equals
+it too.
+
+![Top: the logistic map's attractor against r. Bottom: three measures of its information rate in bits per iteration: the Lyapunov exponent (positive part), the entropy rate of the above/below-½ symbol sequence estimated from blocks of 10, and the LZMA-compressed length of 131,072 symbols. All three are zero in the periodic windows and reach 1 bit per step at r = 4. The compressor is an upper bound and sits above the others.](fig_logistic_entropy.png)
+
+The period-doubling cascade below $r_\infty$ has its own renormalisation group. Feigenbaum showed that rescaling the twice-iterated map
+converges to a universal function $g$ satisfying $g(x) = -\alpha\, g(g(-x/\alpha))$, the functional equation behind section 2.3.7 of the
+dissertation, with the universal constants $\alpha = 2.5029\ldots$ and $\delta = 4.6692\ldots$. The onset of chaos is a critical point, and the
+information rate rises from zero there, much as the Fisher metric of Part 3 rises at the critical point of a magnet.
+
+## Where the series has been
+
+Surprise is $-\log p$, and the length of the shortest program is surprise without $p$. In between, the series has measured how much
+information data carry about what you want to know (Parts 1–2), given the space of distributions a geometry in which critical points and
+relevant directions stand out (Part 3), estimated requisite variety from an agent's logs (Part 4), and followed the same quantities into
+brains (Part 5), heat engines (Part 6) and the limits of proof (this part). The common thread is the logarithm of the
+[first explainer](../../explainers/logarithms/index.qmd): information adds where possibilities multiply.
+
+## Summary
+
+- $K(x)$ is the length of the shortest program printing $x$; it is defined up to an additive constant.
+- Fewer than $2^{-k}$ of all strings compress by $k$ bits: almost all strings are random.
+- $K$ is uncomputable (Berry's paradox), and a formal system of $L$ bits cannot prove any string has complexity much above $L$ (Chaitin).
+- For computable sources, expected complexity per symbol tends to the entropy rate; compressors are upper bounds blind to non-statistical structure.
+- Solomonoff induction and MDL turn complexity into inference; NCD turns compressors into similarity measures.
+- In chaos the trajectory reads out its initial condition: Lyapunov exponent, Kolmogorov–Sinai entropy and complexity rate coincide.
+
+*Code: [`src/information`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/information): `figs_part7.py`.*
+
+## References
+
+- A. N. Kolmogorov, ["Three approaches to the quantitative definition of information"](https://doi.org/10.1080/00207166808803030), *International Journal of Computer Mathematics* 2, 157 (1968; Russian original 1965).
+- R. J. Solomonoff, ["A formal theory of inductive inference. Part I"](https://doi.org/10.1016/S0019-9958(64)90223-2), *Information and Control* 7, 1 (1964).
+- G. J. Chaitin, ["On the length of programs for computing finite binary sequences"](https://doi.org/10.1145/321356.321363), *Journal of the ACM* 13, 547 (1966).
+- G. J. Chaitin, ["Information-theoretic limitations of formal systems"](https://doi.org/10.1145/321832.321839), *Journal of the ACM* 21, 403 (1974).
+- M. Li and P. Vitányi, [*An Introduction to Kolmogorov Complexity and Its Applications*](https://doi.org/10.1007/978-3-030-11298-1), 4th edn (Springer, 2019).
+- J. Rissanen, ["Modeling by shortest data description"](https://doi.org/10.1016/0005-1098(78)90005-5), *Automatica* 14, 465 (1978).
+- R. Cilibrasi and P. M. B. Vitányi, ["Clustering by compression"](https://doi.org/10.1109/TIT.2005.844059), *IEEE Transactions on Information Theory* 51, 1523 (2005).
+- Ya. B. Pesin, ["Characteristic Lyapunov exponents and smooth ergodic theory"](https://doi.org/10.1070/RM1977v032n04ABEH001639), *Russian Mathematical Surveys* 32, 55 (1977).
+- M. J. Feigenbaum, ["Quantitative universality for a class of nonlinear transformations"](https://doi.org/10.1007/BF01020332), *Journal of Statistical Physics* 19, 25 (1978).
+- P. Milne, [*RG Functional Equations & Critical Phenomena in Thermodynamics and Financial Markets*](../../papers/rg-critical-phenomena/index.qmd), MSc dissertation, The Open University.

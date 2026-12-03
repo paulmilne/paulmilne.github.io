@@ -1,0 +1,156 @@
+---
+title: "Information, Part 5: The Free Energy Principle"
+subtitle: "Karl Friston's proposal that living things, brains included, act to minimise a bound on their own surprise. The variational free energy, borrowed from statistical mechanics and identical to the evidence lower bound of machine learning; perception and action as two ways of reducing it; a simulated organism that keeps itself warm and turns out to be an integral controller; and the arguments over whether the principle explains anything"
+description: "Part 5 of the Information series. Helmholtz free energy and the Gibbs–Bogoliubov variational principle; variational free energy as surprise plus a KL divergence, and its identity with the negative ELBO; perception as approximate Bayesian inference and action as changing the world to fit predictions; expected free energy and the information-gain term; a simulated thermoregulating agent whose active inference reduces to integral control, linking to the internal model principle; and the critiques — Markov blankets, falsifiability and the dark room — presented alongside the defence."
+image: fig_free_energy_bound.png
+author: "Paul Milne"
+date: "2026-12-02"
+categories: [information theory, free energy principle, cybernetics, neuroscience]
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+[Part 1](../part-1-surprise/index.qmd) showed that in a Gibbs distribution surprise is energy over temperature, and that the average
+surprise satisfies $F = \langle E\rangle - TS$. In 2005–2010 the neuroscientist Karl Friston proposed turning this identity into a
+principle of biology: any system that keeps itself in a narrow range of states, as every organism must, can be described as minimising
+a **free energy** that bounds its own surprise. The idea is ambitious, mathematically simple at its core, and contested. This part
+explains the core, simulates it, and sets out the argument.
+
+## Free energy in physics
+
+For a system in equilibrium at temperature $T$, the Helmholtz free energy is
+
+$$
+F = -kT\ln Z = \langle E \rangle - TS,
+$$
+
+the quantity whose minimum the system settles into: low energy is favoured, but so is high entropy, with the temperature setting the
+exchange rate. Appendix A of my [MSc dissertation](../../papers/rg-critical-phenomena/index.qmd) sets out the statistical mechanics.
+
+There is also a **variational** form. For any trial distribution $q$ over the microstates,
+
+$$
+F[q] = \langle E \rangle_q - kT\, H[q] \ \ge\ -kT\ln Z,
+$$
+
+with equality only when $q$ is the Gibbs distribution. This is the Gibbs–Bogoliubov inequality, which Feynman used to build mean-field
+theory: pick a tractable family of $q$, minimise $F[q]$ within it, and you get the best approximation to the true equilibrium that the
+family allows. Mean-field theory, the Curie–Weiss model of [Part 3](../part-3-geometry/index.qmd), is this procedure with $q$ restricted to
+independent spins.
+
+## Free energy in inference
+
+Now replace "microstates" by hidden causes $s$, "energy" by $-\ln p(o, s)$ for an observation $o$, and set $kT = 1$. For any belief $q(s)$
+about the causes, the **variational free energy** is
+
+$$
+F[q] = \mathbb{E}_q[-\ln p(o, s)] - H[q] = \underbrace{-\ln p(o)}_{\text{surprise}} + \underbrace{D\bigl(q(s)\,\|\,p(s \mid o)\bigr)}_{\ge 0}.
+$$
+
+Since relative entropy is never negative, **free energy is an upper bound on surprise**, and the gap is how far the belief is from the
+exact Bayesian posterior. Machine learning knows the same quantity under another name: $-F$ is the **evidence lower bound** (ELBO)
+maximised in variational inference and in variational autoencoders.
+
+![Left: for a one-dimensional Gaussian model with observation o = 2, free energy as a function of the mean of the belief q, for three belief variances. It never falls below the surprise −ln p(o), and touches it only at the exact posterior. Right: the gap F − surprise over the mean and log-variance of q, which is the KL divergence from q to the posterior.](fig_free_energy_bound.png)
+
+Surprise itself is usually impossible to compute, because $p(o) = \int p(o, s)\, ds$ requires integrating over every possible cause. Free
+energy needs only the generative model $p(o, s)$ and a belief $q$ that you choose to keep tractable. That is the whole practical point:
+**minimising a computable bound on surprise** instead of the surprise.
+
+## Two ways to reduce surprise
+
+There are two things an agent can change to lower $F$:
+
+- **Perception.** Change the belief $q$. This drives the KL term down and makes $q$ an approximate posterior: perception as approximate
+  Bayesian inference, the "Bayesian brain". Done by gradient descent on prediction errors, it becomes **predictive coding**.
+- **Action.** Change the observation $o$, by acting on the world so that what is sensed is what the model expects. This is **active
+  inference**. A thermostat does not update its belief that the room is at 20 °C; it heats the room until the belief is true.
+
+The second move is what makes the principle cybernetic. If the generative model's prior encodes the states the organism must stay in (a
+body temperature near 37 °C, blood glucose within limits), those are Ashby's **essential variables**, and minimising surprise about them
+is homeostasis. A good regulator, in Conant and Ashby's sense, must be a model of its system; an active-inference agent is built around
+one by construction.
+
+## A simulated organism
+
+The figure gives an agent a one-line generative model: its temperature reading is the true temperature plus noise, and its prior says the
+true temperature is near 37 °C. It updates its belief $m$ by gradient descent on $F$ and its heating effort $a$ by gradient descent on $F$
+through the effect of $a$ on the reading. The world is a body losing heat to its surroundings. At $t = 40$ the surroundings drop from
+20 °C to 5 °C, and at $t = 80$ they recover.
+
+![Top: body temperature under active inference (blue), with the agent's belief (purple), and under a proportional controller with a comparable gain (grey dashed), through a cold snap from t = 40 to 80. Middle: the agent's heating effort. Bottom: free energy, which spikes at each change and is driven back down. Active inference returns the temperature to 37 °C exactly; the proportional controller settles 3 °C low.](fig_active_inference.png)
+
+The agent restores 37 °C exactly, where a proportional controller leaves a permanent 3 °C error. The reason is visible in the update
+rule. The action changes in proportion to the prediction error $o - m$, so the action is the **integral** of that error: active inference
+with this generative model is integral control. Baltieri and Buckley showed in 2019 that PID control in general is active inference with a
+linear generative model. This is the [internal model principle](../../complexity/cybernetics-3-internal-model/index.qmd) of the
+cybernetics series again: to cancel a constant disturbance exactly, the regulator must contain a model of a constant, which is an
+integrator. The free energy formulation does not escape that theorem; it satisfies it.
+
+## Planning and the value of information
+
+For choosing between courses of action, active inference minimises the **expected free energy** of their predicted outcomes. It splits
+into two terms:
+
+$$
+G = \underbrace{D\bigl(q(o \mid \pi)\,\|\,p_{\text{pref}}(o)\bigr)}_{\text{risk}} + \underbrace{\mathbb{E}_{q}\bigl[H[p(o \mid s)]\bigr]}_{\text{ambiguity}},
+$$
+
+or equivalently a pragmatic term (reach preferred outcomes) minus an **epistemic** term, the expected information gain about hidden
+states. That information gain is the expected Bayesian surprise of [Part 1](../part-1-surprise/index.qmd), the mutual information
+between hidden state and observation. The agent is drawn to observations that will change its mind. This is the principle's answer to
+the **dark room problem**: why doesn't a surprise-minimiser sit in a dark, silent room? Because its priors expect food, warmth and
+company, a dark room soon becomes very surprising, and because uncertainty about the world carries expected free energy of its own.
+
+In the vocabulary of [Part 4](../part-4-agent-cybernetics/index.qmd) and of Beer's
+[Viable System Model](../../complexity/cybernetics-4-viable-system/index.qmd), perception **amplifies** the regulator's variety (a
+richer model of the disturbance) and action **attenuates** the disturbance (fewer states reach the essential variables). Free energy
+puts both under one objective.
+
+## Is it a theory?
+
+The principle has strong supporters and serious critics, and the disagreement is partly about what kind of claim it makes.
+
+**The case for.** It unifies perception, learning and action under one variational objective; it connects to well-tested ideas
+(predictive coding in the cortex, Bayesian models of perception, the ELBO in machine learning, optimal control); it has produced
+concrete models of neural circuits and behaviour; and it gives a principled account of exploration through the epistemic term. Friston
+and colleagues present it as a **principle**, like Hamilton's principle of least action: not itself falsifiable, but a framework within
+which specific, falsifiable process theories are built.
+
+**The case against.** Critics answer that a principle general enough to describe any system that persists explains none in particular.
+Colombo and Wright argue it is not clear what empirical work the principle does beyond the specific models built under it. Bruineberg and
+colleagues argue that the **Markov blankets** at the heart of the formal derivation (the statistical boundary separating a system's
+internal states from the outside) are used in two incompatible senses, a technical tool of inference and a claimed real boundary of an
+organism, and that the slide between them does unearned work. Aguilera and colleagues examined the physics directly and found that the
+conditions under which the main results hold are rarely met by realistic dynamical systems. And the equivalence with control theory that
+the simulation shows can be read either way: as evidence that the principle captures something real about regulation, or as evidence
+that it re-describes known control engineering in new vocabulary.
+
+What is not contested is the mathematics of the first half of this post. Free energy bounds surprise, minimising it does approximate
+inference, and a regulator that acts to make its predictions true behaves as a controller with an internal model.
+
+## Summary
+
+- Variational free energy $F[q] = -\ln p(o) + D(q\,\|\,p(s \mid o))$ bounds surprise; it is the Helmholtz free energy's variational form with energy $= -\ln p(o, s)$, and minus the ELBO.
+- Perception lowers $F$ by improving beliefs; action lowers it by changing observations to match predictions.
+- With a prior over essential variables, minimising $F$ is homeostasis; in a simple linear model it is integral control, as the internal model principle requires.
+- Expected free energy adds an information-gain term: expected Bayesian surprise, the value of an observation.
+- Whether the principle is a theory or a framework is disputed: Markov blankets, falsifiability and the physical assumptions are the main critiques.
+
+*Code: [`src/information`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/information): `figs_part5.py`.*
+
+## References
+
+- K. Friston, ["The free-energy principle: a unified brain theory?"](https://doi.org/10.1038/nrn2787), *Nature Reviews Neuroscience* 11, 127 (2010).
+- K. J. Friston, J. Daunizeau, J. Kilner and S. J. Kiebel, ["Action and behavior: a free-energy formulation"](https://doi.org/10.1007/s00422-010-0364-z), *Biological Cybernetics* 102, 227 (2010).
+- T. Parr, G. Pezzulo and K. J. Friston, [*Active Inference: The Free Energy Principle in Mind, Brain, and Behavior*](https://doi.org/10.7551/mitpress/12441.001.0001) (MIT Press, 2022, open access).
+- C. L. Buckley, C. S. Kim, S. McGregor and A. K. Seth, ["The free energy principle for action and perception: a mathematical review"](https://doi.org/10.1016/j.jmp.2017.09.004), *Journal of Mathematical Psychology* 81, 55 (2017).
+- M. Baltieri and C. L. Buckley, ["PID control as a process of active inference with linear generative models"](https://doi.org/10.3390/e21030257), *Entropy* 21, 257 (2019).
+- D. M. Blei, A. Kucukelbir and J. D. McAuliffe, ["Variational inference: a review for statisticians"](https://doi.org/10.1080/01621459.2017.1285773), *Journal of the American Statistical Association* 112, 859 (2017).
+- D. P. Kingma and M. Welling, ["Auto-encoding variational Bayes"](https://arxiv.org/abs/1312.6114), arXiv:1312.6114 (2013).
+- M. Colombo and C. Wright, ["First principles in the life sciences: the free-energy principle, organicism, and mechanism"](https://doi.org/10.1007/s11229-018-01932-w), *Synthese* 198, 3463 (2021).
+- J. Bruineberg, K. Dołęga, J. Dewhurst and M. Baltieri, ["The Emperor's New Markov Blankets"](https://doi.org/10.1017/S0140525X21002351), *Behavioral and Brain Sciences* 45, e183 (2022).
+- M. Aguilera, B. Millidge, A. Tschantz and C. L. Buckley, ["How particular is the physics of the free energy principle?"](https://doi.org/10.1016/j.plrev.2021.11.001), *Physics of Life Reviews* 40, 24 (2022).
+- P. Milne, [*RG Functional Equations & Critical Phenomena in Thermodynamics and Financial Markets*](../../papers/rg-critical-phenomena/index.qmd), MSc dissertation, The Open University.
