@@ -1,0 +1,208 @@
+---
+title: "GEB, Part 7: BlooP, FlooP and GlooP"
+subtitle: "Three imaginary programming languages: one whose loops are bounded before they start, one whose loops may run for ever, and one more powerful than both that cannot exist. Primitive recursion, Hofstadter's diagonal, Ackermann's function, the halting problem, and Lean's own line between them"
+description: "Chapter XIII of Gödel, Escher, Bach on what can be computed. BlooP programs always stop and compute exactly the primitive recursive functions; FlooP adds unbounded loops and can compute anything computable, at the price of programs that may never halt. Hofstadter's diagonal argument (Bluediag), Ackermann's function, the Collatz-style WONDROUS? program, the halting problem as a diagonal argument, the Church–Turing thesis, and Lean's distinction between terminating definitions and partial ones."
+author: "Paul Milne"
+date: "2026-11-18"
+categories: [logic, computability, recursion, lean, hofstadter, GEB]
+image: thumbnail.png
+resources:
+  - bloop.js
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+[Part 6](../godel-numbering/index.qmd) relied on a claim: that checking whether a number codes a proof of a given
+statement is a *bounded* task, one whose length can be worked out before it starts. Chapter XIII of *Gödel, Escher,
+Bach*, "BlooP and FlooP and GlooP", makes that idea precise by inventing two small programming languages and
+showing exactly what each can and cannot do. Along the way it reaches the halting problem and the Church–Turing
+thesis, and it explains why Gödel's construction works for every formal system strong enough to check its own proofs.
+
+## BlooP: loops with a bound
+
+**BlooP** (Bounded loop) has procedures, cells for storing numbers, arithmetic, IF tests and exactly one kind of
+loop: `LOOP AT MOST N TIMES`, where N is computed *before* the loop starts. A loop can be left early, but never run
+past its bound. Here is Hofstadter's factorial procedure in BlooP:
+
+```
+DEFINE PROCEDURE "FACTORIAL" [N]:
+BLOCK 0: BEGIN
+  OUTPUT ⇐ 1;
+  CELL(0) ⇐ 1;
+  LOOP AT MOST N TIMES:
+  BLOCK 1: BEGIN
+    OUTPUT ⇐ OUTPUT × CELL(0);
+    CELL(0) ⇐ CELL(0) + 1;
+  BLOCK 1: END;
+BLOCK 0: END.
+```
+
+Because every loop has a bound fixed in advance, and procedures can only call procedures already defined, every BlooP
+program stops on every input. Hofstadter calls such a test a *terminator*: it is guaranteed to give a yes or a no.
+Addition, multiplication, powers, factorials, "is N prime?", "is N a perfect number?" are all BlooP-computable. So is
+TNT-PROOF-PAIR: to check a claimed proof you only need to look at each of its lines once, and the number of lines is
+bounded by the size of its code. That is what made Gödel's construction possible.
+
+The functions BlooP computes are the **primitive recursive** functions, the class Gödel used in 1931. A language with
+only bounded loops was studied formally by Albert Meyer and Dennis Ritchie, whose LOOP programs compute exactly the
+primitive recursive functions ([Meyer and Ritchie, 1967](https://doi.org/10.1145/800196.806014)).
+
+## FlooP: loops without one
+
+**FlooP** (Free loop) adds the `MU-LOOP`, which runs until something inside it says QUIT. Now there are programs whose
+running time nobody can predict. Hofstadter's example is the test for "wondrous" numbers, the ones that eventually reach
+1 if you halve them when even and triple and add one when odd:
+
+```
+DEFINE PROCEDURE "WONDROUS?" [N]:
+BLOCK 0: BEGIN
+  CELL(0) ⇐ N;
+  MU-LOOP:
+  BLOCK 1: BEGIN
+    IF CELL(0) = 1, THEN: QUIT BLOCK 1;
+    IF EVEN? [CELL(0)], THEN: CELL(0) ⇐ CELL(0) / 2;
+    ELSE: CELL(0) ⇐ 3 × CELL(0) + 1;
+  BLOCK 1: END;
+  OUTPUT ⇐ YES;
+BLOCK 0: END.
+```
+
+(The ELSE line is a small liberty with Hofstadter's syntax.) The program stops only if N is wondrous. Every number
+anyone has tried is, but nobody has proved that every number is: this is the Collatz conjecture
+([Lagarias, 1985](https://doi.org/10.2307/2322189)). So nobody knows whether WONDROUS? is a terminator. No bound can
+be written in front of the loop, because nobody knows one.
+
+![Number of passes through the MU-LOOP of WONDROUS? before it stops, for every N up to 10,000. The pattern is irregular: 27 needs 111 passes and climbs as high as 9,232 on the way, while the longest run below 10,000 is 261 passes, for N = 6,171.](fig_wondrous.png){fig-alt="A scatter plot of stopping times against N from 1 to 10,000. The points form a dense irregular band rising slowly from near zero to about 50 to 250, with two annotated points: N = 27 at 111 and N = 6,171 at 261."}
+
+The interactive runs the programs. The BlooP ones report their bound before they start; WONDROUS? can only report what
+happened.
+
+```{ojs}
+//| echo: false
+bloopView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("bloop.js", document.baseURI).href);
+  mod.mount(host);
+  return host;
+}
+```
+
+## Is FlooP really stronger? The diagonal
+
+Is there anything FlooP can compute that BlooP cannot, among functions that always stop? Hofstadter answers with a
+**diagonal argument**. BlooP programs can be listed in order (by length, then alphabetically), and the list can be
+generated mechanically, keeping only those that take one input and give one output. Call the $N$-th one
+Blueprogram{#N}. Now define
+
+$$\text{Bluediag}[N] = 1 + \text{Blueprogram}\{\#N\}[N].$$
+
+Bluediag always stops, since each BlooP program does, and it can be computed by a FlooP program that generates the
+list and runs the $N$-th entry. But it differs from Blueprogram{#0} at input 0, from Blueprogram{#1} at input 1 and
+so on, so it is not on the list. It is a computable function that always stops but that no BlooP program computes.
+The second panel shows the idea on a short list.
+
+The same move is Cantor's proof that the real numbers cannot be listed
+([Wikipedia: Cantor's diagonal argument](https://en.wikipedia.org/wiki/Cantor%27s_diagonal_argument)), and it is the
+skeleton of Gödel's proof: G is built to disagree with every possible proof of itself.
+
+A natural example of a function beyond BlooP came earlier. Wilhelm Ackermann defined, in 1928, a function that always
+stops but grows faster than any primitive recursive function
+([Ackermann, 1928](https://doi.org/10.1007/BF01459088)). In the simpler two-argument form later given by Rózsa Péter and Raphael Robinson,
+
+$$A(0, n) = n + 1,\quad A(m+1, 0) = A(m, 1),\quad A(m+1, n+1) = A(m, A(m+1, n)).$$
+
+Row by row it is $n + 1$, $n + 2$, $2n + 3$, $2^{n+3} - 3$, and then a tower of $n + 3$ twos, minus 3.
+$A(4, 2)$ already has 19,729 digits. The third panel computes it.
+
+## The halting problem
+
+Could a FlooP program decide, for any FlooP program and input, whether it will halt? That would turn FlooP's risky
+loops back into safe ones. The diagonal says no. List the FlooP programs as Redprogram{#0}, Redprogram{#1}, … and
+suppose a terminator could tell which halt. Then
+
+$$\text{Reddiag}[N] = 1 + \text{Redprogram}\{\#N\}[N]\quad\text{(or 0 if Redprogram\{\#N\} does not halt on N)}$$
+
+would be a FlooP program that always stops and differs from every FlooP program, including itself. That is a
+contradiction, so no such halting test exists. This is Turing's theorem of 1936 in Hofstadter's dress
+([Turing, 1936](https://doi.org/10.1112/plms/s2-42.1.230)). It is the uncomputable "ground" promised in
+[Part 3](../figure-and-ground/index.qmd): the halting programs can be listed, but the non-halting ones cannot.
+
+## GlooP: a language that does not exist
+
+Could there be a third language, **GlooP**, that computes even more than FlooP, perhaps by somehow answering the
+halting question? Hofstadter's answer is that nobody has found one, and there is good reason to think nobody will.
+Every reasonable definition of "mechanical computation" proposed in the 1930s, Church's lambda calculus, Gödel and
+Herbrand's recursive functions and Turing's machines, turned out to compute exactly the same functions as each other,
+and as FlooP. The **Church–Turing thesis** says that this class is computation itself
+([Church, 1936](https://doi.org/10.2307/2371045);
+[Stanford Encyclopedia of Philosophy: the Church–Turing thesis](https://plato.stanford.edu/entries/church-turing/)).
+It is a thesis, not a theorem, because "mechanical" is not a mathematical term. But it is why GlooP is a joke rather
+than a research programme. The complexity classes that sit inside FlooP, such as P and NP, are in
+[Computational Complexity](/complexity/computational-complexity/).
+
+## Lean draws the same line
+
+A proof assistant has to care about all of this, because a function that does not terminate could be used to "prove"
+anything. [Lean 4](https://lean-lang.org) accepts an ordinary `def` only when it can see that every recursive call
+gets smaller. It is more generous than BlooP: it accepts Ackermann's function, whose arguments shrink in the
+lexicographic order on pairs, even though no bounded-loop program computes it. For WONDROUS?, Lean offers only
+`partial def`: it will run the function, but it will prove nothing about it.
+
+```lean
+/-- Hofstadter's diagonal: f n n + 1 differs from every function on the list. -/
+def bluediag (f : Nat → Nat → Nat) (n : Nat) : Nat := f n n + 1
+
+theorem bluediag_new (f : Nat → Nat → Nat) (i : Nat) : bluediag f ≠ f i := by
+  intro h
+  have := congrFun h i
+  simp [bluediag] at this
+
+/-- Accepted: each call decreases (m, n) in the lexicographic order. -/
+def ack : Nat → Nat → Nat
+  | 0, n => n + 1
+  | m + 1, 0 => ack m 1
+  | m + 1, n + 1 => ack m (ack (m + 1) n)
+termination_by m n => (m, n)
+
+/-- Only as `partial`: nobody knows that it stops for every n. -/
+partial def wondrousSteps (n : Nat) (steps : Nat := 0) : Nat :=
+  if n ≤ 1 then steps
+  else if n % 2 = 0 then wondrousSteps (n / 2) (steps + 1)
+  else wondrousSteps (3 * n + 1) (steps + 1)
+
+#eval wondrousSteps 27   -- 111
+```
+
+`bluediag_new` is the whole diagonal argument: if `bluediag f` equalled the $i$-th function on the list, they would
+agree at input $i$, where one value is one more than the other. The file
+[`src/geb/BlooP.lean`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/geb/BlooP.lean) also proves
+Cantor's version for yes/no functions.
+
+## Where this goes
+
+Chapters X to XII and XX of the book turn from what machines can compute to what minds are. But first the book's other
+two strands. [Part 8](../canons-and-loops/index.qmd) takes Bach's canons and Escher's prints and asks what they share
+with Gödel's sentence: structures that return, transformed, to where they started.
+
+*The figure script and the Lean file are in [`src/geb`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/geb).*
+
+## References
+
+- D. R. Hofstadter, *Gödel, Escher, Bach: an Eternal Golden Braid*, Basic Books (1979; 20th-anniversary edition
+  1999), chapter XIII, "BlooP and FlooP and GlooP" ([Wikipedia](https://en.wikipedia.org/wiki/G%C3%B6del,_Escher,_Bach)).
+- W. Ackermann, "Zum Hilbertschen Aufbau der reellen Zahlen", *Mathematische Annalen* 99, 118–133 (1928),
+  [doi:10.1007/BF01459088](https://doi.org/10.1007/BF01459088).
+- A. Church, "An unsolvable problem of elementary number theory", *American Journal of Mathematics* 58(2), 345–363
+  (1936), [doi:10.2307/2371045](https://doi.org/10.2307/2371045).
+- A. M. Turing, "On computable numbers, with an application to the Entscheidungsproblem", *Proceedings of the London
+  Mathematical Society* s2-42(1), 230–265 (1936), [doi:10.1112/plms/s2-42.1.230](https://doi.org/10.1112/plms/s2-42.1.230).
+- A. R. Meyer and D. M. Ritchie, "The complexity of loop programs", *Proceedings of the 22nd ACM National Conference*,
+  465–469 (1967), [doi:10.1145/800196.806014](https://doi.org/10.1145/800196.806014).
+- J. C. Lagarias, "The 3x + 1 problem and its generalizations", *American Mathematical Monthly* 92(1), 3–23 (1985),
+  [doi:10.2307/2322189](https://doi.org/10.2307/2322189).
+- B. J. Copeland, ["The Church–Turing thesis"](https://plato.stanford.edu/entries/church-turing/), *Stanford
+  Encyclopedia of Philosophy*.
+- Wikipedia, [Cantor's diagonal argument](https://en.wikipedia.org/wiki/Cantor%27s_diagonal_argument) and
+  [Primitive recursive function](https://en.wikipedia.org/wiki/Primitive_recursive_function).

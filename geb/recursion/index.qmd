@@ -1,0 +1,165 @@
+---
+title: "GEB, Part 4: Recursion"
+subtitle: "Stacks, grammars that contain themselves, a tree built from the golden ratio, and a sequence so simple to state that nobody can prove it is defined. Hofstadter's recursive sequences, explored and plotted, with Lean refusing a definition until it is shown to terminate"
+description: "Chapter V of Gödel, Escher, Bach on recursive structures and processes: pushing and popping a stack, recursive transition networks for English noun phrases, Hofstadter's G, H and married F and M sequences, Diagram G and its Fibonacci levels, and the chaotic Q sequence. An interactive explorer for all of them, and a Lean definition of G that needs a termination proof."
+author: "Paul Milne"
+date: "2026-11-15"
+categories: [logic, recursion, sequences, lean, hofstadter, GEB]
+image: thumbnail.png
+resources:
+  - recursion.js
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+[Part 3](../figure-and-ground/index.qmd) built a sequence out of its own gaps. Chapter V of *Gödel, Escher, Bach*,
+"Recursive Structures and Processes", takes the idea of a thing defined in terms of itself and follows it through
+language, music, physics and arithmetic. The point Hofstadter keeps returning to is that a recursive definition is
+not circular, provided each use of the thing being defined is simpler than the last. Telling the two apart is the
+whole difficulty, and the chapter ends with a sequence where nobody yet knows how to tell.
+
+## Stories inside stories
+
+The dialogue before the chapter, "Little Harmonic Labyrinth", is a story in which the characters start reading a
+story, whose characters start another story, and so on. To keep track you need what programmers call a **stack**.
+Starting a new story **pushes** your place in the current one onto the stack; finishing a story **pops** it off and
+returns you to where you were. Hofstadter borrows the words directly. The same mechanism lets a computer call a
+procedure from inside itself, and lets a listener follow a piece of music that modulates to a new key and,
+eventually, back again.
+
+## Grammars that contain themselves
+
+Hofstadter's first worked example is English grammar, drawn as **recursive transition networks** (RTNs), a notation
+for parsing developed by William Woods ([Woods, 1970](https://doi.org/10.1145/355598.362773)). An ORNATE NOUN is an
+article, some adjectives and a noun: "the golden crab". A FANCY NOUN is an ORNATE NOUN that may be followed by a
+preposition and another FANCY NOUN, or by "that" or "which", a verb and another FANCY NOUN. The network for FANCY
+NOUN calls itself.
+
+The definition is not circular, because each inner FANCY NOUN is a strictly shorter piece of the phrase. A
+recursive definition works when it bottoms out: here, at an ORNATE NOUN with nothing after it. The third panel of the
+explorer below generates phrases from these networks, underlining each level of nesting and showing the pushes and
+pops on the stack.
+
+## Sequences that refer to themselves
+
+The most famous part of the chapter is a set of integer sequences, each defined by its own earlier values. The
+Fibonacci numbers are the familiar case: each is the sum of the two before. Hofstadter's sequences nest the
+recursion: the sequence is evaluated *at its own values*.
+
+| Sequence | Definition | Growth |
+|---|---|---|
+| G | $G(0) = 0$, $G(n) = n - G(G(n-1))$ | $G(n) = \lfloor (n+1)/\varphi \rfloor$, so $G(n)/n \to 1/\varphi \approx 0.618$ |
+| H | $H(0) = 0$, $H(n) = n - H(H(H(n-1)))$ | $H(n)/n \to 0.6823\ldots$, the real root of $x^3 + x - 1 = 0$ |
+| F and M | $F(0) = 1$, $M(0) = 0$, $F(n) = n - M(F(n-1))$, $M(n) = n - F(M(n-1))$ | both $\to n/\varphi$ |
+| Q | $Q(1) = Q(2) = 1$, $Q(n) = Q(n - Q(n-1)) + Q(n - Q(n-2))$ | wanders around $n/2$ |
+
+Here $\varphi = (1 + \sqrt 5)/2$ is the golden ratio. F and M are Hofstadter's "married" functions: each is defined
+using the other. The values are in the OEIS as [A005206](https://oeis.org/A005206) (G),
+[A005374](https://oeis.org/A005374) (H), [A005378](https://oeis.org/A005378) and [A005379](https://oeis.org/A005379)
+(F and M) and [A005185](https://oeis.org/A005185) (Q).
+
+![Left: G, H, F and M for n up to 60, each climbing at a steady rate; the dotted line is n/φ. Right: Q(n) − n/2 for n up to 100,000 on a logarithmic axis. The deviations come in bursts that roughly double in length each time.](fig_sequences.png){fig-alt="Two charts. Left: four step functions rising almost in parallel, H a little steeper than the others. Right: Q(n) minus n/2, near zero up to about 1,000, then oscillating in growing bursts that reach about plus or minus 4,000 near n = 100,000."}
+
+I computed all of them to $n = 100{,}000$ (script in the repository). $G$ matches the golden-ratio formula exactly at
+every one of those values. $H(n)/n$ is 0.68233, matching the root of $x^3 + x - 1$ to five places. $F$ and $M$ are
+almost the same sequence: in the first 60 values they differ only at $n = 1, 2, 4, 7, 12, 20, 33$ and 54, each one
+less than a Fibonacci number.
+
+## Diagram G
+
+Hofstadter draws $G$ as a tree, **Diagram G**, in which each number $n$ sits directly above $G(n)$. Because $G$
+grows by 0 or 1 at each step, every node has either one branch above it or two, and the tree repeats its own shape at
+every scale. Count the nodes on each level from the root and you get the Fibonacci numbers 1, 1, 2, 3, 5, 8, 13, …,
+which is where the golden ratio in the formula comes from.
+
+```{ojs}
+//| echo: false
+recView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("recursion.js", document.baseURI).href);
+  mod.mount(host);
+  return host;
+}
+```
+
+## The Q sequence
+
+The Q sequence looks tame for its first few dozen terms: 1, 1, 2, 3, 3, 4, 5, 5, 6, 6, 6, 8, 8, 8, 10, 9, 10, 11, …
+It stays near $n/2$, but it is not monotone, and the plot shows the deviations growing in irregular bursts. Klaus
+Pinn found that the sequence is organised into "generations", the $k$-th with $2^k$ members, whose terms mostly have
+their "parents" in the generation before, while the behaviour inside each generation looks chaotic ([Pinn, 1998](https://arxiv.org/abs/chao-dyn/9803012)).
+
+Worse, nobody has proved that Q is defined for every $n$. To compute $Q(n)$ you look up $Q(n - Q(n-1))$, and that
+only makes sense if $Q(n-1) < n$. If $Q$ ever grew as fast as $n$, the definition would reach back before the start
+and collapse. Computation has found no sign of this, far beyond the 100,000 terms plotted here, but no proof is known
+([Wikipedia: Hofstadter sequence](https://en.wikipedia.org/wiki/Hofstadter_sequence)). This is Hofstadter's point
+about recursion made sharp: a recursive definition is legitimate only if it bottoms out, and for Q we cannot show
+that it does.
+
+## Lean will not accept G without a proof
+
+A proof assistant has to decide for itself whether a recursive definition bottoms out, because a definition that does
+not could be used to prove anything. [Lean 4](https://lean-lang.org) accepts a recursion when the argument of every
+recursive call is smaller than the original, by a measure it can check
+([Theorem Proving in Lean 4: induction and recursion](https://lean-lang.org/theorem_proving_in_lean4/induction_and_recursion.html)).
+
+For Fibonacci that is automatic. For $G$ it is not, because $G(n)$ calls $G$ at the value $G(n-1)$, and nothing in
+the definition says that value is less than $n$. The fix is to make $G$ return its value together with a proof that
+the value is at most $n$, and then use that bound to justify the inner call:
+
+```lean
+def G : (n : Nat) → {m : Nat // m ≤ n}
+  | 0 => ⟨0, Nat.le_refl 0⟩
+  | n + 1 =>
+    match G n with
+    | ⟨a, ha⟩ =>
+      have inner := G a          -- allowed because a ≤ n < n + 1
+      ⟨n + 1 - inner.1, Nat.sub_le _ _⟩
+termination_by n => n
+decreasing_by all_goals omega
+
+def g (n : Nat) : Nat := (G n).1
+
+theorem g_le (n : Nat) : g n ≤ n := (G n).2
+
+theorem g_succ (n : Nat) : g (n + 1) = n + 1 - g (g n) := by
+  unfold g; rw [G]
+
+#eval (List.range 21).map g   -- [0, 1, 1, 2, 3, 3, 4, 4, 5, 6, 6, 7, 8, 8, 9, 9, 10, 11, 11, 12, 12]
+```
+
+The proof obligations are the two recursive calls: $n < n + 1$, and $a < n + 1$ given $a \le n$. Lean's `omega`
+tactic discharges both. `g_succ` then confirms that the function is the one Hofstadter defined. The bound
+$G(n) \le n$ is the "bottoming out" made explicit: it is exactly what Hofstadter's prose argument needs, and Lean
+insists on seeing it.
+
+For Q no such bound is known, so Lean cannot be given a plain definition. The repository file
+[`src/geb/Recursion.lean`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/geb/Recursion.lean) instead
+defines Q with a step count, returning nothing if a lookup would fall off the start of the sequence. It produces the
+first 20 values correctly; whether it ever returns nothing for a large enough step count is the open question.
+
+## Where this goes
+
+Recursion runs through the rest of the book. Typographical Number Theory, in [Part 5](../typographical-number-theory/index.qmd),
+defines addition and multiplication recursively, and that is why proving even $0 + a = a$ needs induction. Gödel's
+construction in [Part 6](../godel-numbering/index.qmd) is a recursion that refers to itself through numbers. And
+[Part 7](../bloop-floop/index.qmd) asks which recursions are guaranteed to finish, and which are not.
+
+*The figure script and the Lean file are in [`src/geb`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/geb).*
+
+## References
+
+- D. R. Hofstadter, *Gödel, Escher, Bach: an Eternal Golden Braid*, Basic Books (1979; 20th-anniversary edition
+  1999), "Little Harmonic Labyrinth" and chapter V, "Recursive Structures and Processes"
+  ([Wikipedia](https://en.wikipedia.org/wiki/G%C3%B6del,_Escher,_Bach)).
+- W. A. Woods, "Transition network grammars for natural language analysis", *Communications of the ACM* 13(10),
+  591–606 (1970), [doi:10.1145/355598.362773](https://doi.org/10.1145/355598.362773).
+- K. Pinn, "Order and chaos in Hofstadter's Q(n) sequence", *Complexity* 4(3), 41–46 (1999);
+  [arXiv:chao-dyn/9803012](https://arxiv.org/abs/chao-dyn/9803012) (1998).
+- OEIS Foundation, [A005206](https://oeis.org/A005206), [A005374](https://oeis.org/A005374),
+  [A005378](https://oeis.org/A005378), [A005379](https://oeis.org/A005379) and [A005185](https://oeis.org/A005185).
+- Wikipedia, [Hofstadter sequence](https://en.wikipedia.org/wiki/Hofstadter_sequence).
+- J. Avigad, L. de Moura, S. Kong and S. Ullrich, *Theorem Proving in Lean 4*,
+  [Induction and Recursion](https://lean-lang.org/theorem_proving_in_lean4/induction_and_recursion.html).

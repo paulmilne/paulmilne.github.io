@@ -1,0 +1,227 @@
+---
+title: "GEB, Part 3: Figure and Ground"
+subtitle: "Some sets can be listed but their complements cannot. Hofstadter's figure-figure puzzle, why the primes are a figure as well as a ground, and Post's theorem that a set is decidable exactly when it and its complement can both be listed, checked in Lean"
+description: "Chapter III of Gödel, Escher, Bach borrows figure and ground from art and asks whether the non-theorems of a formal system are themselves the theorems of another. The figure-figure sequence, composites and primes as two formal systems, recursively enumerable and recursive sets, Post's theorem as a race between two lists, a Lean proof of the race's correctness, and the existence of figures whose ground is not a figure."
+author: "Paul Milne"
+date: "2026-11-14"
+categories: [logic, formal systems, computability, lean, hofstadter, GEB]
+image: thumbnail.png
+resources:
+  - ff.js
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+[Part 1](../mu-puzzle/index.qmd) found that the MIU system cannot produce MU, and [Part 2](../pq-system/index.qmd)
+found a system whose theorems are exactly the true sums. Both questions were about which strings a system can
+reach. Chapter III of *Gödel, Escher, Bach*, "Figure and Ground", turns the question round: what about the strings
+it cannot reach?
+
+## Figure and ground
+
+In a drawing, the **figure** is the shape the artist drew and the **ground** is the space left over. Usually the
+ground is shapeless. In the Rubin vase, the ground is a shape too: look one way and you see a vase, look the other
+and you see two faces ([Wikipedia: Rubin vase](https://en.wikipedia.org/wiki/Rubin_vase)). M. C. Escher made a
+career of such drawings: in his tilings of the plane by birds, fish and lizards, the gaps between one set of
+creatures are exactly the next set ([M. C. Escher Foundation: symmetry](https://mcescher.com/gallery/symmetry/)).
+Hofstadter calls a figure whose ground is also a figure in its own right a *recursive* figure.
+
+The analogy for formal systems is direct. The theorems of a system are its figure: the rules draw them one at a
+time. The non-theorems are the ground. Hofstadter's question is whether the ground of a formal system is always the
+figure of some other formal system. If it is, then for any string we could run both systems and wait: the string
+will turn up in one list or the other.
+
+## A puzzle: the figure-figure sequence
+
+Hofstadter sets a puzzle in the chapter. Here is the start of a sequence:
+
+$$1,\ 3,\ 7,\ 12,\ 18,\ 26,\ 35,\ 45,\ 56,\ 69,\ \dots$$
+
+What is the rule? The answer is in the ground. The numbers missing from the sequence are 2, 4, 5, 6, 8, 9, 10, 11,
+13, … and those are exactly the differences between successive terms: 3 − 1 = 2, 7 − 3 = 4, 12 − 7 = 5 and so on.
+The figure is built from its own ground. Written out, with $R$ for the sequence and $S$ for its gaps,
+
+$$R(1) = 1,\qquad S(1) = 2,\qquad R(n) = R(n-1) + S(n-1),$$
+
+and $S(n)$ is the smallest positive integer not already used by either sequence. The two together use every
+positive integer exactly once ([OEIS A005228](https://oeis.org/A005228) and [A030124](https://oeis.org/A030124)).
+
+![The integers 1 to 400 laid out in rows of 20. The figure-figure sequence R is dark; its ground S, which is also its list of differences, is light.](fig_grid.png){fig-alt="A 20 by 20 grid of the numbers 1 to 400. A few squares are dark blue: 1, 3, 7, 12, 18, 26, 35, 45, 56, 69 and so on, growing further apart. All the others are pale."}
+
+Since the gaps $S(n)$ are roughly $n$, their running total $R(n)$ grows roughly like $n^2/2$, and so the figure
+thins out while the ground fills almost everything. Counting how many $R$ values lie below a number $x$ gives about
+$\sqrt{2x}$, and that is how far $S(n)$ runs ahead of $n$.
+
+![Left: R(n) grows like n²/2, with a correction of (2√2/3) n^{3/2} from the gaps running ahead of n. Right: S(n) − n, the number of R values that S has had to skip, follows √(2n).](fig_growth.png){fig-alt="Two line charts. Left: R(n) for n up to 60 rising to about 2,100, close to a curve n squared over 2 plus a correction. Right: S(n) minus n rising as a step function to about 48 at n = 1,400, just below the curve square root of 2n."}
+
+## Composites, primes and two formal systems
+
+Chapter III's main example is arithmetic. Hofstadter first builds a small system that produces multiplications,
+then adds a rule that turns any product $a \times b$ with $a, b \ge 2$ into a theorem C$x$, "$x$ is composite". The
+composites are now a figure: a formal system draws them.
+
+The primes are the ground, together with 1. Can they be drawn directly too? Hofstadter shows that they can, with a
+system built on a relation "does not divide": a number $z$ is prime if no number from 2 up to $z - 1$ divides it,
+and each "does not divide" can itself be derived mechanically. So the primes are a figure as well. Composites and
+primes are a figure-figure pair, like Escher's birds and fish.
+
+The interactive shows three such pairs. Click any number to see the certificate that puts it in the figure or the
+ground.
+
+```{ojs}
+//| echo: false
+ffView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("ff.js", document.baseURI).href);
+  mod.mount(host);
+  return host;
+}
+```
+
+The third pair is sums of two squares. Fermat and Euler showed that a number is a sum of two squares exactly when
+every prime of the form $4k+3$ divides it an even number of times
+([Wikipedia: sum of two squares theorem](https://en.wikipedia.org/wiki/Sum_of_two_squares_theorem)). That rule
+describes the ground positively, so the ground is a figure here too.
+
+## Listable and decidable
+
+The modern words for these ideas came from Emil Post and others in the 1930s and 1940s:
+
+- A set is **recursively enumerable** (r.e., or *listable*) if some mechanical procedure lists its members, one
+  after another. The theorems of any formal system are r.e.: run the rules in every possible order and write down
+  what comes out ([Wikipedia: computably enumerable set](https://en.wikipedia.org/wiki/Computably_enumerable_set)).
+- A set is **recursive** (or *decidable*) if some mechanical procedure answers "is $n$ in the set?" with a yes or
+  a no, always in finite time.
+
+Hofstadter's figure-figure question then becomes Post's theorem
+([Post, 1944](https://doi.org/10.1090/S0002-9904-1944-08111-1)):
+
+**A set is decidable if and only if both it and its complement are listable.**
+
+One direction is easy: if you can decide membership, test 1, 2, 3, … in turn and write down each number that
+passes, and do the same for the numbers that fail. The other direction is the race in the second panel above. To
+decide whether $n$ is in the set, run the two lists side by side, one entry from each in turn. Every number is in
+exactly one of them, so $n$ must eventually turn up, and whichever list it turns up in gives the answer.
+
+The race can be slow. A composite with a large smallest factor, such as $91 = 7 \times 13$, appears late in the
+composite list because the system reaches it only after many smaller products. But it always appears.
+
+## The race, checked by machine
+
+As in the earlier parts, the argument can be written in [Lean 4](https://lean-lang.org) using only the core
+library. Two functions `f` and `g` list a set and its complement. `race f g n k` looks at the first `k` entries of
+each list and reports `some true` if `n` has turned up in `f`, `some false` if it has turned up in `g`, and `none`
+if it has not appeared yet:
+
+```lean
+def race (f g : Nat → Nat) (n : Nat) : Nat → Option Bool
+  | 0 => none
+  | k + 1 =>
+    match race f g n k with
+    | some b => some b
+    | none => if f k = n then some true else if g k = n then some false else none
+
+/-- A `true` answer is always backed by an entry of `f`. -/
+theorem race_true {f g : Nat → Nat} {n : Nat} :
+    ∀ k, race f g n k = some true → ∃ i, f i = n := by
+  intro k
+  induction k with
+  | zero => simp [race]
+  | succ k ih =>
+    intro h
+    simp only [race] at h
+    split at h
+    · next b hb => cases b with
+      | true => exact ih hb
+      | false => simp at h
+    · split at h
+      · next hk => exact ⟨k, hk⟩
+      · split at h <;> simp at h
+
+/-- The race finishes by the time the index of `n` in either list is reached. -/
+theorem race_halts {f g : Nat → Nat} {n : Nat} (i : Nat) (hi : f i = n ∨ g i = n) :
+    race f g n (i + 1) ≠ none := by
+  simp only [race]
+  split
+  · simp
+  · rcases hi with h | h
+    · simp [h]
+    · by_cases h' : f i = n <;> simp [h, h']
+
+/-- If the two lists never share an entry, the answer is right. -/
+theorem race_correct {f g : Nat → Nat} (disj : ∀ i j, f i ≠ g j) {n k : Nat}
+    (h : race f g n k = some b) : (b = true ↔ ∃ i, f i = n) := by
+  cases b with
+  | true => exact ⟨fun _ => race_true k h, fun _ => rfl⟩
+  | false =>
+    constructor
+    · intro h'; cases h'
+    · rintro ⟨i, hi⟩
+      obtain ⟨j, hj⟩ := race_false k h
+      exact absurd (hi.trans hj.symm) (disj i j)
+```
+
+`race_halts` says the race ends: if $n$ is entry $i$ of either list, the answer is in by step $i + 1$.
+`race_correct` says the answer is right provided the two lists never share an entry, which is what it means for
+them to list a set and its complement. The full file, with `race_false` and two worked examples, is
+[`src/geb/FigureGround.lean`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/geb/FigureGround.lean);
+Lean 4.24 checks it without errors.
+
+One detail is worth noticing. Lean will not let `race` search forever: it takes a step count $k$ as an argument,
+and the theorems talk about what happens once $k$ is large enough. A function that simply searched until it found
+$n$ would need a proof that the search ends, and that proof is exactly the fact that every number is in one list
+or the other. [Part 7](../bloop-floop/index.qmd) returns to this difference between searches with a bound and
+searches without one.
+
+## A figure whose ground is not a figure
+
+So far every ground has turned out to be a figure as well. The central fact of the chapter is that this is not
+always so:
+
+**There are formal systems whose non-theorems are not the theorems of any formal system.**
+
+Equivalently, there are sets that can be listed but not decided. The standard example came a few years before
+Post's paper, from Alan Turing: the set of programs that halt
+([Turing, 1936](https://doi.org/10.1112/plms/s2-42.1.230); [Wikipedia: halting problem](https://en.wikipedia.org/wiki/Halting_problem)).
+You can list the halting programs by running every program for longer and longer and writing down each one that
+stops. But there is no procedure that lists the programs that never stop, because if there were, the race above
+would decide the halting problem, and Turing showed that nothing can.
+
+Hofstadter's own example is the one the book is heading for. The theorems of a formal system for arithmetic
+(Typographical Number Theory, [Part 5](../typographical-number-theory/index.qmd)) can be listed. The true statements
+of arithmetic cannot, and Gödel's theorem ([Part 6](../godel-numbering/index.qmd)) shows that the two do not match.
+There will be true statements in the ground of the system, and no second formal system can collect them all.
+
+For MIU, by contrast, the ground is a figure. [Part 1](../mu-puzzle/index.qmd) showed that a string is a theorem
+exactly when its number of I's is not a multiple of 3, which is a test anyone can run. MIU is decidable, and so are
+the pq-system and everything else in this post. The pictures where the ground is shapeless are the interesting ones.
+
+## Where this goes
+
+Hofstadter closes the chapter with figure and ground in music: a melody and its accompaniment, and Bach's habit of
+writing lines that work both ways. The next post follows the book into chapter V, recursion: structures that
+contain copies of themselves, sequences defined in terms of their own earlier values, and a sequence of
+Hofstadter's whose behaviour nobody has yet been able to prove anything about.
+
+*The figure script and the Lean file are in [`src/geb`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/geb).*
+
+## References
+
+- D. R. Hofstadter, *Gödel, Escher, Bach: an Eternal Golden Braid*, Basic Books (1979; 20th-anniversary edition
+  1999), chapter III, "Figure and Ground" ([Wikipedia](https://en.wikipedia.org/wiki/G%C3%B6del,_Escher,_Bach)).
+- E. L. Post, "Recursively enumerable sets of positive integers and their decision problems", *Bulletin of the
+  American Mathematical Society* 50(5), 284–316 (1944),
+  [doi:10.1090/S0002-9904-1944-08111-1](https://doi.org/10.1090/S0002-9904-1944-08111-1).
+- A. M. Turing, "On computable numbers, with an application to the Entscheidungsproblem", *Proceedings of the
+  London Mathematical Society* s2-42(1), 230–265 (1936), [doi:10.1112/plms/s2-42.1.230](https://doi.org/10.1112/plms/s2-42.1.230).
+- OEIS Foundation, [A005228](https://oeis.org/A005228) (Hofstadter's figure-figure sequence) and
+  [A030124](https://oeis.org/A030124) (its complement).
+- Wikipedia, [Rubin vase](https://en.wikipedia.org/wiki/Rubin_vase),
+  [Computably enumerable set](https://en.wikipedia.org/wiki/Computably_enumerable_set),
+  [Halting problem](https://en.wikipedia.org/wiki/Halting_problem) and
+  [Sum of two squares theorem](https://en.wikipedia.org/wiki/Sum_of_two_squares_theorem).
+- The M. C. Escher Foundation, [Symmetry (regular division of the plane)](https://mcescher.com/gallery/symmetry/).
+- L. de Moura and S. Ullrich, "The Lean 4 theorem prover and programming language", *Automated Deduction – CADE 28*,
+  Lecture Notes in Computer Science 12699, 625–635 (2021), [doi:10.1007/978-3-030-79876-5_37](https://doi.org/10.1007/978-3-030-79876-5_37).

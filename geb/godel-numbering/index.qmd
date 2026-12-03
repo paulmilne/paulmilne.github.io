@@ -1,0 +1,226 @@
+---
+title: "GEB, Part 6: Gödel Numbering and Incompleteness"
+subtitle: "How strings become numbers, how statements about numbers become statements about strings, and how a sentence of arithmetic can say of itself that it has no proof. Encode and decode any TNT string, watch the MIU rules turn into arithmetic, arithmoquine a formula, and prove in Lean that the coding loses nothing"
+description: "Chapters IX and XIV of Gödel, Escher, Bach: Gödel numbering with three-digit codons, the MIU system recast as arithmetic, proof-pairs, arithmoquining and the construction of Gödel's sentence G for Typographical Number Theory, why G is true but not a theorem if TNT is consistent, ω-incompleteness, supernatural numbers, Rosser's improvement and the second incompleteness theorem. An interactive encoder and arithmoquiner, and a Lean proof that decoding inverts encoding."
+author: "Paul Milne"
+date: "2026-11-17"
+categories: [logic, incompleteness, Gödel, lean, hofstadter, GEB]
+image: thumbnail.png
+resources:
+  - godel.js
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+[Part 1](../mu-puzzle/index.qmd) promised that "a later post in this series will build Gödel numbering in full".
+This is that post. [Part 5](../typographical-number-theory/index.qmd) built Typographical Number Theory, TNT, a formal
+system that can state any claim about whole numbers built from addition, multiplication and logic. Kurt Gödel's 1931
+paper showed that any such system, if it is consistent, leaves some true statement unproved
+([Gödel, 1931](https://doi.org/10.1007/BF01700692)). Hofstadter reaches the theorem twice: a first pass in chapter IX,
+"Mumon and Gödel", and the full construction for TNT in chapter XIV, "On Formally Undecidable Propositions of TNT and
+Related Systems", whose title echoes Gödel's.
+
+The whole proof rests on one trick: **numbers can stand for strings**. Once they do, some statements about numbers
+are also, read the right way, statements about strings, including the strings of TNT itself.
+
+## Strings as numbers
+
+Give every symbol a number, and write the numbers one after another. Hofstadter uses three-digit "codons", by
+analogy with the genetic code: 0 is 666 and = is 111, so the TNT string 0=0 has the number 666,111,666. For the other
+symbols this post uses codons of its own choosing (they are listed in the code). Gödel's 1931 paper did something
+similar with prime powers: a string whose symbols have numbers $c_1, c_2, c_3, \dots$ became
+$2^{c_1} \cdot 3^{c_2} \cdot 5^{c_3} \cdots$, which can be decoded by factorising
+([Wikipedia: Gödel numbering](https://en.wikipedia.org/wiki/G%C3%B6del_numbering)).
+
+Any scheme works provided two things hold: every string gets a different number, and the decoding can itself be done
+by arithmetic. Codons make both obvious. The interactive below encodes any TNT string and decodes any number.
+
+```{ojs}
+//| echo: false
+godelView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("godel.js", document.baseURI).href);
+  mod.mount(host);
+  return host;
+}
+```
+
+## Rules as arithmetic
+
+Coding the strings is only half of it. The rules of a formal system must also become arithmetic. Hofstadter shows how
+with the MIU system, coding M as 3, I as 1 and U as 0, so the axiom MI is the number 31. Rule I, "if a string ends in
+I you may add U", becomes "if a number ends in the digit 1 you may multiply it by 10". Rule II, "Mx gives Mxx",
+becomes an operation that repeats the digits after the leading 3. Rules III and IV replace the digits 111 by 0 and
+delete 00. The second panel of the interactive applies them.
+
+Now "MU is a theorem of MIU" means exactly the same thing as "30 is a MIU-number", where MIU-numbers are those you can
+reach from 31 by those four operations. The first is a statement about strings; the second is a statement of number
+theory. [Part 1](../mu-puzzle/index.qmd) proved the first false by counting I's, and the same count of the digit 1
+proves the second false.
+
+The same works for any formal system with mechanical rules, TNT included. In particular there is a relation between
+two numbers, which Hofstadter calls **TNT-PROOF-PAIR**: $m$ and $n$ form a proof-pair when $m$ is the number of a
+complete TNT derivation whose last line has number $n$. Checking a proof is a mechanical, bounded task, so this
+relation can be written as a formula of TNT with two free variables, TNT-PROOF-PAIR{a,a′}. (Gödel's paper spends most
+of its length showing that such relations are expressible; [Part 7](../bloop-floop/index.qmd) explains why bounded
+checks are the key.) Then
+
+$$\exists a:\ \text{TNT-PROOF-PAIR}\{a,\ \overline{n}\}$$
+
+says, in arithmetic, "the string with number $n$ is a theorem of TNT", where $\overline{n}$ is the numeral SSS…S0 with
+$n$ S's.
+
+## Making a sentence talk about itself
+
+To get self-reference, Hofstadter borrows a trick from the philosopher W. V. O. Quine. Quine's version is a sentence
+in English ([Wikipedia: Quine's paradox](https://en.wikipedia.org/wiki/Quine%27s_paradox)):
+
+> "yields falsehood when preceded by its quotation" yields falsehood when preceded by its quotation.
+
+The sentence describes an operation (put a phrase's quotation in front of it) and applies that operation to its own
+description. The result is the sentence itself, which therefore says of itself that it is false.
+
+The arithmetic version is **arithmoquining**. Take a formula with a free variable a″. Its arithmoquinification is what
+you get by replacing a″ with the numeral for the formula's own Gödel number. The third panel does this for "a″ is
+even": the formula ∃a:(a+a)=a″ has a Gödel number $u$, and putting $\overline{u}$ in place of a″ gives a closed
+statement that says "the number of the formula I was made from is even". Arithmoquining is mechanical, so it too can
+be written in TNT: ARITHMOQUINE{a″,a′} says that a′ is the number of the arithmoquinification of the formula numbered
+a″.
+
+Now build Hofstadter's "uncle" of Gödel's sentence, a formula with free variable a″:
+
+$$\sim\exists a:\exists a':\langle\ \text{TNT-PROOF-PAIR}\{a, a'\}\ \wedge\ \text{ARITHMOQUINE}\{a'', a'\}\ \rangle$$
+
+It says: "the arithmoquinification of the formula numbered a″ has no proof". Let $u$ be the uncle's own Gödel number,
+and arithmoquine the uncle. The result is a closed sentence G:
+
+$$G:\quad \sim\exists a:\exists a':\langle\ \text{TNT-PROOF-PAIR}\{a, a'\}\ \wedge\ \text{ARITHMOQUINE}\{\overline{u}, a'\}\ \rangle$$
+
+G says "the arithmoquinification of the uncle has no proof in TNT". But the arithmoquinification of the uncle is G.
+So, read through the coding, **G says "G is not a theorem of TNT"**. Like Quine's sentence, it refers to itself
+without containing itself: it contains a description of how to build itself.
+
+## True but unprovable
+
+Suppose TNT is consistent: it never proves both a statement and its negation.
+
+- **G is not a theorem.** If it were, there would be a derivation of G, and that derivation's number $m$ would form a
+  proof-pair with G's number. The fact that $m$ and G's number form a proof-pair is a finite, checkable fact, and TNT
+  proves every such fact, so TNT would also prove "G has a proof", which is the negation of G. That is a contradiction.
+- **So G is true.** It says it has no proof, and it has none.
+- **~G is not a theorem either**, under a slightly stronger assumption (ω-consistency, below). So G is
+  **undecidable** in TNT: neither it nor its negation can be derived.
+
+TNT is therefore **incomplete**: a true statement of arithmetic is missing from its theorems. Nor does adding G as a
+new axiom help. The larger system has its own Gödel numbering, its own proof-pairs and its own G′, and the argument
+runs again. Hofstadter calls this property of TNT "essential incompleteness".
+
+## ω-incompleteness and supernatural numbers
+
+G has the same shape as the pyramidal family of [Part 5](../typographical-number-theory/index.qmd). For each particular
+number $n$, the statement "$n$ is not the number of a proof of G" is a finite check, and since there is no proof of G,
+TNT proves every one of them. Yet TNT cannot prove G, which says the same thing for all $n$ at once. TNT is
+ω-incomplete in exactly this way.
+
+What about adding ~G as an axiom instead? The result, which Hofstadter calls TNT plus ~G, is not inconsistent. It
+says "there is a proof of G", while also proving, for each particular number, that this number is not one. Such a
+system is called **ω-inconsistent**, and its consistent interpretations must contain numbers beyond 0, 1, 2, …
+Hofstadter calls them **supernatural numbers**. Logicians call them non-standard numbers: Peano's axioms can't rule
+them out ([Wikipedia: ω-consistent theory](https://en.wikipedia.org/wiki/%CE%A9-consistent_theory)).
+
+Gödel's original proof needed ω-consistency to show that ~G is unprovable. In 1936 J. Barkley Rosser found a cleverer
+sentence, "if I have a proof, then my negation has a shorter one", which needs only plain consistency
+([Rosser, 1936](https://doi.org/10.2307/2269028)).
+
+## The second theorem
+
+Gödel's second incompleteness theorem follows from the first. The argument "if TNT is consistent then G is not a
+theorem" can itself be carried out inside TNT. If TNT could also prove its own consistency, it would then prove G,
+which it cannot. So **a consistent TNT cannot prove its own consistency**. This ended David Hilbert's hope of proving,
+by finite means inside mathematics, that mathematics is free of contradictions
+([Stanford Encyclopedia of Philosophy: Gödel's incompleteness theorems](https://plato.stanford.edu/entries/goedel-incompleteness/)).
+
+G is an artificial sentence, but later work found natural ones. Goodstein's theorem, about sequences built by
+rewriting numbers in a hereditary base and subtracting 1, is true but unprovable from Peano's axioms
+([Kirby and Paris, 1982](https://doi.org/10.1112/blms/14.4.285)). Chaitin's version of incompleteness, through
+Kolmogorov complexity, is in [Information, Part 7](/information/part-7-kolmogorov/).
+
+## The coding, checked in Lean
+
+Formalising all of Gödel's proof is a large project. Lawrence Paulson checked both theorems in the Isabelle prover,
+including the first machine-checked proof of the second, working in hereditarily finite set theory rather than
+arithmetic ([Paulson, 2015](https://doi.org/10.1007/s10817-015-9322-8)). The first step is small enough to show here. In
+[Lean 4](https://lean-lang.org), the symbols are a type, `code` gives each its codon, and the theorem says that
+decoding the number of any string returns that string:
+
+```lean
+inductive Sym
+  | zero | S | eq | plus | times | lp | rp | lt | gt | lb | rb
+  | a | prime | and | or | imp | not | ex | all | colon
+
+def code : Sym → Nat
+  | .zero => 666 | .S => 123 | .eq => 111 | .plus => 112 | .times => 236
+  | .lp => 362 | .rp => 323 | .lt => 212 | .gt => 213 | .lb => 312 | .rb => 313
+  | .a => 262 | .prime => 163 | .and => 161 | .or => 616 | .imp => 633
+  | .not => 223 | .ex => 333 | .all => 626 | .colon => 636
+
+def encRev : List Sym → Nat              -- last symbol in the lowest three digits
+  | [] => 0
+  | s :: r => encRev r * 1000 + code s
+
+def decodeRev (n : Nat) : Option (List Sym) :=   -- peel off three digits at a time
+  if n = 0 then some [] else
+    match decodeSym (n % 1000), decodeRev (n / 1000) with
+    | some s, some r => some (s :: r)
+    | _, _ => none
+termination_by n
+decreasing_by omega
+
+theorem decodeRev_encRev (l : List Sym) : decodeRev (encRev l) = some l := by
+  induction l with
+  | nil => simp [encRev, decodeRev]
+  | cons s r ih =>
+    have hc := code_range s                       -- 100 ≤ code s < 1000
+    have h1 : (encRev r * 1000 + code s) % 1000 = code s := by omega
+    have h2 : (encRev r * 1000 + code s) / 1000 = encRev r := by omega
+    rw [decodeRev, if_neg (by simp [encRev]; omega)]
+    simp only [encRev, h1, h2, decodeSym_code, ih]
+
+def godel (l : List Sym) : Nat := encRev l.reverse
+
+#eval godel [.zero, .eq, .zero]                 -- 666111666
+```
+
+The facts the proof needs are the ones that make codons work: every codon has exactly three digits, and `decodeSym`
+inverts `code`. The full file,
+[`src/geb/Godel.lean`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/geb/Godel.lean), also defines
+`ungodel` for strings in reading order and proves `ungodel (godel l) = some l`; Lean 4.24 checks it without errors.
+
+## Where this goes
+
+The proof-pair relation needed only bounded checking, and that is not an accident. [Part 7](../bloop-floop/index.qmd)
+follows chapter XIII into BlooP and FlooP: languages whose loops are bounded or unbounded, the functions each can
+compute, and the diagonal argument that Gödel's construction shares with Cantor and Turing.
+
+*The interactive, thumbnail script and Lean file are in [`src/geb`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/geb).*
+
+## References
+
+- D. R. Hofstadter, *Gödel, Escher, Bach: an Eternal Golden Braid*, Basic Books (1979; 20th-anniversary edition
+  1999), chapter IX, "Mumon and Gödel", "Air on G's String" and chapter XIV, "On Formally Undecidable Propositions of
+  TNT and Related Systems" ([Wikipedia](https://en.wikipedia.org/wiki/G%C3%B6del,_Escher,_Bach)).
+- K. Gödel, "Über formal unentscheidbare Sätze der Principia Mathematica und verwandter Systeme I", *Monatshefte für
+  Mathematik und Physik* 38, 173–198 (1931), [doi:10.1007/BF01700692](https://doi.org/10.1007/BF01700692).
+- J. B. Rosser, "Extensions of some theorems of Gödel and Church", *Journal of Symbolic Logic* 1(3), 87–91 (1936),
+  [doi:10.2307/2269028](https://doi.org/10.2307/2269028).
+- L. Kirby and J. Paris, "Accessible independence results for Peano arithmetic", *Bulletin of the London Mathematical
+  Society* 14(4), 285–293 (1982), [doi:10.1112/blms/14.4.285](https://doi.org/10.1112/blms/14.4.285).
+- L. C. Paulson, "A mechanised proof of Gödel's incompleteness theorems using Nominal Isabelle", *Journal of
+  Automated Reasoning* 55, 1–37 (2015), [doi:10.1007/s10817-015-9322-8](https://doi.org/10.1007/s10817-015-9322-8).
+- P. Raatikainen, ["Gödel's incompleteness theorems"](https://plato.stanford.edu/entries/goedel-incompleteness/),
+  *Stanford Encyclopedia of Philosophy*.
+- Wikipedia, [Gödel numbering](https://en.wikipedia.org/wiki/G%C3%B6del_numbering),
+  [Quine's paradox](https://en.wikipedia.org/wiki/Quine%27s_paradox) and
+  [ω-consistent theory](https://en.wikipedia.org/wiki/%CE%A9-consistent_theory).

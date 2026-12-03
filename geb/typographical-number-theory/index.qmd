@@ -1,0 +1,182 @@
+---
+title: "GEB, Part 5: Typographical Number Theory"
+subtitle: "A formal system rich enough to say anything about whole numbers: its symbols, five axioms and rules, a workbench that checks and translates its strings, a complete derivation of 0 + a = a, and why every instance of a statement can be provable while the statement itself is not"
+description: "Chapter VIII of Gödel, Escher, Bach builds Typographical Number Theory (TNT), a formal system for arithmetic. Its grammar of terms and formulas, free and bound variables, the five axioms and the rules of inference, an interactive parser and translator, a thirteen-line derivation of ∀a:(0+a)=a using induction, ω-incompleteness, and the same point made in Lean, where each instance of 0 + n = n holds by computation but the general statement needs a proof by induction."
+author: "Paul Milne"
+date: "2026-11-16"
+categories: [logic, formal systems, arithmetic, lean, hofstadter, GEB]
+image: thumbnail.png
+resources:
+  - tnt.js
+format:
+  html:
+    toc: true
+    page-layout: article
+---
+
+[Part 2](../pq-system/index.qmd) showed a formal system whose theorems, read the right way, are exactly the true
+additions. Chapter VIII of *Gödel, Escher, Bach* scales that up. Typographical Number Theory, TNT, is a formal system
+whose strings can express any statement about whole numbers that uses addition, multiplication and logic: "2 is not
+a square", "every number is even or odd", "there are infinitely many primes". It is Hofstadter's readable version of
+Peano arithmetic, the standard axiom system for the natural numbers
+([Wikipedia: Peano axioms](https://en.wikipedia.org/wiki/Peano_axioms)). Gödel's theorem, in [Part 6](../godel-numbering/index.qmd),
+will be a statement about TNT.
+
+## The symbols
+
+TNT uses a deliberately small alphabet:
+
+| Kind | Symbols | Meaning |
+|---|---|---|
+| Numerals | 0, S0, SS0, SSS0, … | 0, 1, 2, 3, …: S means "successor of" |
+| Variables | a, b, c, d, e, with primes: a′, a″, … | any whole number |
+| Terms | (s+t), (s·t), St | sums, products and successors, always bracketed |
+| Atoms | s=t | an equation between two terms |
+| Logic | ~, <x∧y>, <x∨y>, <x⊃y> | not, and, or, implies |
+| Quantifiers | ∀u:, ∃u: | "for all u", "there is a u" |
+
+Every compound term carries its own brackets and every compound formula its own angle brackets, so a string can be
+read in only one way. There is no symbol for "less than", "prime" or "power of 2": anything else must be built from
+these. "$b$ is a square" is ∃a:(a·a)=b, and "5 is prime" is ~∃a:∃b:(SSa·SSb)=SSSSS0, which says that 5 is not
+the product of two numbers each at least 2.
+
+A variable inside the scope of a quantifier is **bound**; one that is not is **free**. A formula with a free variable,
+like ∃a:(a·a)=b, is **open**: it is neither true nor false until $b$ is fixed. A formula with no free variables is
+**closed** and makes a definite claim. TNT also requires that a quantifier only bind a variable that is free in what
+follows, so ∀a:0=0 is not well formed.
+
+## A workbench
+
+Type a string below, or pick one of the examples. The workbench checks it against TNT's grammar, says whether it is
+open or closed, translates it into ordinary notation and, for closed strings, tests whether it is true with every
+quantifier running over a finite range.
+
+```{ojs}
+//| echo: false
+tntView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("tnt.js", document.baseURI).href);
+  mod.mount(host);
+  return host;
+}
+```
+
+The finite test is exactly the thing a formal system does *not* do. "Every number is even or odd" checks out for 0 to
+40, but that is evidence, not proof. TNT's job is to derive such statements from axioms by rules, so that the
+conclusion covers every number at once.
+
+## Axioms and rules
+
+TNT has five axioms ([Hofstadter, chapter VIII](https://en.wikipedia.org/wiki/G%C3%B6del,_Escher,_Bach)):
+
+1. ∀a:~Sa=0. Zero is not the successor of any number.
+2. ∀a:(a+0)=a.
+3. ∀a:∀b:(a+Sb)=S(a+b).
+4. ∀a:(a·0)=0.
+5. ∀a:∀b:(a·Sb)=((a·b)+a).
+
+Axioms 2 to 5 are recursive definitions of the kind in [Part 4](../recursion/index.qmd): adding $S b$ is defined in
+terms of adding $b$, and multiplying by $S b$ in terms of multiplying by $b$.
+
+The rules come in two groups. Chapter VII's **propositional calculus** handles the logic: joining and separating ∧,
+double negation, the contrapositive, De Morgan's laws, and the **fantasy rule**, which lets you assume a premise inside
+brackets, derive consequences, and then step back out with an implication. TNT adds rules for numbers and quantifiers:
+
+- **Specification**: from ∀u:x, replace $u$ by any term (that does not clash with variables bound in $x$).
+- **Generalization**: from a theorem with $u$ free, derive ∀u:x, provided $u$ is not free in any premise of the
+  fantasy you are inside.
+- **Interchange**: ∀u:~ and ~∃u: are interchangeable.
+- **Existence**: replace a term by a variable and put ∃ in front.
+- **Equality**: symmetry (from r=s get s=r) and transitivity (from r=s and s=t get r=t).
+- **Successorship**: add S to both sides of an equation, or drop it.
+- **Induction**: if x holds for 0, and ∀u:<x⊃x with Su in place of u>, then ∀u:x.
+
+1 + 1 = 2 takes seven lines: write down axiom 3 and specify it twice to get (S0+S0)=S(S0+0); write down axiom 2 and
+specify it to get (S0+0)=S0; add S to get S(S0+0)=SS0; and transitivity gives (S0+S0)=SS0.
+
+## The pyramidal family
+
+Here is the more instructive case. Each of the following is a theorem of TNT:
+
+$$\texttt{(0+0)=0},\quad \texttt{(0+S0)=S0},\quad \texttt{(0+SS0)=SS0},\quad \texttt{(0+SSS0)=SSS0},\quad \dots$$
+
+Each comes out by applying axiom 3 and axiom 2 the right number of times; the derivations get longer as the
+numerals do, which is why Hofstadter calls the list a pyramidal family. Seeing that every member is a theorem, we are
+sure that ∀a:(0+a)=a is true. But no single derivation can be assembled from the instances, because a derivation is
+finite and there are infinitely many of them.
+
+A system that proves every instance but not the general statement is called **ω-incomplete** (ω being the set of
+natural numbers). Without its induction rule, TNT would be ω-incomplete in exactly this way. With induction it can
+prove ∀a:(0+a)=a, and the second panel of the workbench steps through a complete derivation:
+
+| Line | String | Rule |
+|---|---|---|
+| 1 | ∀a:(a+0)=a | axiom 2 |
+| 2 | (0+0)=0 | specification |
+| 3–10 | [ (0+a)=a … (0+Sa)=Sa ] | a fantasy: assume (0+a)=a, derive (0+Sa)=Sa using axiom 3 |
+| 11 | <(0+a)=a⊃(0+Sa)=Sa> | fantasy rule |
+| 12 | ∀a:<(0+a)=a⊃(0+Sa)=Sa> | generalization |
+| 13 | ∀a:(0+a)=a | induction, from lines 2 and 12 |
+
+Hofstadter's question, which Gödel answered, is whether induction is enough. Is TNT complete, proving every true
+closed statement about whole numbers, or is there a statement whose every instance is a theorem while the statement
+itself is not? [Part 6](../godel-numbering/index.qmd) builds one.
+
+## The same point in Lean
+
+[Lean 4](https://lean-lang.org) makes the difference between instances and the general statement concrete. Define
+the numbers from 0 and S, and addition by TNT's axioms 2 and 3:
+
+```lean
+inductive N
+  | zero : N
+  | S : N → N
+
+open N
+
+def add : N → N → N           -- axioms 2 and 3
+  | a, zero => a
+  | a, S b => S (add a b)
+
+instance : Add N := ⟨add⟩
+
+theorem add_zero (a : N) : a + zero = a := rfl      -- axiom 2 is the definition itself
+
+example : zero + zero = zero := rfl                  -- (0+0)=0
+example : zero + S zero = S zero := rfl              -- (0+S0)=S0
+example : zero + S (S (S zero)) = S (S (S zero)) := rfl
+
+theorem zero_add (n : N) : zero + n = n := by        -- ∀a:(0+a)=a
+  induction n with
+  | zero => rfl
+  | S n ih => show S (zero + n) = S n; rw [ih]
+```
+
+`rfl` means "true by computation": Lean evaluates both sides and finds them equal. That works for every member of the
+pyramidal family, and for $a + 0 = a$ with $a$ unknown, because addition recurses on its second argument and the
+second argument there is 0. It does not work for $0 + n = n$ with $n$ unknown. Try it and Lean replies that the left
+side "is not definitionally equal to the right-hand side": computation gets stuck on the unknown $n$. The general
+statement needs the `induction` tactic, Lean's version of TNT's induction rule. The file
+[`src/geb/TNT.lean`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/geb/TNT.lean) also defines
+multiplication by axioms 4 and 5 and checks $2 \cdot 2 = 4$.
+
+## Where this goes
+
+TNT can express statements about numbers. Gödel's insight was that numbers can stand for strings, so some statements
+about numbers are, read the right way, statements about TNT's own strings and derivations.
+[Part 6](../godel-numbering/index.qmd) builds that coding and uses it to write a TNT string that says of itself that
+it has no derivation.
+
+*The Lean file is in [`src/geb`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/geb).*
+
+## References
+
+- D. R. Hofstadter, *Gödel, Escher, Bach: an Eternal Golden Braid*, Basic Books (1979; 20th-anniversary edition
+  1999), chapter VII, "The Propositional Calculus", and chapter VIII, "Typographical Number Theory"
+  ([Wikipedia](https://en.wikipedia.org/wiki/G%C3%B6del,_Escher,_Bach)).
+- G. Peano, *Arithmetices principia, nova methodo exposita* (1889); see
+  [Wikipedia: Peano axioms](https://en.wikipedia.org/wiki/Peano_axioms).
+- Wikipedia, [ω-consistent theory](https://en.wikipedia.org/wiki/%CE%A9-consistent_theory) (ω-completeness and
+  ω-consistency).
+- L. de Moura and S. Ullrich, "The Lean 4 theorem prover and programming language", *Automated Deduction – CADE 28*,
+  Lecture Notes in Computer Science 12699, 625–635 (2021), [doi:10.1007/978-3-030-79876-5_37](https://doi.org/10.1007/978-3-030-79876-5_37).
