@@ -1,0 +1,199 @@
+---
+title: "Escape and Evasion at Sea: The Lost Submarine, the Bismarck and the Zigzag"
+subtitle: "The second of four posts on escape and evasion. At sea search theory was born: Koopman's rule for spreading effort and Bayes's theorem after every empty look found a hydrogen bomb and a lost submarine. On the other side, a battleship that escaped her pursuers and then gave herself away by radio, ships that zigzagged, and the discovery that bigger convoys were safer"
+description: "Part 8 of the Intelligence series and the second of four on escape and evasion. Search: Koopman's optimal allocation of effort, Bayesian updating after each unsuccessful look, and the searches for the Palomares hydrogen bomb in 1966 and USS Scorpion in 1968. Pursuit: the hunt for the Bismarck, lost for more than a day. Evasion: Lütjens's radio signal as an information leak; W. S. Pye's 1918 analysis of speed and zigzagging, reproduced as a model of the danger zone and of torpedo aim; Blackett's finding that convoy losses scale with the perimeter, so larger convoys were safer; and routing convoys through the thin stretches of U-boat patrol lines. With an interactive zigzag."
+image: fig_routing.png
+author: "Paul Milne"
+date: "2026-12-05"
+categories: [intelligence, search theory, bayesian inference, operational research, naval history]
+resources:
+  - zigzag.js
+format:
+  html:
+    toc: true
+publish: true
+series: escape-and-evasion
+---
+
+```{=html}
+<style>
+.zz-box { display: grid; grid-template-columns: minmax(280px, 440px) 1fr; gap: 1rem; align-items: start; margin: 1rem 0; padding: .8rem; border: 1px solid #ddd; border-radius: 8px; }
+.zz-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; }
+.zz-side { display: flex; flex-direction: column; gap: .55rem; font-size: .85rem; }
+.zz-lab { display: flex; flex-direction: column; gap: .1rem; } .zz-lab input { width: 100%; }
+.zz-btns { display: flex; flex-wrap: wrap; gap: .3rem; }
+.zz-btn { font-size: .8rem; padding: .2rem .55rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.zz-info { font-size: .85rem; }
+@media (max-width: 700px) { .zz-box { grid-template-columns: 1fr; } }
+</style>
+```
+
+The [previous post](../escape-on-foot/index.qmd) introduced Koopman's random-search law and the furthest-on circle, using an escaper on foot. Both were
+invented for the sea. In 1942 the US Navy set up its Anti-Submarine Warfare Operations Research Group to answer a practical question: given so many aircraft
+and so many hours, where should they fly to find U-boats? Bernard Koopman's answers, published after the war, founded search theory, and two decades later the
+same ideas, with Bayes's theorem added, found a hydrogen bomb on the floor of the Mediterranean and a nuclear submarine in the Atlantic.
+
+## Search
+
+### Where to put the effort
+
+The target is usually more likely to be in some places than others. Divide the sea into cells, give cell $i$ a probability $p_i$, and suppose that putting effort $z_i$
+into a cell finds a target there with probability $1 - e^{-z_i}$, the random-search law. With a total effort $Z$, the best allocation solves
+
+$$
+\max_{z \ge 0} \; \sum_i p_i \left(1 - e^{-z_i}\right) \quad \text{subject to} \quad \sum_i z_i = Z .
+$$
+
+Koopman solved it in 1953. Every cell that receives effort must have the same marginal return, $p_i e^{-z_i} = \lambda$, so
+
+$$
+z_i = \max\left(0, \; \ln \frac{p_i}{\lambda}\right),
+$$
+
+with $\lambda$ chosen so that the efforts add up to $Z$. Effort goes where the **logarithm** of the probability is high. The most likely cell gets the most effort,
+but only until its remaining probability falls to the level of the next; cells below the threshold are not searched at all.
+
+To test it I built a prior on a 40 × 40 grid from three loss scenarios, the way such priors are built in practice: anywhere within a circle around the last known
+position, close to that position, and where drift points.
+
+![Left: the prior. Centre: the optimal effort for 200 cell-sweeps. Right: the chance of detection for the same effort spread optimally, in proportion to the prior, and evenly over the circle.](fig_allocation.png)
+
+With 50 cell-sweeps, the optimal plan finds the target with probability 0.15, against 0.10 for effort in proportion to the prior and 0.05 for effort spread evenly.
+The advantage is largest when effort is scarce. With 1,600 sweeps all three approach the same answer (0.86, 0.82 and 0.79).
+
+### Bayes after every empty look
+
+A search runs for days or weeks, and every unsuccessful look is evidence. If cell $i$ is searched with detection probability $q$ and nothing is found,
+
+$$
+p_i' = \frac{p_i (1 - q)}{1 - p_i q}, \qquad p_j' = \frac{p_j}{1 - p_i q} \;\; (j \ne i).
+$$
+
+The searched cell becomes less likely and every other cell more likely. If each look covers one cell, the next should go where $p_i q_i$ is largest; this greedy rule
+minimises the expected number of looks, and in the limit of small looks it reproduces Koopman's allocation.
+
+![One Bayesian search on the prior above, with detection probability 0.7 per look. Each failed look carves a hole in the map and the probability flows outward. The target (×) was found on look 630.](fig_bayes_run.png)
+
+**Palomares, 1966.** On 17 January 1966 a B-52 collided with its refuelling tanker over the Spanish coast. Three of its four hydrogen bombs fell on land; the fourth
+fell into the Mediterranean. The Navy's search, directed by John Craven, applied Bayes's theorem to a gridded map of the sea floor, with probabilities drawn from expert
+bets on what could have happened during the fall, and a local fisherman, Francisco Simó Orts, had seen a parachute come down. After 80 days the submersible *Alvin*
+located the bomb on 17 March, and it was recovered on 7 April from about 870 metres of water.
+
+**USS *Scorpion*, 1968.** In May 1968 the nuclear submarine *Scorpion* failed to arrive at Norfolk, Virginia, with 99 crew aboard. Henry Richardson and Lawrence Stone,
+working with Craven, built a prior by Monte Carlo simulation of the ways the submarine could have been lost and updated it as the search ship *Mizar* worked. At the end of
+October *Mizar* found the hull about 400 nautical miles south-west of the Azores, in more than 3,000 metres of water. Richardson and Stone reported that it lay within
+260 yards of the grid cell the prior had made most likely.
+
+## Pursuit: the Bismarck lost and found
+
+In May 1941 the battleship *Bismarck* sank HMS *Hood* in the Denmark Strait and was shadowed south by British cruisers using radar. Early on 25 May they lost contact.
+From that moment the problem became the one in the previous post: a target moving at speed from a last known position, inside a furthest-on circle that grew every hour.
+For more than a day the Home Fleet did not know where she was. A Catalina flying boat of Coastal Command found her again at 10:30 on 26 May, by which time she was close
+enough to France that only an air attack from the carrier *Ark Royal* could slow her in time.
+
+## Evasion
+
+### The leak: a radio message
+
+*Bismarck* had escaped her pursuers. Then, believing she was still being shadowed, Admiral Lütjens sent a long radio message to German naval headquarters. British stations
+intercepted it and took direction-finding bearings that gave her position. A plotting error at sea sent several British ships the wrong way, and that, as much as anything she
+did, kept her free until the Catalina found her.
+
+In the language of [Part 2](../mole-hunt/index.qmd) and [Part 6](../perfect-secrecy/index.qmd), an evader's most dangerous leak is often information he chooses to transmit. The
+message's content was encrypted; its existence and direction were not. Radio silence is the sea's version of the escaper's rule that any pattern is information for the
+searcher.
+
+### Speed and the zigzag: Pye, 1918
+
+The first quantitative analysis of evading submarines was written in May 1918 by Commander W. S. Pye of the US Navy and published by the Office of Naval Intelligence. His
+assumptions were concrete: a submarine must submerge when about 5 miles from its target, can then make 8 knots for about two hours, and must get within 1,000 yards to fire.
+His conclusions were that speed is protection, with the most valuable gains near the submarine's submerged speed, and that zigzagging, although it makes a ship easier to sight,
+confuses the submarine's fire control enough to be worth it. He recommended turns of about 20° to 40° at irregular intervals of 10 to 20 minutes, never repeating a pattern.
+
+Both conclusions can be reproduced. First, the **danger zone**: for a submarine that submerges at 5 miles and makes 8 knots for two hours, which ship tracks can it reach to
+within 1,000 yards?
+
+![The width of the band of tracks from which a submerged submarine can attack, against ship speed, using Pye's assumptions.](fig_danger.png)
+
+A ship slower than the submarine is in danger from any direction: the whole 10-mile width. Above 8 knots the danger zone narrows quickly, to 7.4 miles at 12 knots and 4.9 at 20,
+because the submarine can only reach tracks ahead of it within a cone whose half-angle shrinks as the ship's speed rises. The steepest gain is just above the submarine's speed,
+as Pye said.
+
+Second, **torpedo aim**. A submarine estimates a ship's course and speed from what it sees over the last couple of minutes and fires at the point where the ship will be when the
+torpedo arrives. I modelled a 12-knot ship zigzagging by $\pm\alpha$ about its base course on legs of 10 to 20 minutes, a 35-knot torpedo, and a hit whenever the ship ends up within
+half a ship length (65 yards) of the aim point.
+
+![The chance that a torpedo hits, against the size of the zigzag, for three firing ranges, with the price of zigzagging: the speed of advance along the base course.](fig_zigzag.png)
+
+| zigzag either side | hit at 400 yards | hit at 1,000 yards | hit at 2,000 yards | speed of advance |
+|---|---|---|---|---|
+| 0° | 100% | 100% | 100% | 100% |
+| 20° | 98% | 93% | 89% | 94% |
+| 30° | 96% | 92% | 89% | 87% |
+| 40° | 95% | 91% | 88% | 77% |
+
+Against a well-aimed shot from close range, zigzagging helps little: a torpedo at 400 yards runs for about 20 seconds, and the ship rarely turns in that time. Its value comes from
+longer shots, from shots whose course estimate straddles a turn, and above all, as Pye stressed, from making the approach itself harder. It is paid for in progress: 40° turns cost
+almost a quarter of the speed of advance. Pye's recommended 20° to 40° sits where the loss of progress is still modest.
+
+### Bigger convoys were safer
+
+In 1943 Patrick Blackett's operational research group at the Admiralty examined two years of convoy losses and found that larger convoys had lost a smaller proportion of their ships.
+Their explanation was that the number of ships sunk in an attack depended on the escorts and the attackers, not on the size of the convoy, so for the same linear strength of escort the
+absolute number of sinkings was about the same whatever the size, and the percentage lost fell in inverse proportion to it.
+
+![Left: if each attack sinks the same number of ships, the share lost falls as 1/N. Right: escorts guard a perimeter, which grows only as the square root of the number of ships.](fig_convoy.png)
+
+The geometry explains why. Ships fill an area, which grows with their number $N$; escorts guard a perimeter, which grows only as $\sqrt{N}$. Doubling a convoy needs about 41% more
+escorts for the same density round the edge, not twice as many. And the chance that a convoy is sighted at all barely depends on its size, because the distance at which a U-boat
+can see a convoy is much larger than the convoy. The same evasion principle as on foot holds here: concentrating makes you a little easier to find and much harder to hurt.
+
+### Routing round the patrol lines
+
+The other half of convoy evasion was choosing where to sail. When Bletchley Park could read U-boat signals, the Admiralty routed convoys round the patrol lines that the decrypts
+revealed, which is the reason [Part 4](../ultra-secret/index.qmd) treats the use of Ultra as a problem in itself. Finding the best route is Koopman's allocation turned round: the
+evader chooses the path that minimises the total detection hazard, $\sum -\ln(1 - p)$ along the route, traded against distance.
+
+![Left: three patrol lines across an ocean, each with a thinner stretch where the boats are spaced more widely. Right: how detection falls as the route is allowed to lengthen.](fig_routing.png)
+
+The direct route crosses all three lines and is sighted with probability 92%. A route 11.5% longer threads one gap and cuts that to 72%; one 40% longer threads all three and cuts it to
+46%. Every mile bought less, which is why routing was most valuable when it was based on knowledge of where the gaps were rather than a guess.
+
+## Try it
+
+A ship zigzags at 12 knots. Choose the size of the zigzag, the length of the legs and the firing range, and fire torpedoes at random moments. The orange circle shows where each torpedo
+was aimed and the dot where the ship actually was.
+
+```{ojs}
+//| echo: false
+zigzagView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("zigzag.js", document.baseURI).href);
+  mod.mountZigzag(host);
+  return host;
+}
+```
+
+## Summary
+
+- **Search.** Spread effort so that $z_i = \max(0, \ln(p_i/\lambda))$, and after every empty look update by Bayes and look next where $p_i q_i$ is largest. This found the Palomares bomb and USS *Scorpion*.
+- **Pursuit.** A target that breaks contact is somewhere in a growing circle; the *Bismarck* was lost for more than a day.
+- **Evasion.** *Bismarck* was found again because she transmitted. Speed protects most just above the submarine's submerged speed; zigzagging spoils long-range aim at the cost of progress. Bigger convoys were safer because escorts guard a perimeter. Routing through the gaps in patrol lines buys safety with distance, and pays best when the gaps are known.
+
+The [next post](../escape-by-car/index.qmd) moves onto the roads.
+
+*Code: [`src/intelligence`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/intelligence): `search.py` (allocation and Bayesian search), `escape.py` (danger zone, zigzag,
+convoy and routing models) and `figs_escape.py`. The interactive is `zigzag.js` in this post's folder.*
+
+## References
+
+- B. O. Koopman, "The optimum distribution of effort", *Journal of the Operations Research Society of America* 1, 52 (1953), [doi:10.1287/opre.1.2.52](https://doi.org/10.1287/opre.1.2.52); "The theory of search. III. The optimum distribution of searching effort", *Operations Research* 5, 613 (1957), [doi:10.1287/opre.5.5.613](https://doi.org/10.1287/opre.5.5.613).
+- H. R. Richardson and L. D. Stone, "Operations analysis during the underwater search for Scorpion", *Naval Research Logistics Quarterly* 18, 141 (1971), [IDEAS/RePEc](https://ideas.repec.org/a/wly/navlog/v18y1971i2p141-157.html).
+- INFORMS, "Lawrence D. Stone", biographical profile, [informs.org](https://www.informs.org/Explore/History-of-O.R.-Excellence/Biographical-Profiles/Stone-Lawrence-D).
+- Woods Hole Oceanographic Institution, "The story of 'Little Alvin' and the lost H-bomb", [whoi.edu](https://www.whoi.edu/oceanus/feature/little-alvin-and-the-lost-h-bomb).
+- Physics Today, "Alvin finds lost hydrogen bomb" (2015), [physicstoday.aip.org](https://physicstoday.aip.org/news/alvin-finds-lost-hydrogen-bomb).
+- Imperial War Museums, "How the Royal Navy hunted down the Bismarck", [iwm.org.uk](https://www.iwm.org.uk/history/second-world-war/how-the-royal-navy-hunted-down-the-bismarck); and "Hunting Bismarck", [iwm.org.uk](https://www.iwm.org.uk/history/second-world-war/battle-of-the-atlantic/hunting-bismarck).
+- "Coastal Command operations in connection with the Bismarck and Prinz Eugen, 21st–27th May, 1941", *Supplement to the London Gazette*, 14 October 1947, [thegazette.co.uk](https://thegazette.co.uk/London/issue/38098/supplement/4866/data.pdf).
+- W. S. Pye, *Analysis of the Advantage of Speed and Changes of Course in Avoiding Attack by Submarine*, O.N.I. Publication No. 30 (Office of Naval Intelligence, 1918), [Naval History and Heritage Command](https://history.navy.mil/research/library/online-reading-room/title-list-alphabetically/a/analysis-advantage-speed-changes-course-avoiding-attack-submarine.html).
+- "May 1943: climax in the Atlantic", *WarHistory.org* (2020), on Blackett's convoy-size analysis, [warhistory.org](https://warhistory.org/2020/09/06/may-1943-climax-in-the-atlantic-i/).
+- Lancaster University, "Patrick Blackett", *Operational Research and the Battle of the Atlantic*, [lancaster.ac.uk](https://www.lancaster.ac.uk/staff/fairbrot/OR/people.html).

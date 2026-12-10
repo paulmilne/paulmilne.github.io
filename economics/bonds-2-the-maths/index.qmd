@@ -1,0 +1,296 @@
+---
+title: "Bonds, Part 2: The Maths"
+subtitle: "Present value, yield, duration and convexity, and the yield curve, with real Treasury data and an interactive calculator"
+description: "Part 2 of a series on bonds. It derives the price of a bond as the present value of its payments, explains yield to maturity, Macaulay and modified duration, convexity and DV01, and shows when the approximations break down, using the 2022 bond market sell-off as a test. It then covers the yield curve: par, zero-coupon and forward rates, bootstrapping, and the Nelson–Siegel–Svensson curve the Federal Reserve fits every day. A principal component analysis of forty years of daily changes in US zero-coupon yields finds that three factors (level, slope and curvature) explain 98.6% of the variance, and the first alone 87.9%."
+image: fig_price_yield.png
+author: "Paul Milne"
+date: "2026-12-07"
+categories: [economics, bonds, interest rates, mathematics, United States]
+format:
+  html:
+    toc: true
+    page-layout: article
+publish: true
+series: bonds
+---
+
+[Part 1](/economics/bonds-1-origins/) described a bond as a promise you can sell. This part works out what the promise is worth: how a bond is priced, how sensitive the price is to interest rates, and how to read the yield curve. It also gives the tools behind the decompositions in [Part 5](/economics/bonds-5-the-ten-year/).
+
+::: {.callout-tip title="The Bonds series"}
+1. [**Promises you can sell**](/economics/bonds-1-origins/): what a bond is and why it exists.
+2. **The maths** (this post): present value, yield, duration, convexity and the yield curve.
+3. [**Inflation, interest rates and policy**](/economics/bonds-3-inflation-and-policy/): the Fisher effect, the Taylor rule, QE, the 2022 gilt crisis, Japan's yield curve control and fiscal dominance.
+4. [**How bonds are issued and traded**](/economics/bonds-4-issuance-and-trading/): Treasury auctions, primary dealers, repo and futures, and the UK gilt market.
+5. [**The ten-year**](/economics/bonds-5-the-ten-year/): two centuries of the US ten-year yield and what moves it.
+6. **Why bonds matter globally:** the dollar, reserve holders, contagion and debt sustainability.
+:::
+
+::: {.callout-note title="Explainer"}
+If compound interest, the exponential, present value or NPV need a refresher, start with [Interest, Compounding and Present Value](/explainers/interest-and-present-value/). It covers the arithmetic this post builds on, including annuities, the internal rate of return and real versus nominal rates.
+:::
+
+## Price is present value
+
+A bond is a list of payments $CF_1, \dots, CF_n$ at times $t_1, \dots, t_n$. If $Z(t)$ is the value today of £1 paid at time $t$ (the **discount factor**), the bond's price must be
+
+$$
+P \;=\; \sum_{i=1}^{n} CF_i \, Z(t_i).
+$$
+
+This is the one equation that does not depend on any convention. If it failed, a trader could buy the bond and sell its payments separately (or the reverse) for a riskless profit. In the US that is not hypothetical: the Treasury's STRIPS programme lets dealers split a note into its individual coupon and principal payments and trade them as zero-coupon bonds.
+
+Discount factors are awkward to quote, so the market converts them to rates. The **zero-coupon (spot) rate** $s(t)$ is the rate that gives the discount factor for a single payment, $Z(t) = e^{-s(t)\,t}$ with continuous compounding. The **yield to maturity** $y$ is the single rate that, applied to every payment, reproduces the price. With $f$ coupon payments a year (two for US Treasuries and UK gilts):
+
+$$
+P \;=\; \sum_{i=1}^{n} \frac{CF_i}{(1+y/f)^{f t_i}}.
+$$
+
+The yield is a weighted average of the zero rates, weighted roughly by how much of the bond's value arrives at each date. Two bonds with the same maturity but different coupons therefore have slightly different yields even when priced off the same zero curve. A bond whose coupon equals its yield prices at exactly 100 ("par"), and the **par yield** at each maturity is the coupon that achieves this.
+
+Two special cases have closed forms:
+
+- **Zero-coupon bond:** $P = F/(1+y/f)^{fT}$. A 30-year zero at a 5% yield costs **22.73** per 100 of face value.
+- **Perpetuity** (Part 1's consols): with annual coupon $c$, $P = c/y$. Doubling the yield halves the price.
+
+## Duration: how far the price moves
+
+![Price against yield for bonds paying a 5% coupon (semi-annually; the perpetuity annually). All four price at 100 when the yield is 5%. The dashed line is the tangent to the 30-year bond's curve at 5%, the duration approximation. Chart by the author.](fig_price_yield.png){width=100%}
+
+Differentiating the price with respect to the yield gives the first measure of interest-rate risk. Write $v = 1/(1+y/f)$ for the per-period discount factor. Then
+
+$$
+\frac{dP}{dy} \;=\; -\frac{1}{1+y/f}\sum_i t_i\,CF_i\,v^{f t_i}
+\qquad\Longrightarrow\qquad
+-\frac{1}{P}\frac{dP}{dy} \;=\; \frac{D_{\text{Mac}}}{1+y/f} \;\equiv\; D_{\text{mod}},
+$$
+
+where
+
+$$
+D_{\text{Mac}} \;=\; \frac{\sum_i t_i\,CF_i\,v^{f t_i}}{\sum_i CF_i\,v^{f t_i}}
+$$
+
+is the **Macaulay duration**: the average time to each payment, weighted by its share of the bond's present value. Frederick Macaulay defined it in his 1938 NBER study of US interest rates since 1856 ([Macaulay, 1938](https://www.nber.org/books-and-chapters/some-theoretical-problems-suggested-movements-interest-rates-bond-yields-and-stock-prices-united/concept-long-term-interest-rates)). The **modified duration** $D_{\text{mod}}$ is the percentage change in price for a one-point change in yield. Traders often quote it as **DV01**, the money change in price for a one-basis-point move.
+
+| Bond (yield 5%) | Price | Macaulay duration (years) | Modified duration | Convexity | DV01 per 100 |
+|---|---:|---:|---:|---:|---:|
+| 2-year, 5% coupon | 100.00 | 1.93 | 1.88 | 4.5 | 0.019 |
+| 5-year, 5% coupon | 100.00 | 4.49 | 4.38 | 22.6 | 0.044 |
+| 10-year, 5% coupon | 100.00 | 7.99 | 7.79 | 73.6 | 0.078 |
+| 30-year, 5% coupon | 100.00 | 15.84 | 15.45 | 352.1 | 0.155 |
+| 10-year zero | 61.03 | 10.00 | 9.76 | 99.9 | 0.060 |
+| 30-year zero | 22.73 | 30.00 | 29.27 | 870.9 | 0.067 |
+| Perpetuity, 5% coupon | 100.00 | 21.00 | 20.00 | 800.0 | 0.200 |
+
+: Semi-annual coupons except the perpetuity (annual). Source: author's calculations.
+
+Three things follow from the formula:
+
+1. **A zero-coupon bond's Macaulay duration is its maturity;** every coupon bond's is shorter, because coupons arrive earlier.
+2. **Duration rises with maturity but at a falling rate.** A 30-year bond has only about twice the duration of a 10-year, because distant payments are heavily discounted. A perpetuity's duration is finite: its modified duration is $1/y$, so 20 years at 5%.
+3. **Lower yields mean longer durations.** At a 1% yield the perpetuity's duration would be 100 years. That is why the years of near-zero rates made long bonds so dangerous to hold when rates rose.
+
+Duration is also the basis of **immunisation**. In 1952 the British actuary Frank Redington showed that an insurer whose assets and liabilities have the same duration is protected against small parallel moves in interest rates, an idea that pension funds still use to manage their liabilities ([Poitras, on Macaulay and Redington](https://www.sfu.ca/~poitras/mac1.pdf)). The UK's liability-driven investment funds, whose collapse in September 2022 is a case study in [Part 3](/economics/bonds-3-inflation-and-policy/), were built on this logic with borrowed money.
+
+## Convexity: why the approximation fails for big moves
+
+The price–yield curve bends upwards, so a straight line underestimates the price after both rises and falls in yield. The second derivative captures the curvature:
+
+$$
+C \;=\; \frac{1}{P}\frac{d^2P}{dy^2} \;=\; \frac{1}{P\,(1+y/f)^2}\sum_i t_i\left(t_i + \tfrac{1}{f}\right) CF_i\,v^{f t_i},
+$$
+
+and the second-order Taylor expansion of the price is
+
+$$
+\frac{\Delta P}{P} \;\approx\; -D_{\text{mod}}\,\Delta y \;+\; \tfrac{1}{2}\,C\,(\Delta y)^2 .
+$$
+
+![Left: the exact percentage change in the price of a 30-year 5% bond for yield changes of up to ±300 basis points, with the duration-only and duration-plus-convexity approximations. Right: the error of each approximation. Chart by the author.](fig_convexity.png){width=100%}
+
+For the 30-year bond at 5%:
+
+| Yield change | Exact | Duration only | Duration + convexity |
+|---|---:|---:|---:|
+| −300 bp | +67.4% | +46.4% | +62.2% |
+| −100 bp | +17.4% | +15.5% | +17.2% |
+| +100 bp | −13.8% | −15.5% | −13.7% |
+| +300 bp | −33.9% | −46.4% | −30.5% |
+
+: Source: author's calculations.
+
+For a 1-point move the duration approximation is out by about 2 percentage points and the convexity term fixes nearly all of that. For a 3-point move even the second-order approximation misses by several points. Convexity is valuable to the holder: for the same duration, a more convex bond gains more when yields fall and loses less when they rise.
+
+### A test: 2022
+
+The 2022 sell-off, when the Fed raised rates from zero to over 4% in a year, is a good test of these formulas. Using the Federal Reserve's zero-coupon curve (described below), yields rose:
+
+| Zero-coupon bond | Yield, end 2021 | Yield, end 2022 | Change | Price change from the yield move | Duration-only estimate | Holding return over the year |
+|---|---:|---:|---:|---:|---:|---:|
+| 2-year | 0.76% | 4.43% | +368 bp | −7.1% | −7.4% | −3.1% |
+| 10-year | 1.59% | 3.87% | +228 bp | −20.4% | −22.8% | −17.2% |
+| 30-year | 2.06% | 4.03% | +197 bp | −44.5% | −59.0% | −42.7% |
+
+: Continuously compounded zero-coupon yields from the GSW curve. "Price change from the yield move" holds maturity fixed; the holding return also lets the bond age by a year, so a 30-year zero bought at the end of 2021 is valued as a 29-year zero at the end of 2022. Source: Federal Reserve Board (feds200628); author's calculations.
+
+A 30-year zero lost almost half its value, from a yield rise of under two percentage points. The duration-only rule overstates the loss by 15 points; for zeros the exact answer is $e^{-T\Delta y} - 1$, and the convexity is what saves the holder.
+
+## Try it yourself
+
+Change the coupon, maturity and yield to see the price, duration and convexity, and where the duration line departs from the true price curve.
+
+```{ojs}
+//| echo: false
+viewof coupon = Inputs.range([0, 12], {value: 5, step: 0.25, label: "Coupon, % a year"})
+viewof maturity = Inputs.range([0.5, 50], {value: 10, step: 0.5, label: "Maturity, years"})
+viewof yld = Inputs.range([0.1, 15], {value: 5, step: 0.05, label: "Yield, % a year"})
+viewof freq = Inputs.radio([1, 2], {value: 2, label: "Coupons a year"})
+```
+
+```{ojs}
+//| echo: false
+bond = (y, c, T, f) => {
+  const n = Math.max(1, Math.round(T * f)), r = y / 100 / f, cpn = c / f;
+  let p = 0, wt = 0, cv = 0;
+  for (let k = 1; k <= n; k++) {
+    const t = k / f, cf = cpn + (k === n ? 100 : 0), df = Math.pow(1 + r, -k);
+    p += cf * df; wt += t * cf * df; cv += t * (t + 1 / f) * cf * df;
+  }
+  const mac = wt / p, mod = mac / (1 + r), conv = cv / (p * (1 + r) ** 2);
+  return {price: p, mac, mod, conv, dv01: mod * p / 1e4};
+}
+res = bond(yld, coupon, maturity, freq)
+html`<table style="width:auto">
+<tr><td>Price per 100</td><td style="text-align:right"><b>${res.price.toFixed(3)}</b></td></tr>
+<tr><td>Macaulay duration</td><td style="text-align:right"><b>${res.mac.toFixed(2)}</b> years</td></tr>
+<tr><td>Modified duration</td><td style="text-align:right"><b>${res.mod.toFixed(2)}</b></td></tr>
+<tr><td>Convexity</td><td style="text-align:right"><b>${res.conv.toFixed(1)}</b></td></tr>
+<tr><td>DV01 per 100 (price change for 1 basis point)</td><td style="text-align:right"><b>${res.dv01.toFixed(4)}</b></td></tr>
+</table>`
+```
+
+```{ojs}
+//| echo: false
+curve = d3.range(0.1, 15.01, 0.05).map(y => {
+  const p = bond(y, coupon, maturity, freq).price, dy = (y - yld) / 100;
+  return {y, exact: p, dur: res.price * (1 - res.mod * dy), conv: res.price * (1 - res.mod * dy + 0.5 * res.conv * dy * dy)};
+})
+Plot.plot({
+  width: 720, height: 340, x: {label: "Yield, %"}, y: {label: "Price per 100", grid: true, domain: [0, Math.max(200, res.price * 1.2)]},
+  color: {legend: true, domain: ["exact", "duration only", "duration + convexity"], range: ["black", "#1f5fa8", "#d9622b"]},
+  marks: [
+    Plot.line(curve, {x: "y", y: "exact", stroke: () => "exact", strokeWidth: 2}),
+    Plot.line(curve, {x: "y", y: "dur", stroke: () => "duration only", strokeDasharray: "5,4"}),
+    Plot.line(curve, {x: "y", y: "conv", stroke: () => "duration + convexity", strokeDasharray: "2,3"}),
+    Plot.dot([{y: yld, p: res.price}], {x: "y", y: "p", r: 4, fill: "black"}),
+    Plot.ruleY([100], {stroke: "#aaa"})
+  ]
+})
+```
+
+## The yield curve
+
+A single yield summarises one bond. The **yield curve** shows yields across maturities on one day, and its shape carries information about what the market expects.
+
+![The US Treasury constant-maturity (par) yield curve on five dates, from one month to 30 years. Before 2001 there was no one-month series. Source: FRED (DGS1MO to DGS30); chart by the author.](fig_curves.png){width=100%}
+
+- **September 1981:** every yield was above 15%, and short rates were above long ones: the Fed was squeezing inflation out, and investors expected rates to fall.
+- **December 2020:** short rates were pinned at zero and the curve sloped steeply upwards, with the 30-year at 1.65%.
+- **1 June 2023:** the deepest inversion of the 2020s, with the three-month bill at 5.50% and the ten-year at 3.61%, a gap of 1.89 points.
+- **27 February 2026:** a gently U-shaped curve, before the Iran war ([Part 5](/economics/bonds-5-the-ten-year/)).
+- **3 December 2026:** the whole curve above 4.2%, rising to 5.47% at 20 years.
+
+The official US curve is a **par** curve: the Treasury fits a monotone convex spline through the prices of the most recently auctioned securities and reads off the coupon that would price a bond at par at each maturity ([US Treasury, *Yield Curve Methodology*](https://home.treasury.gov/policy-issues/financing-the-government/interest-rate-statistics/treasury-yield-curve-methodology)).
+
+### Spot, par and forward rates
+
+From discount factors three curves follow, each useful for something different:
+
+- **Zero-coupon (spot) rates** $s(t)$, which price single payments.
+- **Par yields** $p(T)$, the coupon that prices a $T$-year bond at 100: $\;p(T)\sum_{i} Z(t_i)/f + Z(T) = 1$.
+- **Forward rates**: the rate, locked in today, for borrowing between two future dates. With continuous compounding, the forward rate between $t_1$ and $t_2$ is
+$$
+f(t_1, t_2) \;=\; \frac{s(t_2)\,t_2 - s(t_1)\,t_1}{t_2 - t_1},
+$$
+and the **instantaneous forward rate** is $f(t) = s(t) + t\,s'(t)$. The spot rate is the average of the forward rates up to $t$, so the forward curve is above the spot curve wherever the spot curve slopes up, and below it wherever it slopes down.
+
+**Bootstrapping** builds the zero curve from coupon bonds. The one-period bond gives $Z(t_1)$ directly; the two-period bond's price, with $Z(t_1)$ known, gives $Z(t_2)$; and so on along the curve. In practice there are too many bonds with too much noise for an exact fit, so central banks fit a smooth curve instead. The Federal Reserve uses the **Nelson–Siegel–Svensson** form for the instantaneous forward rate,
+
+$$
+f(t) \;=\; \beta_0 + \beta_1 e^{-t/\tau_1} + \beta_2 \frac{t}{\tau_1}e^{-t/\tau_1} + \beta_3 \frac{t}{\tau_2}e^{-t/\tau_2},
+$$
+
+and publishes the fitted curve every day back to 1961 ([Gürkaynak, Sack and Wright, 2006](https://www.federalreserve.gov/pubs/feds/2006/200628/200628abs.html)). Here $\beta_0$ is the long-run level, $\beta_1$ sets the short end relative to it, and the two humped terms shape the middle.
+
+![Zero-coupon, par and instantaneous forward curves for US Treasuries on 27 November 2026, from the Federal Reserve's Gürkaynak–Sack–Wright model. Source: Federal Reserve Board (feds200628); chart by the author.](fig_spot_forward.png){width=100%}
+
+On 27 November 2026 the zero curve rose from **4.62%** at one year to **4.98%** at ten and **5.47%** at thirty. The forward curve is much steeper: the rate for one year of borrowing starting nine years ahead was **5.48%**, and the instantaneous forward rate peaked at about 5.95% around 17–18 years before falling. The fall at the long end does not mean the market expects rates to drop after 2045. Convexity makes long bonds more valuable when rates are uncertain, which pulls very long yields, and therefore forward rates, down.
+
+**What forward rates mean.** If investors were indifferent to risk, the forward rate would equal the expected future short rate. They are not, so
+
+$$
+f(t_1, t_2) \;=\; \mathbb{E}_0\!\left[r(t_1, t_2)\right] \;+\; \text{term premium}.
+$$
+
+This is the decomposition in [Part 5](/economics/bonds-5-the-ten-year/): the ACM model estimates the expected path, and the remainder is the term premium.
+
+## Three numbers describe the curve
+
+There are 30 maturities on the zero curve, but they do not move independently. A principal component analysis of the daily changes shows how few independent movements there really are. (The [PCA explainer](/explainers/pca/) and the [eigenvectors explainer](/explainers/eigenvectors/) cover the method.) I took the daily changes in the Fed's zero-coupon yields at maturities of 1 to 30 years, from November 1985, when the full range begins, to November 2026: 10,236 trading days. The eigenvectors of their 30 × 30 covariance matrix are the independent patterns of movement, and the eigenvalues are how much of the variance each explains.
+
+![Left: the first three eigenvectors (principal components) of the covariance matrix of daily changes in US zero-coupon yields at maturities of 1–30 years, November 1985 to November 2026. Right: the share of total variance explained by each component. Source: Federal Reserve Board (feds200628); author's calculations.](fig_pca.png){width=100%}
+
+| Component | Shape | Share of variance |
+|---|---|---:|
+| 1 | **Level:** all yields move the same way, by similar amounts | 87.9% |
+| 2 | **Slope:** short and long yields move in opposite directions | 7.7% |
+| 3 | **Curvature:** the middle moves against both ends | 3.0% |
+| 1–3 | | **98.6%** |
+
+: Source: author's calculations.
+
+This is the result Litterman and Scheinkman made famous in 1991, and it is remarkably stable. Diebold and Li later showed that the three Nelson–Siegel parameters can be read as the same level, slope and curvature factors ([Diebold and Li, NBER Working Paper 10048](https://www.nber.org/system/files/working_papers/w10048/w10048.pdf)). In my data the level factor explains between 85% and 91% of the variance in each decade since 1986:
+
+| Period | Level | Slope | Curvature |
+|---|---:|---:|---:|
+| 1986–1995 | 84.6% | 8.9% | 5.1% |
+| 1996–2005 | 90.8% | 6.2% | 2.0% |
+| 2006–2015 | 89.7% | 7.4% | 1.8% |
+| 2016–2026 | 88.6% | 8.5% | 1.5% |
+
+: Source: author's calculations.
+
+This is why duration works as well as it does in practice. Duration measures exposure to a parallel shift, and the level factor, which is close to a parallel shift beyond two years, accounts for almost nine-tenths of what happens. A fuller hedge adds the slope and curvature exposures, which is what bond traders' "key rate durations" do.
+
+## What it adds up to
+
+1. **Price is the present value of the payments,** and everything else, from yields to durations, is a way of summarising that sum.
+2. **Duration is the first-order risk:** for a 5% bond it is about 8 years at ten years' maturity and 15 at thirty. Low yields lengthen it.
+3. **Convexity matters for big moves,** and 2022 was big: a 30-year zero lost 44% of its value.
+4. **The yield curve is a set of prices for time,** and forward rates mix expected future rates with a term premium.
+5. **Three factors explain almost all of the curve's movements,** and one, the level, explains nearly nine-tenths.
+
+## What's next
+
+[**Part 3**](/economics/bonds-3-inflation-and-policy/) connects these mechanics to the economy: how inflation, central bank policy and government borrowing set the level and shape of the curve, including the 2022 gilt crisis.
+
+## Sources
+
+**Data**
+
+- Federal Reserve Board, *The U.S. Treasury Yield Curve: 1961 to the Present* (Gürkaynak, Sack and Wright), daily zero-coupon, par and forward rates and Nelson–Siegel–Svensson parameters, file `feds200628.csv`, to 27 November 2026. <https://www.federalreserve.gov/data/yield-curve-tables/feds200628.csv>
+- FRED, Treasury constant-maturity yields: [DGS1MO](https://fred.stlouisfed.org/series/DGS1MO), [DGS3MO](https://fred.stlouisfed.org/series/DGS3MO), [DGS6MO](https://fred.stlouisfed.org/series/DGS6MO), [DGS1](https://fred.stlouisfed.org/series/DGS1), [DGS2](https://fred.stlouisfed.org/series/DGS2), [DGS3](https://fred.stlouisfed.org/series/DGS3), [DGS5](https://fred.stlouisfed.org/series/DGS5), [DGS7](https://fred.stlouisfed.org/series/DGS7), [DGS10](https://fred.stlouisfed.org/series/DGS10), [DGS20](https://fred.stlouisfed.org/series/DGS20), [DGS30](https://fred.stlouisfed.org/series/DGS30). Downloaded 7 December 2026.
+
+**Methods and history**
+
+- Macaulay, F. R. (1938), *Some Theoretical Problems Suggested by the Movements of Interest Rates, Bond Yields and Stock Prices in the United States since 1856*, NBER, chapter 2. <https://www.nber.org/books-and-chapters/some-theoretical-problems-suggested-movements-interest-rates-bond-yields-and-stock-prices-united/concept-long-term-interest-rates>
+- Redington, F. M. (1952), "Review of the principles of life-office valuations", *Journal of the Institute of Actuaries* 78; discussed in Poitras, G., "Frederick R. Macaulay, Frank M. Redington and the emergence of modern fixed income analysis". <https://www.sfu.ca/~poitras/mac1.pdf>
+- Gürkaynak, R. S., Sack, B. and Wright, J. H. (2006), "The U.S. Treasury yield curve: 1961 to the present", FEDS 2006-28; *Journal of Monetary Economics* 54(8), 2007. <https://www.federalreserve.gov/pubs/feds/2006/200628/200628abs.html>
+- Nelson, C. R. and Siegel, A. F. (1987), "Parsimonious modeling of yield curves", *Journal of Business* 60(4), 473–89; Svensson, L. E. O. (1994), "Estimating and interpreting forward interest rates: Sweden 1992–1994", NBER Working Paper 4871. <https://www.nber.org/papers/w4871>
+- Litterman, R. and Scheinkman, J. (1991), "Common factors affecting bond returns", *Journal of Fixed Income* 1(1), 54–61; see also Bliss, R. R. (1997), "Movements in the term structure of interest rates", Federal Reserve Bank of Atlanta *Economic Review*, Q4. <https://www.atlantafed.org/-/media/documents/research/publications/economic-review/1997/04/bliss.pdf>
+- Diebold, F. X. and Li, C. (2003), "Forecasting the term structure of government bond yields", NBER Working Paper 10048; *Journal of Econometrics* 130, 2006. <https://www.nber.org/system/files/working_papers/w10048/w10048.pdf>
+- US Department of the Treasury, "Treasury yield curve methodology", revised 18 February 2025. <https://home.treasury.gov/policy-issues/financing-the-government/interest-rate-statistics/treasury-yield-curve-methodology>
+
+**Code**
+
+- [`src/bonds/part2.py`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/bonds) computes the bond analytics, the 2022 test, the yield curves and the principal components, writes every number quoted here to `part2_results.json` and draws the figures; `get_data.sh` downloads the files. The calculator above runs in the browser.

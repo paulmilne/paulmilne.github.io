@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.7.29">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Paul Milne">
+<meta name="dcterms.date" content="2026-12-04">
+<meta name="description" content="SAFe’s ‘Organize Around Value’ step decides which capabilities each Agile Release Train and team owns. Formally it is balanced graph partitioning: split the dependency graph into equal parts with as few edges between parts as possible. The problem is NP-complete, has no finite approximation ratio when the parts must be exactly equal, and has about 10^25 candidate answers for 48 capabilities in four teams. The post builds a model with planted value streams and an independent technical layer, shows on design structure matrices that teams organised by layer cut 95 of 122 dependencies, no better than random, while local search cuts 35, and estimates the effect on delivery: features needing more than one team fall from 94% to 50%. Cross-team dependencies are also the precedence constraints that cause trouble in scheduling, which links this post to part 3.">
+
+<title>Scaled Agile, Formally 2: Designing the Train Is Graph Partitioning – math-blog</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-0815c480559380816a4d1ea211a47e91.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-c1fac2584b48ed01fb6e278e36375074.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script data-goatcounter="https://pmilne.goatcounter.com/count" async="" src="//gc.zgo.at/count.js"></script>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN") {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content="Scaled Agile, Formally 2: Designing the Train Is Graph Partitioning – math-blog">
+<meta property="og:description" content="SAFe’s ‘Organize Around Value’ step decides which capabilities each Agile Release Train and team owns. Formally it is balanced graph partitioning: split the dependency graph into equal parts with as few edges between parts as possible. The problem is NP-complete, has no finite approximation ratio when the parts must be exactly equal, and has about 10^25 candidate answers for 48 capabilities in four teams. The post builds a model with planted value streams and an independent technical layer, shows on design structure matrices that teams organised by layer cut 95 of 122 dependencies, no better than random, while local search cuts 35, and estimates the effect on delivery: features needing more than one team fall from 94% to 50%. Cross-team dependencies are also the precedence constraints that cause trouble in scheduling, which links this post to part 3.">
+<meta property="og:image" content="https://paulmilne.github.io/complexity/safe-2-partitioning/fig_dsm.png">
+<meta property="og:site_name" content="math-blog">
+<meta property="og:image:height" content="705">
+<meta property="og:image:width" content="1410">
+<meta name="twitter:title" content="Scaled Agile, Formally 2: Designing the Train Is Graph Partitioning – math-blog">
+<meta name="twitter:description" content="SAFe’s ‘Organize Around Value’ step decides which capabilities each Agile Release Train and team owns. Formally it is balanced graph partitioning: split the dependency graph into equal parts with as few edges between parts as possible. The problem is NP-complete, has no finite approximation ratio when the parts must be exactly equal, and has about 10^25 candidate answers for 48 capabilities in four teams. The post builds a model with planted value streams and an independent technical layer, shows on design structure matrices that teams organised by layer cut 95 of 122 dependencies, no better than random, while local search cuts 35, and estimates the effect on delivery: features needing more than one team fall from 94% to 50%. Cross-team dependencies are also the precedence constraints that cause trouble in scheduling, which links this post to part 3.">
+<meta name="twitter:image" content="https://paulmilne.github.io/complexity/safe-2-partitioning/fig_dsm.png">
+<meta name="twitter:image-height" content="705">
+<meta name="twitter:image-width" content="1410">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+
+<body class="nav-fixed quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top quarto-banner">
+    <nav class="navbar navbar-expand-xl " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">math-blog</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../index.html"> 
+<span class="menu-text">Posts</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../explainers/index.html"> 
+<span class="menu-text">Explainers</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../papers/index.html"> 
+<span class="menu-text">Papers</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-maths" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Maths</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-maths">    
+        <li>
+    <a class="dropdown-item" href="../../maths/index.html">
+ <span class="dropdown-text">Group Theory</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../probability/index.html">
+ <span class="dropdown-text">Probability</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../geb/index.html">
+ <span class="dropdown-text">GEB</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../intelligence/index.html">
+ <span class="dropdown-text">Intelligence</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../information/index.html">
+ <span class="dropdown-text">Information</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../complexity/index.html">
+ <span class="dropdown-text">Complexity</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-physics--space" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Physics &amp; Space</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-physics--space">    
+        <li>
+    <a class="dropdown-item" href="../../cosmology/index.html">
+ <span class="dropdown-text">Cosmology</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../astronomy/index.html">
+ <span class="dropdown-text">Astronomy</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../space/index.html">
+ <span class="dropdown-text">Space</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../mechanics/index.html">
+ <span class="dropdown-text">Mechanics</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../sailing/index.html">
+ <span class="dropdown-text">Sailing</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-engineering" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Engineering</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-engineering">    
+        <li>
+    <a class="dropdown-item" href="../../electronics/index.html">
+ <span class="dropdown-text">Electronics</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../ai/index.html">
+ <span class="dropdown-text">AI</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../../economics/index.html"> 
+<span class="menu-text">Economics</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../world/index.html"> 
+<span class="menu-text">World</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../sci-fi/index.html"> 
+<span class="menu-text">Sci-Fi</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../advent/index.html"> 
+<span class="menu-text">Advent</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../about.html"> 
+<span class="menu-text">About</span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://www.linkedin.com/in/paulmilne/"> <i class="bi bi-linkedin" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/paulmilne"> <i class="bi bi-github" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<header id="title-block-header" class="quarto-title-block default page-columns page-full">
+  <div class="quarto-title-banner page-columns page-full">
+    <div class="quarto-title column-body">
+      <h1 class="title">Scaled Agile, Formally 2: Designing the Train Is Graph Partitioning</h1>
+            <p class="subtitle lead">Organising around value means drawing team and train boundaries across a dependency graph so that few dependencies cross them. That is balanced graph partitioning, which is NP-hard and cannot even be approximated. Local search on a model of 48 capabilities cuts cross-team dependencies by nearly two thirds and lifts on-time delivery from 74% to 89%</p>
+                  <div>
+        <div class="description">
+          SAFe’s ‘Organize Around Value’ step decides which capabilities each Agile Release Train and team owns. Formally it is balanced graph partitioning: split the dependency graph into equal parts with as few edges between parts as possible. The problem is NP-complete, has no finite approximation ratio when the parts must be exactly equal, and has about 10^25 candidate answers for 48 capabilities in four teams. The post builds a model with planted value streams and an independent technical layer, shows on design structure matrices that teams organised by layer cut 95 of 122 dependencies, no better than random, while local search cuts 35, and estimates the effect on delivery: features needing more than one team fall from 94% to 50%. Cross-team dependencies are also the precedence constraints that cause trouble in scheduling, which links this post to part 3.
+        </div>
+      </div>
+                          <div class="quarto-categories">
+                <div class="quarto-category">complexity</div>
+                <div class="quarto-category">computer science</div>
+                <div class="quarto-category">agile</div>
+                <div class="quarto-category">architecture</div>
+                <div class="quarto-category">programme delivery</div>
+                <div class="quarto-category">networks</div>
+              </div>
+                  </div>
+  </div>
+    
+  
+  <div class="quarto-title-meta">
+
+      <div>
+      <div class="quarto-title-meta-heading">Author</div>
+      <div class="quarto-title-meta-contents">
+               <p>Paul Milne </p>
+            </div>
+    </div>
+      
+      <div>
+      <div class="quarto-title-meta-heading">Published</div>
+      <div class="quarto-title-meta-contents">
+        <p class="date">December 4, 2026</p>
+      </div>
+    </div>
+    
+      
+    </div>
+    
+  
+  </header><div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#the-problem" id="toc-the-problem" class="nav-link active" data-scroll-target="#the-problem">The problem</a></li>
+  <li><a href="#a-model-with-known-structure" id="toc-a-model-with-known-structure" class="nav-link" data-scroll-target="#a-model-with-known-structure">A model with known structure</a></li>
+  <li><a href="#what-crossing-dependencies-cost" id="toc-what-crossing-dependencies-cost" class="nav-link" data-scroll-target="#what-crossing-dependencies-cost">What crossing dependencies cost</a></li>
+  <li><a href="#the-bridge-to-scheduling" id="toc-the-bridge-to-scheduling" class="nav-link" data-scroll-target="#the-bridge-to-scheduling">The bridge to scheduling</a></li>
+  <li><a href="#where-the-argument-is-weak" id="toc-where-the-argument-is-weak" class="nav-link" data-scroll-target="#where-the-argument-is-weak">Where the argument is weak</a></li>
+  <li><a href="#what-follows-for-practice" id="toc-what-follows-for-practice" class="nav-link" data-scroll-target="#what-follows-for-practice">What follows for practice</a></li>
+  <li><a href="#summary" id="toc-summary" class="nav-link" data-scroll-target="#summary">Summary</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content quarto-banner-title-block" id="quarto-document-content">
+
+
+
+
+
+<p><a href="../../complexity/safe-1-knapsack/index.html">Part 1</a> treated an Agile Release Train as a fixed thing and asked what it should commit to. This post steps back to the decision that comes first: what each train and each team owns. SAFe calls the step <strong>Organize Around Value</strong>; it was called <em>Identify ARTs and Value Streams</em> before SAFe 6.0 (<a href="https://scaledagileframework.com/whats-new-in-safe-6-0">SAFe</a>). The aim is that a train, and within it a team, can deliver value with as few hand-offs to others as possible.</p>
+<p>That aim has a precise form, and it is one of the problems the <a href="../../complexity/architecture-np-hard/index.html">architecture post</a> listed: <strong>balanced graph partitioning</strong>.</p>
+<section id="the-problem" class="level2">
+<h2 class="anchored" data-anchor-id="the-problem">The problem</h2>
+<p>Draw the system as a graph. The nodes are capabilities: services, components, data products, whatever unit a team can own. An edge joins two capabilities when a change to one regularly needs a change to the other. A team structure assigns every node to one of <span class="math inline">\(k\)</span> teams of roughly equal size, and every edge that joins nodes in different teams is a dependency that crosses a team boundary: a hand-off, a shared change, a red string on the ART planning board. The problem is</p>
+<p><span class="math display">\[
+\min_{\pi : V \to \{1,\dots,k\}} \big|\{(u,v) \in E : \pi(u) \neq \pi(v)\}\big| \quad \text{subject to} \quad |\pi^{-1}(t)| = n/k \text{ for every team } t.
+\]</span></p>
+<p>The number of crossing edges is the <strong>cut</strong>. Three facts make the problem hard:</p>
+<ul>
+<li><strong>It is NP-complete</strong>, already for two equal parts (minimum bisection), as Garey, Johnson and Stockmeyer showed in 1976.</li>
+<li><strong>It cannot be approximated.</strong> Andreev and Räcke proved that, unless P = NP, no polynomial-time algorithm can guarantee a cut within <em>any</em> finite factor of the optimum when there are three or more parts and they must be exactly equal. Allowing some imbalance makes approximation possible, at a price.</li>
+<li><strong>The search space is vast.</strong> For 48 capabilities in four teams of twelve there are <span class="math inline">\(48!/\left((12!)^4\, 4!\right) \approx 9.8 \times 10^{24}\)</span> different team structures.</li>
+</ul>
+<p>Conway’s law says that systems come to mirror the communication structure of the organisations that build them. MacCormack, Rusnak and Baldwin found evidence for this in software: loosely coupled organisations produce more modular code. Read as an optimisation problem, Conway’s law says the partition is solved twice, once for the software and once for the teams, and that the two solutions drift together. Choosing team boundaries is therefore also choosing, over time, the architecture.</p>
+</section>
+<section id="a-model-with-known-structure" class="level2">
+<h2 class="anchored" data-anchor-id="a-model-with-known-structure">A model with known structure</h2>
+<p>To see what different choices do, I built a graph where the right answer is known. There are 48 capabilities in four <strong>value streams</strong> of twelve. Two capabilities in the same stream depend on each other with probability 0.30, and two in different streams with probability 0.04, which gave 122 dependencies. Separately, each capability belongs to one of four <strong>technical layers</strong> (user interface, services, data, integration), assigned independently of its value stream. Then I compared four ways of forming four teams of twelve:</p>
+<ul>
+<li><strong>by technical layer</strong>, the traditional component-team structure;</li>
+<li><strong>at random</strong>, as a baseline;</li>
+<li><strong>by local search</strong>: start from a random balanced assignment and keep swapping pairs of capabilities between teams while a swap reduces the cut, in the manner of Kernighan and Lin’s 1970 heuristic, taking the best of 30 starts;</li>
+<li><strong>by the planted value streams</strong>, which a real organisation would not know exactly.</li>
+</ul>
+<p>The result is clearest as a <strong>design structure matrix</strong>: the adjacency matrix with rows and columns ordered by team. Dependencies inside a team fall in the blocks on the diagonal; everything outside the blocks crosses a team boundary.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="fig_dsm.png" class="img-fluid figure-img"></p>
+<figcaption>The same 48 capabilities and 122 dependencies, ordered by team. Left: teams organised by technical layer. The dependencies are spread evenly and 95 of them cross a boundary. Right: teams found by local search. The dependencies concentrate in the diagonal blocks and 35 cross.</figcaption>
+</figure>
+</div>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>team structure</th>
+<th>dependencies crossing teams</th>
+<th>share of all dependencies</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>by technical layer</td>
+<td>95</td>
+<td>78%</td>
+</tr>
+<tr class="even">
+<td>random (mean of 2,000)</td>
+<td>93</td>
+<td>77%</td>
+</tr>
+<tr class="odd">
+<td>local search</td>
+<td>35</td>
+<td>29%</td>
+</tr>
+<tr class="even">
+<td>planted value streams</td>
+<td>36</td>
+<td>30%</td>
+</tr>
+</tbody>
+</table>
+<p>Three points stand out.</p>
+<ul>
+<li><strong>Organising by layer is no better than random</strong> when the layer is unrelated to how changes flow. Here that is true by construction; in real systems it is often roughly true, because most features cut through every layer.</li>
+<li><strong>Local search finds the structure.</strong> It placed 44 of the 48 capabilities in the same groups as the planted streams, in a fraction of a second, despite the problem’s hardness. The graph has strong structure, and structure is what makes typical instances easy, as the architecture post found for stack selection.</li>
+<li><strong>The minimum cut is not the value stream.</strong> Local search found a partition with one fewer crossing dependency than the planted streams. The graph knows about coupling, not about value. A partition chosen purely to minimise the cut can split a value stream for a small gain in coupling, which is why SAFe starts from value streams and uses dependencies to check them, rather than the other way round.</li>
+</ul>
+</section>
+<section id="what-crossing-dependencies-cost" class="level2">
+<h2 class="anchored" data-anchor-id="what-crossing-dependencies-cost">What crossing dependencies cost</h2>
+<p>To turn cut size into something a release train engineer would recognise, I generated 2,000 features, each touching three connected capabilities, and counted how many teams each feature needed. Then I made one simple assumption: each additional team a feature depends on is a hand-off that slips past the end of the PI with probability 0.2. A feature that needs <span class="math inline">\(t\)</span> teams is then delivered on time with probability <span class="math inline">\(0.8^{\,t-1}\)</span>.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="fig_ontime.png" class="img-fluid figure-img"></p>
+<figcaption>Left: dependencies crossing team boundaries for each structure. Right: the share of features delivered on time under the hand-off model.</figcaption>
+</figure>
+</div>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>team structure</th>
+<th>teams per feature</th>
+<th>features needing more than one team</th>
+<th>delivered on time (model)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>by technical layer</td>
+<td>2.38</td>
+<td>94%</td>
+<td>74%</td>
+</tr>
+<tr class="even">
+<td>random</td>
+<td>2.32</td>
+<td>93%</td>
+<td>75%</td>
+</tr>
+<tr class="odd">
+<td>local search</td>
+<td>1.56</td>
+<td>50%</td>
+<td>89%</td>
+</tr>
+<tr class="even">
+<td>planted value streams</td>
+<td>1.55</td>
+<td>49%</td>
+<td>89%</td>
+</tr>
+</tbody>
+</table>
+<p>The model is crude, but the direction is robust: predictability falls geometrically with the number of teams a feature touches, so the cut size of the team structure sets a ceiling on how predictable an ART can be. No amount of planning discipline lifts the layer-organised train above that ceiling.</p>
+</section>
+<section id="the-bridge-to-scheduling" class="level2">
+<h2 class="anchored" data-anchor-id="the-bridge-to-scheduling">The bridge to scheduling</h2>
+<p>Every dependency that crosses a team boundary becomes, at PI planning, a <strong>precedence constraint</strong> between two teams’ backlogs: team B cannot start its part until team A has finished its own. Those constraints are exactly what turns WSJF ordering from Smith’s optimal rule into greedy list scheduling, with all of Graham’s anomalies. <a href="../../complexity/safe-3-scheduling/index.html">Part 3</a> shows the anomalies in detail. The connection is the main practical result of the series: <strong>a better partition means fewer precedence constraints, which means a plan less exposed to scheduling anomalies.</strong> Architecture decomposition and PI predictability are the same lever.</p>
+</section>
+<section id="where-the-argument-is-weak" class="level2">
+<h2 class="anchored" data-anchor-id="where-the-argument-is-weak">Where the argument is weak</h2>
+<ul>
+<li><strong>The graph is not known.</strong> Real dependency graphs are partly hidden, change over time and depend on the features in the backlog. A partition that is good for this year’s roadmap may be poor for next year’s.</li>
+<li><strong>Edges are not equal.</strong> Some dependencies are a shared library upgrade once a year; others are a daily coordination. A weighted graph helps, if the weights can be estimated.</li>
+<li><strong>Teams are not interchangeable.</strong> Skills, locations and existing ownership constrain the partition, and the cost of moving a capability between teams is real. Small moves from the current structure are usually better than an optimal structure from scratch.</li>
+<li><strong>Balance is soft.</strong> Teams need not be exactly equal, which makes the problem approximable and the hardness result less sharp.</li>
+</ul>
+</section>
+<section id="what-follows-for-practice" class="level2">
+<h2 class="anchored" data-anchor-id="what-follows-for-practice">What follows for practice</h2>
+<ul>
+<li>Draw the design structure matrix of your capabilities. Most trackers record links between work items (“blocks”, “depends on”); a year of those links, aggregated by capability, is a usable dependency graph.</li>
+<li>Track the cut as a metric: the number of dependencies on the ART planning board that cross teams, PI by PI. It is a measure of the architecture and of the organisation at once.</li>
+<li>Use local search to propose moves, and judge them against value streams. The algorithm finds coupling; people judge value.</li>
+<li>Treat a reorganisation that reduces the cut as a scheduling improvement, not only an organisational one. It removes precedence constraints before they reach the plan.</li>
+</ul>
+</section>
+<section id="summary" class="level2">
+<h2 class="anchored" data-anchor-id="summary">Summary</h2>
+<ul>
+<li>Organising around value is balanced graph partitioning: NP-complete, inapproximable with exact balance, and with about <span class="math inline">\(10^{25}\)</span> candidate structures for 48 capabilities in four teams.</li>
+<li>In a model with planted structure, teams organised by technical layer cut 78% of dependencies, no better than random. Local search cut 29% and recovered the planted value streams almost exactly.</li>
+<li>Features needing more than one team fell from 94% to 50%, and modelled on-time delivery rose from 74% to 89%.</li>
+<li>Crossing dependencies become the precedence constraints that make scheduling hard, which is the subject of <a href="../../complexity/safe-3-scheduling/index.html">part 3</a>.</li>
+</ul>
+<p><em>Code: <a href="https://github.com/paulmilne/paulmilne.github.io/tree/main/src/safe_complexity"><code>src/safe_complexity</code></a>: <code>partition.py</code> (the model, local search and delivery model) and <code>figs.py</code>.</em></p>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<ul>
+<li>Scaled Agile, Inc., “What’s new in SAFe 6.0”, <a href="https://scaledagileframework.com/whats-new-in-safe-6-0">scaledagileframework.com/whats-new-in-safe-6-0</a>.</li>
+<li>M. R. Garey, D. S. Johnson and L. Stockmeyer, “Some simplified NP-complete graph problems”, <em>Theoretical Computer Science</em> 1, 237 (1976), <a href="https://doi.org/10.1016/0304-3975(76)90059-1">doi:10.1016/0304-3975(76)90059-1</a>.</li>
+<li>K. Andreev and H. Räcke, “Balanced graph partitioning”, <em>Theory of Computing Systems</em> 39, 929 (2006), <a href="https://doi.org/10.1007/s00224-006-1350-7">doi:10.1007/s00224-006-1350-7</a>.</li>
+<li>B. W. Kernighan and S. Lin, “An efficient heuristic procedure for partitioning graphs”, <em>Bell System Technical Journal</em> 49, 291 (1970), <a href="https://doi.org/10.1002/j.1538-7305.1970.tb01770.x">doi:10.1002/j.1538-7305.1970.tb01770.x</a>.</li>
+<li>M. E. Conway, “How do committees invent?”, <em>Datamation</em> 14(4), 28 (1968), discussed by A. Colyer, <a href="https://blog.acolyer.org/2019/12/13/how-do-committees-invent/">The Morning Paper</a>.</li>
+<li>A. MacCormack, C. Baldwin and J. Rusnak, “Exploring the duality between product and organizational architectures: a test of the ‘mirroring’ hypothesis”, <em>Research Policy</em> 41, 1309 (2012), <a href="https://doi.org/10.1016/j.respol.2012.04.011">doi:10.1016/j.respol.2012.04.011</a>.</li>
+<li>P. Milne, “Is architecture NP-hard?” (2026), <a href="https://paulmilne.github.io/complexity/architecture-np-hard/">paulmilne.github.io/complexity/architecture-np-hard</a>.</li>
+</ul>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+        const codeEl = trigger.previousElementSibling.cloneNode(true);
+        for (const childEl of codeEl.children) {
+          if (isCodeAnnotation(childEl)) {
+            childEl.remove();
+          }
+        }
+        return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/paulmilne\.github\.io");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

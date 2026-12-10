@@ -49,3 +49,12 @@ curl -sL -o oecd_rev_total.csv "https://sdmx.oecd.org/public/rest/data/OECD.CTP.
 curl -sL -A "Mozilla/5.0" -o oecd_pmr.csv "https://sdmx.oecd.org/public/rest/data/OECD.ECO.GCRD,DSD_PMR@DF_PMR,/all?format=csvfilewithlabels"
 curl -sL -A "Mozilla/5.0" -o oecd_epl.csv "https://sdmx.oecd.org/public/rest/data/OECD.ELS.JAI,DSD_EPL@DF_EPL,/all?format=csvfilewithlabels"
 curl -sL -A "Mozilla/5.0" -o oecd_hpi.csv "https://sdmx.oecd.org/public/rest/data/OECD.ECO.MPD,DSD_AN_HOUSE_PRICES@DF_HOUSE_PRICES,/.A..?format=csvfilewithlabels"
+
+# Part 11 (energy, population and productivity), downloaded 5 December 2026
+# ONS ASHE Table 6 (paid hours and earnings by age group), 2026 provisional
+curl -sL -A "$UA" -o ashe_table6_2026p.zip "https://www.ons.gov.uk/file?uri=/employmentandlabourmarket/peopleinwork/earningsandworkinghours/datasets/agegroupashetable6/2026provisional/ashetable62026provisional.zip"
+mkdir -p ashe6 && unzip -oq ashe_table6_2026p.zip -d ashe6
+# HMRC payrolled employments and median pay by nationality, July 2014 to December 2025 (PAYE RTI)
+curl -sL -o hmrc_rti_nationality_pay.ods "https://assets.publishing.service.gov.uk/media/6a0f2f745e28c5cac81cf021/Monthly_counts_and_median_pay_of_payrolled_employments_in_the_UK__by_nationality.ods"
+curl -sL -o hmrc_rti_nationality_industry.ods "https://assets.publishing.service.gov.uk/media/6a0f2f7429bb11891b1cf038/Monthly_counts_of_payrolled_employments_by_region_and_industry_SIC_codes__A-U___UK__EU_and_non_EU.ods"
+# Part 11 also uses the population series' downloads in src/population/data (run src/population/get_data.sh first)

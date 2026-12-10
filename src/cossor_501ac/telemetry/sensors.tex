@@ -1,0 +1,63 @@
+% Cossor 501AC Part 5: telemetry connections to the ESP32-S3 from Part 4.
+% Build: ./build.sh
+\documentclass[border=8pt]{standalone}
+\usepackage[siunitx,american]{circuitikz}
+\usetikzlibrary{calc}
+\ctikzset{bipole label style/.style={font=\scriptsize},
+  resistors/scale=0.75, capacitors/scale=0.75, diodes/scale=0.7, bipoles/length=1.2cm}
+\tikzset{
+  lab/.style={font=\scriptsize},
+  val/.style={font=\tiny, gray!50!black},
+  sec/.style={font=\footnotesize\bfseries, gray!70!black},
+  box/.style={draw, rounded corners=1pt, minimum width=2.2cm, minimum height=1.0cm, font=\scriptsize, align=center},
+  dot/.style={circ, scale=0.8}}
+\newcommand{\nv}[2]{\shortstack{\scriptsize #1\\[-1pt]{\tiny\color{gray!50!black}#2}}}
+\begin{document}
+\begin{circuitikz}[line width=0.5pt]
+
+% ================================================================ HT
+\node[sec, anchor=west] at (-0.3,6.4) {1. Raw HT on C31};
+\draw (0,5.6) node[ocirc]{} node[lab, anchor=east]{C31 +\,} to[R, l={\nv{R5}{1M}}] (1.6,5.6)
+  to[R, l={\nv{R6}{1M}}] (3.2,5.6) to[R, l={\nv{R7}{1M}}] (4.8,5.6) coordinate (H);
+\draw (H) node[dot]{} to[R, l_={\nv{R8}{16k}}] (4.8,3.8) node[ground]{};
+\draw (H) -- (5.9,5.6) to[C, l={\nv{C4}{1\,\textmu F}}] (5.9,3.8) node[ground]{};
+\draw (5.9,5.6) node[dot]{} to[R, l={\nv{R9}{10k}}] (7.6,5.6) coordinate (G2);
+\draw (G2) node[dot]{} -- (9.0,5.6) node[ocirc]{} node[lab, anchor=west]{\,GPIO2};
+\draw (8.3,5.6) node[dot]{} to[D] (8.3,6.8) node[vcc]{\scriptsize 3.3\,V};
+\draw (8.3,4.0) node[ground]{} to[D] (8.3,5.6);
+\node[val, anchor=west] at (8.45,4.6) {D1 BAT54S};
+\node[val, anchor=north west, align=left] at (0,3.3) {ratio 188.5: 280\,V $\to$ 1.49\,V; full scale about 580\,V;\\
+93\,\textmu A from the HT; each 1\,M carries under 100\,V; D1 clamps to 3.3\,V and ground};
+
+\begin{scope}[xshift=0.9cm]
+% ================================================================ heater
+\node[sec, anchor=west] at (10.2,7.4) {2. Heater voltage};
+\draw (10.6,5.6) node[ocirc]{} node[lab, anchor=east]{h1\,} -- (11.2,5.6) coordinate (h1);
+\draw (10.6,3.6) node[ocirc]{} node[lab, anchor=east]{h2\,} -- (11.2,3.6) coordinate (h2);
+\draw (h1) node[dot]{} to[R, l_={\nv{R10}{100}}] (11.2,4.6) node[dot]{} coordinate (ct) to[R, l_={\nv{R11}{100}}] (h2);
+\draw (ct) -- (11.9,4.6) -- (11.9,4.2) node[ground]{};
+\node[val, anchor=north] at (11.4,3.3) {artificial centre tap};
+\draw (h1) -- (13.0,5.6) to[R, l={\nv{R12}{30k}}] (14.6,5.6) coordinate (hn);
+\draw (hn) node[dot]{} to[R, l_={\nv{R13}{20k}}] (14.6,7.0) node[vcc]{\scriptsize 3.3\,V};
+\draw (hn) to[R, l={\nv{R14}{20k}}] (14.6,3.9) node[ground]{};
+\draw (hn) -- (16.2,5.6) node[ocirc]{} node[lab, anchor=west]{\,GPIO4};
+\node[val, anchor=north west, align=left] at (13.0,3.3) {3.15\,V rms half-winding $\to$ 0.79\,V rms about 1.24\,V;\\ESPHome ct\_clamp gives the RMS; $\times 8$ for the whole winding};
+
+\end{scope}
+
+% ================================================================ temperatures
+\node[sec, anchor=west] at (-0.3,1.6) {3. Temperatures};
+\node[box](ESP) at (8.0,-0.6) {ESP32-S3\\(Part 4)};
+\draw (ESP.west) -- (5.4,-0.6) node[dot]{} coordinate (ow);
+\draw (ow) -- (5.4,0.6) to[R, l_={\nv{R15}{4.7k}}] (3.8,0.6) node[vcc]{\scriptsize 3.3\,V};
+\draw (ow) -- (1.0,-0.6);
+\foreach \x/\n in {1.0/T2 winding, 2.5/cabinet air, 4.0/room} {
+  \draw (\x,-0.6) node[dot]{} -- (\x,-1.3) node[box, anchor=north, minimum width=1.3cm, minimum height=0.8cm, font=\tiny]{DS18B20\\\n};
+}
+\node[lab, anchor=south] at (4.6,-0.55) {GPIO16};
+\draw (ESP.east) -- (10.4,-0.6) node[box, anchor=west](TC){MAX31855\\CS GPIO15};
+\draw (TC.east) -- (13.8,-0.6) node[lab, anchor=west]{K thermocouple on the 7C5 glass};
+\node[val, anchor=north west, align=left] at (0,-2.6) {DS18B20: $-55$ to $+125$\,\textdegree C; the 7C5 envelope runs hotter, so it gets a thermocouple.\\
+Mains power: a power-metering plug in the mains lead, outside the set.};
+\end{circuitikz}
+\end{document}

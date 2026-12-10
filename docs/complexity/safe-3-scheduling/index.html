@@ -1,0 +1,1139 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.7.29">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Paul Milne">
+<meta name="dcterms.date" content="2026-12-04">
+<meta name="description" content="Weighted Shortest Job First orders work by cost of delay divided by duration. For one machine with no precedence constraints that is Smith’s rule, which minimises total weighted completion time, the total cost of delay. An ART breaks both assumptions. With parallel teams the problem is NP-hard but WSJF stays within (1+√2)/2 of optimal (Kawaguchi and Kyan); with dependencies it is greedy list scheduling and inherits Graham’s anomalies. The post gives Graham’s nine-task example WSJF weights and finds that cost of delay and finish date disagree: adding a team makes the programme finish three weeks later but lowers the cost of delay. Experiments on 4,000 random ARTs measure how often apparent improvements make plans worse under WSJF, critical-path-first and a ‘chain WSJF’ rule in the spirit of Sidney’s decomposition, and compare each rule with the best greedy plan.">
+
+<title>Scaled Agile, Formally 3: WSJF Is Smith’s Rule, and Graham’s Anomalies Ride the Train – math-blog</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-0815c480559380816a4d1ea211a47e91.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-c1fac2584b48ed01fb6e278e36375074.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script type="module" src="../../site_libs/quarto-ojs/quarto-ojs-runtime.js"></script>
+<link href="../../site_libs/quarto-ojs/quarto-ojs.css" rel="stylesheet">
+<script data-goatcounter="https://pmilne.goatcounter.com/count" async="" src="//gc.zgo.at/count.js"></script>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN") {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content="Scaled Agile, Formally 3: WSJF Is Smith’s Rule, and Graham’s Anomalies Ride the Train – math-blog">
+<meta property="og:description" content="Weighted Shortest Job First orders work by cost of delay divided by duration. For one machine with no precedence constraints that is Smith’s rule, which minimises total weighted completion time, the total cost of delay. An ART breaks both assumptions. With parallel teams the problem is NP-hard but WSJF stays within (1+√2)/2 of optimal (Kawaguchi and Kyan); with dependencies it is greedy list scheduling and inherits Graham’s anomalies. The post gives Graham’s nine-task example WSJF weights and finds that cost of delay and finish date disagree: adding a team makes the programme finish three weeks later but lowers the cost of delay. Experiments on 4,000 random ARTs measure how often apparent improvements make plans worse under WSJF, critical-path-first and a ‘chain WSJF’ rule in the spirit of Sidney’s decomposition, and compare each rule with the best greedy plan.">
+<meta property="og:image" content="https://paulmilne.github.io/complexity/safe-3-scheduling/fig_anomalies.png">
+<meta property="og:site_name" content="math-blog">
+<meta property="og:image:height" content="585">
+<meta property="og:image:width" content="1440">
+<meta name="twitter:title" content="Scaled Agile, Formally 3: WSJF Is Smith’s Rule, and Graham’s Anomalies Ride the Train – math-blog">
+<meta name="twitter:description" content="Weighted Shortest Job First orders work by cost of delay divided by duration. For one machine with no precedence constraints that is Smith’s rule, which minimises total weighted completion time, the total cost of delay. An ART breaks both assumptions. With parallel teams the problem is NP-hard but WSJF stays within (1+√2)/2 of optimal (Kawaguchi and Kyan); with dependencies it is greedy list scheduling and inherits Graham’s anomalies. The post gives Graham’s nine-task example WSJF weights and finds that cost of delay and finish date disagree: adding a team makes the programme finish three weeks later but lowers the cost of delay. Experiments on 4,000 random ARTs measure how often apparent improvements make plans worse under WSJF, critical-path-first and a ‘chain WSJF’ rule in the spirit of Sidney’s decomposition, and compare each rule with the best greedy plan.">
+<meta name="twitter:image" content="https://paulmilne.github.io/complexity/safe-3-scheduling/fig_anomalies.png">
+<meta name="twitter:image-height" content="585">
+<meta name="twitter:image-width" content="1440">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+
+<body class="nav-fixed quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top quarto-banner">
+    <nav class="navbar navbar-expand-xl " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">math-blog</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../index.html"> 
+<span class="menu-text">Posts</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../explainers/index.html"> 
+<span class="menu-text">Explainers</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../papers/index.html"> 
+<span class="menu-text">Papers</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-maths" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Maths</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-maths">    
+        <li>
+    <a class="dropdown-item" href="../../maths/index.html">
+ <span class="dropdown-text">Group Theory</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../probability/index.html">
+ <span class="dropdown-text">Probability</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../geb/index.html">
+ <span class="dropdown-text">GEB</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../intelligence/index.html">
+ <span class="dropdown-text">Intelligence</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../information/index.html">
+ <span class="dropdown-text">Information</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../complexity/index.html">
+ <span class="dropdown-text">Complexity</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-physics--space" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Physics &amp; Space</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-physics--space">    
+        <li>
+    <a class="dropdown-item" href="../../cosmology/index.html">
+ <span class="dropdown-text">Cosmology</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../astronomy/index.html">
+ <span class="dropdown-text">Astronomy</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../space/index.html">
+ <span class="dropdown-text">Space</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../mechanics/index.html">
+ <span class="dropdown-text">Mechanics</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../sailing/index.html">
+ <span class="dropdown-text">Sailing</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-engineering" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Engineering</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-engineering">    
+        <li>
+    <a class="dropdown-item" href="../../electronics/index.html">
+ <span class="dropdown-text">Electronics</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../ai/index.html">
+ <span class="dropdown-text">AI</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../../economics/index.html"> 
+<span class="menu-text">Economics</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../world/index.html"> 
+<span class="menu-text">World</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../sci-fi/index.html"> 
+<span class="menu-text">Sci-Fi</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../advent/index.html"> 
+<span class="menu-text">Advent</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../about.html"> 
+<span class="menu-text">About</span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://www.linkedin.com/in/paulmilne/"> <i class="bi bi-linkedin" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/paulmilne"> <i class="bi bi-github" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<header id="title-block-header" class="quarto-title-block default page-columns page-full">
+  <div class="quarto-title-banner page-columns page-full">
+    <div class="quarto-title column-body">
+      <h1 class="title">Scaled Agile, Formally 3: WSJF Is Smith’s Rule, and Graham’s Anomalies Ride the Train</h1>
+            <p class="subtitle lead">For a single team, ranking work by WSJF is Smith’s 1956 rule and provably optimal. An Agile Release Train has several teams and dependencies between them, and there WSJF becomes greedy list scheduling. Graham’s anomalies return: removing a dependency or splitting a feature can make the plan later and more costly. A rule that ranks a feature by the value waiting behind it does better</p>
+                  <div>
+        <div class="description">
+          Weighted Shortest Job First orders work by cost of delay divided by duration. For one machine with no precedence constraints that is Smith’s rule, which minimises total weighted completion time, the total cost of delay. An ART breaks both assumptions. With parallel teams the problem is NP-hard but WSJF stays within (1+√2)/2 of optimal (Kawaguchi and Kyan); with dependencies it is greedy list scheduling and inherits Graham’s anomalies. The post gives Graham’s nine-task example WSJF weights and finds that cost of delay and finish date disagree: adding a team makes the programme finish three weeks later but lowers the cost of delay. Experiments on 4,000 random ARTs measure how often apparent improvements make plans worse under WSJF, critical-path-first and a ‘chain WSJF’ rule in the spirit of Sidney’s decomposition, and compare each rule with the best greedy plan.
+        </div>
+      </div>
+                          <div class="quarto-categories">
+                <div class="quarto-category">complexity</div>
+                <div class="quarto-category">computer science</div>
+                <div class="quarto-category">agile</div>
+                <div class="quarto-category">programme delivery</div>
+                <div class="quarto-category">scheduling</div>
+              </div>
+                  </div>
+  </div>
+    
+  
+  <div class="quarto-title-meta">
+
+      <div>
+      <div class="quarto-title-meta-heading">Author</div>
+      <div class="quarto-title-meta-contents">
+               <p>Paul Milne </p>
+            </div>
+    </div>
+      
+      <div>
+      <div class="quarto-title-meta-heading">Published</div>
+      <div class="quarto-title-meta-contents">
+        <p class="date">December 4, 2026</p>
+      </div>
+    </div>
+    
+      
+    </div>
+    
+  
+  </header><div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#one-team-wsjf-is-optimal" id="toc-one-team-wsjf-is-optimal" class="nav-link active" data-scroll-target="#one-team-wsjf-is-optimal">One team: WSJF is optimal</a></li>
+  <li><a href="#several-teams-still-close" id="toc-several-teams-still-close" class="nav-link" data-scroll-target="#several-teams-still-close">Several teams: still close</a></li>
+  <li><a href="#dependencies-wsjf-becomes-list-scheduling" id="toc-dependencies-wsjf-becomes-list-scheduling" class="nav-link" data-scroll-target="#dependencies-wsjf-becomes-list-scheduling">Dependencies: WSJF becomes list scheduling</a>
+  <ul class="collapse">
+  <li><a href="#grahams-example-with-cost-of-delay" id="toc-grahams-example-with-cost-of-delay" class="nav-link" data-scroll-target="#grahams-example-with-cost-of-delay">Graham’s example with cost of delay</a></li>
+  </ul></li>
+  <li><a href="#how-often-do-improvements-make-things-worse" id="toc-how-often-do-improvements-make-things-worse" class="nav-link" data-scroll-target="#how-often-do-improvements-make-things-worse">How often do improvements make things worse?</a></li>
+  <li><a href="#how-good-is-each-rule" id="toc-how-good-is-each-rule" class="nav-link" data-scroll-target="#how-good-is-each-rule">How good is each rule?</a></li>
+  <li><a href="#the-bridge-stated-carefully" id="toc-the-bridge-stated-carefully" class="nav-link" data-scroll-target="#the-bridge-stated-carefully">The bridge, stated carefully</a></li>
+  <li><a href="#where-the-argument-is-weak" id="toc-where-the-argument-is-weak" class="nav-link" data-scroll-target="#where-the-argument-is-weak">Where the argument is weak</a></li>
+  <li><a href="#what-follows-for-practice" id="toc-what-follows-for-practice" class="nav-link" data-scroll-target="#what-follows-for-practice">What follows for practice</a></li>
+  <li><a href="#summary-of-the-series" id="toc-summary-of-the-series" class="nav-link" data-scroll-target="#summary-of-the-series">Summary of the series</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content quarto-banner-title-block" id="quarto-document-content">
+
+
+
+
+
+<style>
+.ws-wrap { display: flex; flex-direction: column; gap: .55rem; margin: 1rem 0; max-width: 760px; }
+.ws-ctl { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; align-items: center; font-size: .85rem; }
+.ws-lab { display: flex; flex-direction: column; gap: .1rem; min-width: 9rem; } .ws-lab input { width: 100%; }
+.ws-chk { display: inline-flex; gap: .25rem; align-items: center; white-space: nowrap; }
+.ws-dl { font-weight: 600; }
+.ws-sel { font-size: .85rem; padding: .1rem .2rem; }
+.ws-btn { font-size: .8rem; padding: .2rem .55rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.ws-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+.ws-info { font-size: .85rem; }
+.ws-tab table { font-size: .85rem; border-collapse: collapse; } .ws-tab td, .ws-tab th { padding: .15rem .7rem; border-bottom: 1px solid #eee; text-align: left; }
+.ws-tab tr.ws-on td { font-weight: 600; color: #1f5fa8; }
+</style>
+<p><a href="../../complexity/safe-1-knapsack/index.html">Part 1</a> chose what an Agile Release Train commits to, and <a href="../../complexity/safe-2-partitioning/index.html">part 2</a> chose who owns what. This part is about order: once the work is committed and the teams are drawn, in what order should they do it? SAFe’s answer is again <strong>Weighted Shortest Job First</strong>, and here the connection to classical scheduling theory is exact.</p>
+<p>The <a href="../../complexity/architecture-np-hard/index.html">architecture post</a> showed Graham’s anomalies: with greedy list scheduling, adding a team, shortening every task or removing dependencies can each make a programme finish later. This post shows that WSJF is a greedy list scheduler on an ART, and measures what that means.</p>
+<section id="one-team-wsjf-is-optimal" class="level2">
+<h2 class="anchored" data-anchor-id="one-team-wsjf-is-optimal">One team: WSJF is optimal</h2>
+<p>Write <span class="math inline">\(p_j\)</span> for the duration of feature <span class="math inline">\(j\)</span>, <span class="math inline">\(w_j\)</span> for its cost of delay per week, and <span class="math inline">\(C_j\)</span> for the week it is completed. The cost of delay a plan incurs is the total weighted completion time</p>
+<p><span class="math display">\[
+\sum_j w_j C_j .
+\]</span></p>
+<p>For one team working through features one at a time, W. E. Smith proved in 1956 that this is minimised by doing features in decreasing order of <span class="math inline">\(w_j / p_j\)</span>. The proof is an exchange argument. Take two adjacent features <span class="math inline">\(i\)</span> then <span class="math inline">\(j\)</span> in any plan. Swapping them changes nothing for any other feature, and changes the cost by <span class="math inline">\(w_i p_j - w_j p_i\)</span>. So the swap helps exactly when <span class="math inline">\(w_j / p_j &gt; w_i / p_i\)</span>, and a plan is optimal when no adjacent pair can be improved, that is, when it is in ratio order.</p>
+<p>The ratio <span class="math inline">\(w_j / p_j\)</span> is cost of delay divided by duration, which is WSJF. <strong>For one team with no dependencies, WSJF is Smith’s rule, and it is optimal.</strong> SAFe’s diagram of the shaded area of cost of delay under different orderings is this argument drawn as a picture. As a check, the code for this post compared WSJF against every possible order on 200 random seven-feature backlogs; nothing beat it.</p>
+</section>
+<section id="several-teams-still-close" class="level2">
+<h2 class="anchored" data-anchor-id="several-teams-still-close">Several teams: still close</h2>
+<p>An ART has several teams working in parallel. Without dependencies between features, minimising total cost of delay on parallel teams is already NP-hard (Bruno, Coffman and Sethi, 1974), but WSJF holds up well. Assigning each feature, in WSJF order, to whichever team is free first never costs more than <span class="math inline">\((1+\sqrt{2})/2 \approx 1.207\)</span> times the optimum, and Kawaguchi and Kyan showed in 1986 that this bound cannot be improved.</p>
+<p>Typical cases are much better than the bound. On 150 random backlogs of nine features on three teams, solved exactly by trying every assignment of features to teams, WSJF was 1.2% above the optimum on average and 5.0% above it at worst.</p>
+</section>
+<section id="dependencies-wsjf-becomes-list-scheduling" class="level2">
+<h2 class="anchored" data-anchor-id="dependencies-wsjf-becomes-list-scheduling">Dependencies: WSJF becomes list scheduling</h2>
+<p>The trouble starts with dependencies. A feature that needs another team’s work cannot start until that work is done, and the ART planning board is a map of these <strong>precedence constraints</strong>. With precedence, even one team is hard: minimising total weighted completion time on a single machine with precedence constraints is NP-hard (Lenstra and Rinnooy Kan, 1978).</p>
+<p>In practice an ART plans greedily. When a team becomes free, it takes the highest-WSJF feature whose predecessors are all done. That is exactly Graham’s <strong>list scheduling</strong>, with WSJF supplying the priority list. Everything Graham proved about list scheduling applies, including the anomalies.</p>
+<section id="grahams-example-with-cost-of-delay" class="level3">
+<h3 class="anchored" data-anchor-id="grahams-example-with-cost-of-delay">Graham’s example with cost of delay</h3>
+<p>Graham’s example has nine work packages, T1 to T9, with T9 waiting for T1 and T5 to T8 waiting for T4. To make it an ART backlog I gave the packages costs of delay chosen so that WSJF reproduces Graham’s priority list exactly: <span class="math inline">\(w_j / p_j = 9, 8, \dots, 1\)</span> for T1 to T9. Then I made Graham’s three changes and measured both the finish date and the total cost of delay.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="fig_graham_wsjf.png" class="img-fluid figure-img"></p>
+<figcaption>Graham’s example with WSJF priorities. Adding a fourth team, shortening every feature by a week, or removing two dependencies each makes the plan finish later (weeks 15, 13 and 16 against 12). The total cost of delay goes down in all three cases.</figcaption>
+</figure>
+</div>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>change</th>
+<th>WSJF: finish week</th>
+<th>WSJF: cost of delay</th>
+<th>critical path first: finish week</th>
+<th>critical path first: cost of delay</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>base: 3 teams</td>
+<td>12</td>
+<td>825</td>
+<td>12</td>
+<td>829</td>
+</tr>
+<tr class="even">
+<td>add a fourth team</td>
+<td><strong>15</strong></td>
+<td>644</td>
+<td>12</td>
+<td>641</td>
+</tr>
+<tr class="odd">
+<td>every feature a week shorter</td>
+<td><strong>13</strong></td>
+<td>529</td>
+<td>10</td>
+<td>568</td>
+</tr>
+<tr class="even">
+<td>remove T4→T5 and T4→T6</td>
+<td><strong>16</strong></td>
+<td>741</td>
+<td>12</td>
+<td><strong>893</strong></td>
+</tr>
+</tbody>
+</table>
+<p>This is the first result of the post, and it is not quite what the bridge from the architecture post predicted. <strong>The anomalies in Graham’s example are anomalies in the finish date, not in the cost of delay.</strong> WSJF optimises cost of delay, and by that measure each change helped: the extra team delivered the valuable early features sooner, even though the last feature, T9, slipped three weeks. Critical path first, the rule that removed every anomaly in the architecture post, keeps the finish date at or below 12 weeks, but it pays for that in cost of delay, and removing the two dependencies raised its cost from 829 to 893.</p>
+<p>The two objectives disagree, and each rule is anomalous in the objective it does not target. For an ART with a fixed release date, the finish date is what matters; for a stream of independently valuable features, cost of delay is. WSJF is the right rule only for the second.</p>
+<p>The disagreement goes further. Trying all 362,880 priority orders for the base case, the plan with the lowest cost of delay costs 744, against 825 for WSJF, and it finishes in week 15, three weeks after the WSJF plan. The cheapest plan delivers the valuable early features first and lets the long, low-value T9 finish late. Chain WSJF, introduced below, gets most of the way there (758, also week 15). Minimising cost of delay and protecting the end date are different goals, and here they pull in opposite directions.</p>
+<p>Try it. Change the number of teams, the priority rule, the dependencies, shorten every feature or split one in two, and compare the three rules in the table underneath. The button tries every priority order and keeps the one with the lowest cost of delay.</p>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb1" data-startfrom="113" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 112;"><span id="cb1-113"><a href="#cb1-113" aria-hidden="true" tabindex="-1"></a>wsjfView <span class="op">=</span> {</span>
+<span id="cb1-114"><a href="#cb1-114" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> host <span class="op">=</span> htl<span class="op">.</span><span class="fu">html</span><span class="vs">`&lt;div&gt;&lt;/div&gt;`</span><span class="op">;</span></span>
+<span id="cb1-115"><a href="#cb1-115" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> mod <span class="op">=</span> <span class="cf">await</span> <span class="im">import</span>(<span class="kw">new</span> <span class="fu">URL</span>(<span class="st">"wsjf.js"</span><span class="op">,</span> <span class="bu">document</span><span class="op">.</span><span class="at">baseURI</span>)<span class="op">.</span><span class="at">href</span>)<span class="op">;</span></span>
+<span id="cb1-116"><a href="#cb1-116" aria-hidden="true" tabindex="-1"></a>  mod<span class="op">.</span><span class="fu">mountWsjf</span>(host)<span class="op">;</span></span>
+<span id="cb1-117"><a href="#cb1-117" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> host<span class="op">;</span></span>
+<span id="cb1-118"><a href="#cb1-118" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div id="ojs-cell-1" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+</section>
+</section>
+<section id="how-often-do-improvements-make-things-worse" class="level2">
+<h2 class="anchored" data-anchor-id="how-often-do-improvements-make-things-worse">How often do improvements make things worse?</h2>
+<p>Graham’s example is constructed. To see how often anomalies occur in ordinary backlogs, I generated 4,000 random ARTs of ten features on two teams. Durations and costs of delay were drawn from SAFe’s scales (durations 1, 2, 3, 5, 8, 13 weeks, costs of delay 1 to 20) and dependencies at random, each earlier feature being a predecessor of each later one with probability 0.18. To each ART I applied four changes that a programme would expect to help:</p>
+<ul>
+<li><strong>add a team</strong> (two to three);</li>
+<li><strong>shorten every feature</strong> by a week;</li>
+<li><strong>remove one dependency</strong>, chosen at random;</li>
+<li><strong>split one feature</strong> into two halves, the second depending on the first, each carrying half the cost of delay, with any successors now waiting for the second half. This is SAFe’s own advice, and part 1 showed it helps the commitment decision.</li>
+</ul>
+<p>I planned each ART before and after the change with three priority rules:</p>
+<ul>
+<li><strong>WSJF</strong>: cost of delay divided by duration;</li>
+<li><strong>critical path first</strong>: the length of the longest chain of work from the feature to the end of the plan;</li>
+<li><strong>chain WSJF</strong>: the cost of delay of the feature and everything that waits on it, divided by their total duration, <span class="math inline">\(\left(w_j + \sum_{d \in D(j)} w_d\right) / \left(p_j + \sum_{d \in D(j)} p_d\right)\)</span>, where <span class="math inline">\(D(j)\)</span> is the set of features that depend on <span class="math inline">\(j\)</span> directly or indirectly. A feature that blocks valuable work inherits some of that value.</li>
+</ul>
+<p>Chain WSJF is in the spirit of Sidney’s decomposition for one machine with precedence, which orders work by the best ratio of cost of delay to duration over sets of features that can be done first, and whose optimal plans are exactly those his decomposition generates. It is not Sidney’s algorithm, which is more involved, but it captures the idea that a feature’s priority should reflect the value it unlocks. Sidney’s decomposition also underlies the best known guarantees for the one-team problem: Correa and Schulz showed that almost every known 2-approximation for it is consistent with the decomposition.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="fig_anomalies.png" class="img-fluid figure-img"></p>
+<figcaption>How often each change made the plan worse, out of 4,000 random ARTs. Adding a team or shortening features almost never hurts. Removing a dependency raised the cost of delay of the WSJF plan in 8% of ARTs and made it finish later in 14%. Splitting a feature made WSJF plans worse in 3 to 4% of cases. Critical path first protects the finish date at a large cost in cost of delay.</figcaption>
+</figure>
+</div>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>rule</th>
+<th>change</th>
+<th>cost of delay rises</th>
+<th>finishes later</th>
+<th>worst cost increase</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>WSJF</td>
+<td>add a team</td>
+<td>0.05%</td>
+<td>0.03%</td>
+<td>×1.05</td>
+</tr>
+<tr class="even">
+<td>WSJF</td>
+<td>shorten every feature</td>
+<td>0.1%</td>
+<td>0.5%</td>
+<td>×1.08</td>
+</tr>
+<tr class="odd">
+<td>WSJF</td>
+<td>remove a dependency</td>
+<td>8.3%</td>
+<td>14.3%</td>
+<td>×1.35</td>
+</tr>
+<tr class="even">
+<td>WSJF</td>
+<td>split a feature</td>
+<td>3.4%</td>
+<td>3.9%</td>
+<td>×1.38</td>
+</tr>
+<tr class="odd">
+<td>critical path first</td>
+<td>remove a dependency</td>
+<td>31.2%</td>
+<td>3.0%</td>
+<td>×2.12</td>
+</tr>
+<tr class="even">
+<td>critical path first</td>
+<td>split a feature</td>
+<td>7.9%</td>
+<td>2.5%</td>
+<td>×1.14</td>
+</tr>
+<tr class="odd">
+<td>chain WSJF</td>
+<td>remove a dependency</td>
+<td>10.8%</td>
+<td>17.9%</td>
+<td>×1.17</td>
+</tr>
+<tr class="even">
+<td>chain WSJF</td>
+<td>split a feature</td>
+<td>1.0%</td>
+<td>1.8%</td>
+<td>×1.06</td>
+</tr>
+</tbody>
+</table>
+<p>Four findings:</p>
+<ul>
+<li><strong>Adding teams and shortening work are safe in practice.</strong> Graham’s first two anomalies exist, but in random ARTs they are rare and small.</li>
+<li><strong>Removing a dependency is the dangerous improvement.</strong> It makes more work ready earlier, a lower-value feature takes a team, and the feature that matters waits. In one ART in seven, the WSJF plan finished later after a dependency was removed. This is the change that part 2 recommends, so a reorganisation that removes dependencies should be followed by replanning, not assumed to help.</li>
+<li><strong>Splitting a feature sometimes hurts.</strong> The same advice that makes WSJF near-optimal for the commitment decision makes the WSJF schedule worse in about one case in thirty, by up to 38%.</li>
+<li><strong>Critical path first is the wrong fix for cost of delay.</strong> It protects the finish date but raised the cost of delay in almost a third of cases when a dependency was removed. Chain WSJF has the fewest anomalies from splitting and small worst cases throughout.</li>
+</ul>
+</section>
+<section id="how-good-is-each-rule" class="level2">
+<h2 class="anchored" data-anchor-id="how-good-is-each-rule">How good is each rule?</h2>
+<p>Anomalies measure sensitivity, not quality. To compare quality I took 120 random ARTs of seven features and found, for two and three teams, the best plan that any priority list produces, by trying all 5,040 orders. This is the best greedy plan, not necessarily the true optimum, which may keep a team idle on purpose, but it is a fair yardstick for rules that are all greedy.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 16%">
+<col style="width: 16%">
+<col style="width: 16%">
+<col style="width: 16%">
+<col style="width: 16%">
+<col style="width: 16%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>rule</th>
+<th>2 teams: mean above best</th>
+<th>2 teams: worst</th>
+<th>3 teams: mean above best</th>
+<th>3 teams: worst</th>
+<th>finds the best greedy plan</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>WSJF</td>
+<td>3.8%</td>
+<td>35%</td>
+<td>1.9%</td>
+<td>17%</td>
+<td>38% / 56%</td>
+</tr>
+<tr class="even">
+<td>critical path first</td>
+<td>42%</td>
+<td>230%</td>
+<td>15%</td>
+<td>118%</td>
+<td>5% / 26%</td>
+</tr>
+<tr class="odd">
+<td>chain WSJF</td>
+<td>2.3%</td>
+<td>15%</td>
+<td>1.1%</td>
+<td>17%</td>
+<td>42% / 62%</td>
+</tr>
+</tbody>
+</table>
+<p>WSJF is good on average and occasionally poor. Chain WSJF is better on average and much better in the worst case for two teams, for one extra pass over the dependency graph. Critical path first, judged by cost of delay, is poor, which is consistent with Graham’s example: it is a rule for finish dates.</p>
+</section>
+<section id="the-bridge-stated-carefully" class="level2">
+<h2 class="anchored" data-anchor-id="the-bridge-stated-carefully">The bridge, stated carefully</h2>
+<p>The bridge from the architecture post holds, with one correction:</p>
+<ol type="1">
+<li>For one team, WSJF is Smith’s rule and optimal for total cost of delay.</li>
+<li>For several teams without dependencies it is NP-hard to be optimal, and WSJF stays within 21%, typically within 1 to 2%.</li>
+<li>With dependencies, WSJF is greedy list scheduling, and Graham’s anomalies apply.</li>
+<li>The correction: Graham’s anomalies are about the finish date. Under WSJF, cost of delay and finish date can move in opposite directions, and the anomalies that matter in practice come from removing dependencies and splitting features, not from adding teams.</li>
+</ol>
+</section>
+<section id="where-the-argument-is-weak" class="level2">
+<h2 class="anchored" data-anchor-id="where-the-argument-is-weak">Where the argument is weak</h2>
+<ul>
+<li><strong>Durations are uncertain.</strong> All of this assumes known durations. With uncertain ones, a plan is a policy, revised each iteration, and the architecture post showed that planning under uncertainty climbs above NP. SAFe’s iteration cadence is a practical answer to that.</li>
+<li><strong>The greedy plan never waits.</strong> List scheduling never leaves a team idle while work is ready. Real teams can choose to wait, or to swarm on one feature, which removes some anomalies.</li>
+<li><strong>Teams are not identical.</strong> A feature can usually only be done by the team that owns the capability, which is a much more constrained problem than identical parallel machines, and part 2’s partition decides it.</li>
+<li><strong>Cost of delay is not linear.</strong> Smith’s rule assumes cost accrues at a constant rate. Time criticality in SAFe often means a deadline, after which value falls off a cliff, and that is a different objective with different rules.</li>
+</ul>
+</section>
+<section id="what-follows-for-practice" class="level2">
+<h2 class="anchored" data-anchor-id="what-follows-for-practice">What follows for practice</h2>
+<ul>
+<li>For a single team’s backlog, WSJF is the right rule. Spend the effort on estimating cost of delay, as part 1 concluded.</li>
+<li>For an ART with dependencies, compute chain WSJF for any feature that others wait on. It is one pass over the planning board and removes the worst cases.</li>
+<li>Decide which objective the PI serves. If it is a release date, plan on the critical path; if it is a flow of value, plan on cost of delay; and do not expect one rule to do both.</li>
+<li>Replan after removing a dependency or splitting a feature, and compare the plans. These are the changes that most often make a greedy plan worse.</li>
+</ul>
+</section>
+<section id="summary-of-the-series" class="level2">
+<h2 class="anchored" data-anchor-id="summary-of-the-series">Summary of the series</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>SAFe decision</th>
+<th>formal problem</th>
+<th>SAFe heuristic</th>
+<th>how good it is</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>what to commit</td>
+<td>0/1 knapsack</td>
+<td>WSJF order</td>
+<td>within one feature’s value of optimal; exact optimum cheap at PI scale</td>
+</tr>
+<tr class="even">
+<td>who owns what</td>
+<td>balanced graph partitioning</td>
+<td>organise around value</td>
+<td>inapproximable in theory; local search recovers good structure in practice</td>
+</tr>
+<tr class="odd">
+<td>in what order</td>
+<td>scheduling with precedence on parallel teams</td>
+<td>WSJF order</td>
+<td>optimal for one team; within 21% without dependencies; anomalous with them</td>
+</tr>
+</tbody>
+</table>
+<p>Each heuristic is a sensible greedy rule for a hard problem, good on typical cases and poor on identifiable bad ones: a large feature in knapsack, a layer-aligned team structure in partitioning, and removed dependencies or split features in scheduling. The three problems are linked. Splitting helps commitment and can hurt scheduling; a good partition removes the precedence constraints that cause scheduling anomalies. And in all three, the estimates matter more than the algorithm. <a href="../../complexity/safe-4-transformation/index.html">Part 4</a> puts the three together in a simulated enterprise transformation and measures what each recommendation is worth.</p>
+<p><em>Code: <a href="https://github.com/paulmilne/paulmilne.github.io/tree/main/src/safe_complexity"><code>src/safe_complexity</code></a>: <code>schedule.py</code> (list scheduling, the three rules, Graham’s example with costs of delay, the anomaly and quality experiments), <code>figs.py</code> and <code>t_wsjf.mjs</code> (a check that the interactive matches the Python). The interactive is <code>wsjf.js</code> in this post’s folder.</em></p>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<ul>
+<li>Scaled Agile, Inc., “Weighted Shortest Job First”, <em>SAFe Framework</em>, <a href="https://framework.scaledagile.com/wsjf/">framework.scaledagile.com/wsjf</a>.</li>
+<li>W. E. Smith, “Various optimizers for single-stage production”, <em>Naval Research Logistics Quarterly</em> 3, 59 (1956), <a href="https://doi.org/10.1002/nav.3800030106">doi:10.1002/nav.3800030106</a>.</li>
+<li>J. Bruno, E. G. Coffman and R. Sethi, “Scheduling independent tasks to reduce mean finishing time”, <em>Communications of the ACM</em> 17, 382 (1974), <a href="https://doi.org/10.1145/361011.361064">doi:10.1145/361011.361064</a>.</li>
+<li>T. Kawaguchi and S. Kyan, “Worst case bound of an LRF schedule for the mean weighted flow-time problem”, <em>SIAM Journal on Computing</em> 15, 1119 (1986), <a href="https://doi.org/10.1137/0215081">doi:10.1137/0215081</a>.</li>
+<li>J. K. Lenstra and A. H. G. Rinnooy Kan, “Complexity of scheduling under precedence constraints”, <em>Operations Research</em> 26, 22 (1978), <a href="https://doi.org/10.1287/opre.26.1.22">doi:10.1287/opre.26.1.22</a>.</li>
+<li>J. B. Sidney, “Decomposition algorithms for single-machine sequencing with precedence relations and deferral costs”, <em>Operations Research</em> 23, 283 (1975), <a href="https://doi.org/10.1287/opre.23.2.283">doi:10.1287/opre.23.2.283</a>.</li>
+<li>J. R. Correa and A. S. Schulz, “Single-machine scheduling with precedence constraints”, <em>Mathematics of Operations Research</em> 30, 1005 (2005), <a href="https://doi.org/10.1287/moor.1050.0158">doi:10.1287/moor.1050.0158</a>.</li>
+<li>R. L. Graham, “Bounds for certain multiprocessing anomalies”, <em>Bell System Technical Journal</em> 45, 1563 (1966), <a href="https://doi.org/10.1002/j.1538-7305.1966.tb01709.x">doi:10.1002/j.1538-7305.1966.tb01709.x</a>; “Bounds on multiprocessing timing anomalies”, <em>SIAM Journal on Applied Mathematics</em> 17, 416 (1969), <a href="https://doi.org/10.1137/0117039">doi:10.1137/0117039</a>.</li>
+<li>P. Milne, “Is architecture NP-hard?” (2026), <a href="https://paulmilne.github.io/complexity/architecture-np-hard/">paulmilne.github.io/complexity/architecture-np-hard</a>.</li>
+</ul>
+
+
+</section>
+
+</main> <!-- /main -->
+<script type="ojs-module-contents">
+eyJjb250ZW50cyI6W3sibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtMSIsImlubGluZSI6ZmFsc2UsInNvdXJjZSI6IndzamZWaWV3ID0ge1xuICBjb25zdCBob3N0ID0gaHRsLmh0bWxgPGRpdj48L2Rpdj5gO1xuICBjb25zdCBtb2QgPSBhd2FpdCBpbXBvcnQobmV3IFVSTChcIndzamYuanNcIiwgZG9jdW1lbnQuYmFzZVVSSSkuaHJlZik7XG4gIG1vZC5tb3VudFdzamYoaG9zdCk7XG4gIHJldHVybiBob3N0O1xufVxuIn1dfQ==
+</script>
+<script type="module">
+if (window.location.protocol === "file:") { alert("The OJS runtime does not work with file:// URLs. Please use a web server to view this document."); }
+window._ojs.paths.runtimeToDoc = "../../complexity/safe-3-scheduling";
+window._ojs.paths.runtimeToRoot = "../..";
+window._ojs.paths.docToRoot = "../..";
+window._ojs.selfContained = false;
+window._ojs.runtime.interpretFromScriptTags();
+</script>
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+        const codeEl = trigger.previousElementSibling.cloneNode(true);
+        for (const childEl of codeEl.children) {
+          if (isCodeAnnotation(childEl)) {
+            childEl.remove();
+          }
+        }
+        return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/paulmilne\.github\.io");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

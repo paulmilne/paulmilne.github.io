@@ -1,0 +1,198 @@
+---
+title: "Scaled Agile, Formally 1: Committing to a Planning Interval Is Knapsack"
+subtitle: "The first of three posts reading the Scaled Agile Framework through complexity theory. Choosing what an Agile Release Train commits to in a Planning Interval is the 0/1 knapsack problem, and WSJF is the oldest greedy rule for it. The rule can be arbitrarily bad, splitting features is what rescues it, and in practice the estimates cost far more than the algorithm"
+description: "SAFe ranks work by Weighted Shortest Job First: cost of delay divided by job size. Deciding which features fit into a Planning Interval is the 0/1 knapsack problem, which is NP-complete, and ranking by WSJF is the greedy value-density rule that Dantzig analysed in 1957. The post shows the rule failing arbitrarily badly, proves the bound that makes it safe (the greedy plan is never worse than the optimum minus the value of one feature), and uses it to explain why SAFe tells teams to split features. Experiments on 400 random backlogs measure the gap against exact optima as features are split, and then measure what estimation error and the modified Fibonacci scale cost. The algorithm loses under half a percent; noisy estimates lose ten times that."
+image: fig_split.png
+author: "Paul Milne"
+date: "2026-12-04"
+categories: [complexity, computer science, agile, programme delivery, optimisation]
+format:
+  html:
+    toc: true
+publish: true
+series: safe
+---
+
+The [previous post on architecture](../architecture-np-hard/index.qmd) argued that designing and delivering an IT system is
+NP-hard, by naming the formal problems the work cannot avoid: satisfiability in stack selection, knapsack in scoping,
+graph partitioning in decomposition and resource-constrained scheduling in planning. This short series applies the same
+lens to one widely used way of organising that work, the **Scaled Agile Framework** (SAFe).
+
+SAFe organises delivery into **Agile Release Trains** (ARTs), teams of agile teams that plan together every
+**Planning Interval** (PI), a timebox of eight to twelve weeks. SAFe 6.0 renamed the Program Increment to the
+Planning Interval and kept the abbreviation, so older material uses both names. Each of SAFe's central planning
+decisions is one of the hard problems from the architecture post:
+
+| SAFe decision | formal problem | post |
+|---|---|---|
+| what the ART commits to this PI | 0/1 knapsack | this one |
+| how to draw the boundaries of ARTs and teams | balanced graph partitioning | [part 2](../safe-2-partitioning/index.qmd) |
+| in what order the teams do the work | scheduling with precedence on parallel machines | [part 3](../safe-3-scheduling/index.qmd) |
+
+SAFe's answer to all three is a heuristic, and in two of them it is the same one: **Weighted Shortest Job First**.
+The series asks how good those heuristics are, where they fail, and what the failures say about how to use them.
+
+If SAFe is new to you, [part 0](../safe-0-overview/index.qmd) gives an outline of the framework and its vocabulary, and
+[part 4](../safe-4-transformation/index.qmd) puts the three problems together in a simulated transformation.
+
+## WSJF in one formula
+
+SAFe defines WSJF as the relative cost of delay of a piece of work divided by its relative duration, with job size used as a proxy for duration
+([SAFe](https://framework.scaledagile.com/wsjf/)). The cost of delay is the sum of three scores:
+
+$$
+\text{WSJF} = \frac{\text{user/business value} + \text{time criticality} + \text{risk reduction/opportunity enablement}}{\text{job size}}.
+$$
+
+Each score is estimated relatively, on a modified Fibonacci scale (1, 2, 3, 5, 8, 13, 20, ...), one column at a time, with
+the smallest item in each column set to 1. The backlog is then worked in order of decreasing WSJF. The idea comes from Donald
+Reinertsen's work on the economics of product development flow, which SAFe cites as its source.
+
+| feature | value | time criticality | RR/OE | cost of delay | size | WSJF |
+|---|---|---|---|---|---|---|
+| audit trail export | 5 | 13 | 8 | 26 | 5 | **5.2** |
+| self-serve onboarding | 13 | 8 | 3 | 24 | 8 | **3.0** |
+| pricing engine v2 | 20 | 3 | 5 | 28 | 20 | **1.4** |
+
+The audit export goes first. It is not the most valuable item, but it is urgent and small.
+
+## The commitment problem
+
+At PI planning an ART decides which features it will commit to. Write $v_i$ for the cost of delay that delivering feature
+$i$ this PI avoids, $s_i$ for its size and $C$ for the ART's capacity for the PI. The commitment problem is
+
+$$
+\max_{x \in \{0,1\}^n} \sum_i v_i x_i \quad \text{subject to} \quad \sum_i s_i x_i \le C.
+$$
+
+That is the **0/1 knapsack problem**, one of Karp's 21 NP-complete problems (in its decision form: is there a commitment worth
+at least $V$?). The argument by restriction from the architecture post applies directly: any knapsack instance can be
+written down as a backlog, so a method that always found the best commitment would solve knapsack.
+
+Ranking by WSJF and committing features in that order until the next one does not fit is the **greedy value-density rule**:
+take items in decreasing order of $v_i / s_i$. George Dantzig studied it in 1957, and it has one perfect case and one bad one.
+
+**If features could be split arbitrarily finely** (the *fractional* knapsack, where any fraction of a feature can be committed for
+the same fraction of its value), the greedy rule is optimal. This is the linear programming relaxation of knapsack, and its
+optimum fills the capacity in density order and takes a fraction of the first item that does not fit.
+
+**If features are indivisible**, the rule can be arbitrarily bad:
+
+![Greedy WSJF failing. Feature A has the higher WSJF (2.0 against 1.9), so it goes first, and then B no longer fits. The greedy commitment is worth 2; the best is worth 19. Scale B's value and size up together and the ratio grows without limit.](fig_pathological.png)
+
+## The bound that makes it safe
+
+The two cases are connected by one inequality. Let $G$ be the value of the greedy commitment, and let $k$ be the first feature,
+in WSJF order, that the greedy rule skips because it does not fit. The fractional optimum takes everything the greedy rule took
+before $k$, plus part of $k$, so its value is at most $G + v_k$. The best indivisible commitment, $\text{OPT}$, can be no
+better than the fractional one. So
+
+$$
+G \;\ge\; \text{OPT} - v_k \;\ge\; \text{OPT} - \max_i v_i .
+$$
+
+**The greedy plan is never worse than the optimum minus the value of one feature.** On a backlog of many small features
+that is a small loss; on a backlog of a few large ones it can be almost everything, as in the figure. Taking the better of
+the greedy commitment and the single most valuable feature that fits guarantees at least half the optimum, which removes
+the pathological case at no cost.
+
+This explains one of SAFe's most repeated pieces of advice. SAFe tells teams to split features until each fits comfortably
+in a PI. The usual reasons are flow and feedback. The bound gives another: splitting makes $\max_i v_i$ small relative to
+the total, which pushes the 0/1 problem towards the fractional one, where WSJF is exactly optimal.
+
+## How big is the gap in practice?
+
+To measure it, I generated 400 random backlogs and solved each one exactly. Sizes are lognormal with a median of 13 points,
+cost of delay is drawn independently of size, and capacity is 35% of the total size of the backlog. Two kinds of backlog were
+tested: a *typical* one of 30 features, and a *lumpy* one of 8 features with a wider spread of sizes. Each feature was then split
+into $k$ equal slices, with value in proportion to size, and the greedy WSJF commitment compared with the exact optimum.
+
+![Greedy WSJF against the exact optimum on 400 random backlogs, as every feature is split into k slices. On a typical backlog the greedy rule is already within half a percent on average, and splitting removes the bad cases. On a lumpy backlog the worst cases are poor (75.7% of the optimum) until features are split.](fig_split.png)
+
+- On the **typical** backlog, greedy WSJF reaches 99.6% of the optimum on average. The single worst backlog reached 95.4%; after splitting each feature into eight, the worst reached 99.6%.
+- On the **lumpy** backlog the average is still 98.3%, but one backlog in twenty does worse than 88.8% and the worst reaches 75.7%. Splitting each feature into eight raises the worst case to 97.1%.
+- In every run, the gap between the greedy plan and the optimum was smaller than the value of the most valuable feature, as the bound requires.
+
+So the greedy rule is good on the backlogs SAFe recommends and poor on the backlogs SAFe warns against.
+
+## Knapsack is the easy hard problem
+
+Knapsack is NP-complete, but only in a weak sense. It can be solved exactly by dynamic programming in time proportional to
+the number of features multiplied by the capacity, $O(nC)$. That is exponential in the number of digits of $C$, which is why
+the problem is still NP-complete, but for a PI it is tiny: a few dozen features and a capacity of a few hundred points. The
+experiments above solved over 7,000 instances exactly in about a second. Ibarra and Kim also showed that knapsack can be
+approximated to within any chosen factor in polynomial time.
+
+So for the commitment decision alone, there is no need to accept the greedy rule's loss. A short script against the tracker
+can compute the best commitment for the ART's estimates in milliseconds, and present WSJF order and the optimum side by
+side. Where the two differ, the difference is usually one large feature, and that is worth a conversation at PI planning.
+
+## Where the loss really comes from
+
+The computation is only as good as its inputs. The cost of delay and size of each feature are estimated, and estimated
+coarsely, on a Fibonacci scale. To see what that costs, I repeated the experiment with estimation error: each feature's
+cost of delay and size were multiplied by an independent lognormal error with spread $\sigma$, the WSJF order was computed from
+the estimates, and the commitment was scored against the true values. Each case was run twice, once keeping the
+estimates as numbers and once rounding them to the nearest modified Fibonacci value.
+
+![Value committed against the true optimum when cost of delay and size are estimated with error. With σ = 0.5, estimates are typically out by a factor of about 1.6, and the commitment loses about 7.5% of the achievable value on average, and about 18% for one backlog in twenty. Rounding to the Fibonacci scale costs about half a percent with perfect estimates and nothing visible once the estimates are noisy.](fig_estimation.png)
+
+The results put the parts of the method in proportion:
+
+| source of loss | average loss |
+|---|---|
+| greedy rule instead of the exact optimum (typical backlog) | 0.4% |
+| rounding to the modified Fibonacci scale, with perfect estimates | a further 0.5% |
+| estimation error σ = 0.25 | 2.7% |
+| estimation error σ = 0.5 | 7.6% |
+| estimation error σ = 0.75 | 12.9% |
+
+The greedy rule and the coarse scale are not where the value goes. Estimation error is, and by an order of magnitude.
+
+There is a further caveat that the experiment hides. It treats SAFe's scores as noisy measurements of real quantities. In
+practice they are ordinal judgements: a 13 is "bigger than an 8", not "1.6 times an 8". Adding three ordinal scores and
+dividing by a fourth assumes a ratio scale that relative estimation does not provide. That is why Reinertsen recommends
+quantifying cost of delay in money per week wherever it can be done, and it is the strongest argument for doing so.
+
+## Where the argument is weak
+
+- **Value is not additive.** Features complement and substitute for each other: two halves of a capability may be worth little
+  apart and a lot together. Pairwise interactions turn knapsack into the quadratic knapsack problem, which is NP-hard in the strong sense: unless P = NP it has no
+  pseudo-polynomial algorithm like the one above.
+- **Capacity is not one number.** An ART's capacity is spread across teams with different skills. A constraint per team gives a
+  multidimensional knapsack, which is harder to solve and to approximate.
+- **Committing is not the same as delivering.** The objective above counts value committed in the PI, not when within the PI it
+  arrives, and ignores dependencies between features. Both come back in [part 3](../safe-3-scheduling/index.qmd).
+- **Splitting does not always split value in proportion.** The experiment assumed it does. SAFe's advice is to split so that the
+  first slice carries most of the value, which would help the greedy rule more than the experiment shows.
+
+## What follows for practice
+
+- Splitting features is justified on economic grounds, not only on flow: it is what makes WSJF close to optimal.
+- For the commitment decision, compute the optimum as well as the WSJF order. It is cheap, and the differences point at large features worth discussing.
+- Watch for one feature much larger than the rest. That is the case where WSJF is unsafe.
+- Spend effort on estimating cost of delay, ideally in money, rather than on refining the ranking. That is where the value is lost.
+
+## Summary
+
+- Committing work to a PI is the 0/1 knapsack problem, and ranking by WSJF is the greedy value-density rule.
+- The rule is optimal when work can be split finely and can be arbitrarily bad when it cannot. It is never worse than the
+  optimum minus the value of one feature, which is the formal reason splitting features helps.
+- On random backlogs it loses about 0.4% on average, and much more in the worst cases of lumpy backlogs.
+- Knapsack is NP-complete but easy at PI scale, so the exact optimum can be computed directly.
+- Estimation error costs ten times more than the greedy rule and the Fibonacci scale together.
+
+[Part 2](../safe-2-partitioning/index.qmd) turns from what to commit to who does it.
+
+*Code: [`src/safe_complexity`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/safe_complexity): `knapsack.py` (the
+experiments, with exact optima by dynamic programming) and `figs.py`.*
+
+## References
+
+- Scaled Agile, Inc., "Weighted Shortest Job First", *SAFe Framework*, [framework.scaledagile.com/wsjf](https://framework.scaledagile.com/wsjf/).
+- Scaled Agile, Inc., "What's new in SAFe 6.0", [scaledagileframework.com/whats-new-in-safe-6-0](https://scaledagileframework.com/whats-new-in-safe-6-0).
+- G. B. Dantzig, "Discrete-variable extremum problems", *Operations Research* 5, 266 (1957), [doi:10.1287/opre.5.2.266](https://doi.org/10.1287/opre.5.2.266).
+- R. M. Karp, "Reducibility among combinatorial problems", in *Complexity of Computer Computations* (Plenum, 1972), [doi:10.1007/978-1-4684-2001-2_9](https://doi.org/10.1007/978-1-4684-2001-2_9).
+- O. H. Ibarra and C. E. Kim, "Fast approximation algorithms for the knapsack and sum of subset problems", *Journal of the ACM* 22, 463 (1975), [doi:10.1145/321906.321909](https://doi.org/10.1145/321906.321909).
+- H. Kellerer, U. Pferschy and D. Pisinger, *Knapsack Problems* (Springer, 2004), [doi:10.1007/978-3-540-24777-7](https://doi.org/10.1007/978-3-540-24777-7).
+- P. Milne, "Is architecture NP-hard?" (2026), [paulmilne.github.io/complexity/architecture-np-hard](https://paulmilne.github.io/complexity/architecture-np-hard/).

@@ -1,0 +1,335 @@
+---
+title: "Circuit Fundamentals, Part 1: Components, Kirchhoff's Laws and the Wheatstone Bridge"
+subtitle: "Resistors, capacitors and inductors as rules relating voltage and current, Kirchhoff's laws as rules about how they connect, and everything that follows from the two"
+description: "The first part of a three-part series on the passive circuit. The constitutive relations of R, L and C and the energy each stores or dissipates, real components and their parasitics, Kirchhoff's laws as conservation laws, nodal analysis as linear algebra on a weighted graph Laplacian, Kirchhoff's spanning-tree theorem, Tellegen's theorem, Thévenin and Norton, and the Wheatstone bridge with its exact detector current, sensitivity and strain-gauge use. Checked against ngspice, with an interactive bridge."
+author: "Paul Milne"
+date: "2026-12-05"
+categories: [electronics, circuit-theory, circuit-fundamentals, graph-theory, spice]
+image: p1_bridge.png
+bibliography: references.bib
+resources:
+  - bridge_sweep.csv
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+---
+
+```{=html}
+<style>
+span.math.display { display: block; overflow-x: auto; max-width: 100%; }
+.cf-panel { border: 1px solid var(--bs-border-color, #ddd); border-radius: 8px; padding: .6rem .8rem; margin: .75rem 0; background: var(--bs-body-bg, #fff); }
+.cf-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .4rem 1rem; font-variant-numeric: tabular-nums; margin: .4rem 0; }
+.cf-kpis .k { font-size: .76rem; opacity: .7; }
+.cf-kpis .v { font-size: 1.1rem; font-weight: 650; }
+.cf-kpis .s { font-size: .76rem; opacity: .7; }
+</style>
+```
+
+The other posts in this section keep needing the same handful of ideas. The [crystal set](../../radio-1-crystal-set/) depends on a tuned circuit and its $Q$. The [Cossor 501AC](../../cossor-501ac/) has IF transformers and a feedback network. The [Prof's note generator](../../prof-note-generator/) is an RC timing problem, and the [NMR spectrometer](../../nmr-marginal-oscillator/) measures a change in the impedance of a coil. This series puts those ideas in one place so that the other posts can link back to it.
+
+There are three parts and a reference page:
+
+1. **Components, Kirchhoff's laws and the Wheatstone bridge** (this post): DC networks, and the structure that everything else is built on.
+2. [**Reactance, impedance and resonance**](../part-2-ac-impedance/): sinusoidal steady state, phasors, $Z$ and $Y$, power, $Q$, transformers and AC bridges.
+3. [**Time and frequency**](../part-3-time-frequency/): transients, the Laplace transform, poles and zeros, Bode plots, Foster's theorem and Kramers–Kronig.
+4. [**The relationship map**](../relationship-map/): every formula from the series on one page, with a calculator.
+
+The series rests on one idea. A circuit is two kinds of rule. **Element laws** say how voltage and current are related inside each component. **Connection laws**, Kirchhoff's two laws, say how the components are wired together and do not care what the components are. The element laws are local and physical; the connection laws are global and topological. Almost everything in the three parts is a consequence of putting the two together.
+
+## The three passive elements
+
+Circuit theory uses four variables at a pair of terminals: voltage $v$, current $i$, charge $q$ and flux linkage $\lambda$. Two of the relations between them are definitions that hold for any component:
+
+$$
+i = \frac{dq}{dt}, \qquad v = \frac{d\lambda}{dt}.
+$$
+
+The second is Faraday's law, written in terms of the flux $\lambda$ linked by the terminals' current path. The other pairings are properties of a particular component, its **constitutive relation**. A resistor relates $v$ and $i$, a capacitor relates $q$ and $v$, and an inductor relates $\lambda$ and $i$. In 1971 Leon Chua pointed out that one pairing, $\lambda$ with $q$, was missing, and named the element that would supply it the memristor [@chua1971]. @fig-variables shows the scheme.
+
+![The four circuit variables and the relations between them. The two grey arrows are definitions. Each coloured edge is the constitutive relation of one element, written in the incremental form that also covers nonlinear components; for a linear element $R$, $C$ and $L$ are constants. The dashed edge is Chua's memristor.](p1_variables.svg){#fig-variables width=62% fig-alt="A square diagram with v, lambda, i and q at the corners. Arrows from lambda to v and from q to i show the time derivatives. A red edge from v to i is the resistor, a blue diagonal from v to q the capacitor, a green diagonal from lambda to i the inductor, and a dashed edge from lambda to q the memristor."}
+
+For linear, time-invariant components the constitutive relations become the familiar equations:
+
+| Element | Constitutive relation | Terminal law | Energy | Continuity | Unit |
+|---|---|---|---|---|---|
+| Resistor | $v = Ri$ | $v = Ri$ | dissipates $p = i^2R = v^2/R \ge 0$ | none | ohm, Ω |
+| Capacitor | $q = Cv$ | $i = C\,\dfrac{dv}{dt}$ | stores $W_e = \tfrac12 Cv^2$ | $v$ cannot jump | farad, F |
+| Inductor | $\lambda = Li$ | $v = L\,\dfrac{di}{dt}$ | stores $W_m = \tfrac12 Li^2$ | $i$ cannot jump | henry, H |
+
+: The three linear passive elements. {#tbl-elements}
+
+The **continuity** column follows directly from the terminal laws. A step in a capacitor's voltage would need an infinite current, and a step in an inductor's current would need an infinite voltage. This is why a capacitor holds its voltage and an inductor holds its current across a switching instant, which is the starting point for every transient calculation in Part 3. It is also why opening a switch in series with an inductor produces a spark.
+
+The **energy** column follows from integrating $p = vi$. For a capacitor, $\int v\,C\,\frac{dv}{dt}\,dt = \tfrac12 Cv^2$, and for an inductor, $\int L\,\frac{di}{dt}\,i\,dt = \tfrac12 Li^2$. Both depend only on the present state, so energy put into a capacitor or inductor can be recovered. Energy delivered to a resistor cannot.
+
+The element values come from geometry and materials. A uniform conductor of resistivity $\rho$, length $\ell$ and cross-section $A$ has $R = \rho\ell/A$. A parallel-plate capacitor has $C = \varepsilon A/d$. A long solenoid of $N$ turns has $L \approx \mu N^2 A/\ell$. Ohm's original work was the first of these, a mathematical treatment of the conductor that included the proportionality of current to "electroscopic force" [@ohm1827].
+
+### Duality
+
+The table has a symmetry. Swap $v$ with $i$, $q$ with $\lambda$, $R$ with $G = 1/R$, and $C$ with $L$, and the capacitor's laws become the inductor's. The same exchange turns series into parallel, a voltage source into a current source, and (as the next section shows) Kirchhoff's voltage law into his current law. Every result in this series has a dual, and the relationship map lists them side by side.
+
+### Real components
+
+Real components are approximations to these ideal elements [@horowitz2015]. Each has a tolerance (the E12 series of values is spaced for ±10 %), a temperature coefficient, a voltage or current limit, and **parasitic** elements that come from its construction. @fig-parasitics shows the usual models.
+
+![First-order models of real components. A resistor's leads and body add series inductance $L_s$ and shunt capacitance $C_p$. A capacitor has series resistance (ESR) and inductance (ESL) and a leakage resistance. An inductor's wire has resistance $R_w$, and its adjacent turns form a capacitance $C_p$.](p1_parasitics.svg){#fig-parasitics width=100% fig-alt="Three small equivalent circuits labelled resistor, capacitor and inductor, each showing the ideal element with its parasitic series and shunt components."}
+
+The parasitics set the frequency range over which a component behaves as its label says. Every real capacitor is a series LC circuit, and above its **self-resonant frequency** it behaves as an inductor. A 100 nF ceramic capacitor with 1 nH of ESL self-resonates at
+
+$$
+f_\text{SRF} = \frac{1}{2\pi\sqrt{(1\ \text{nH})(100\ \text{nF})}} \approx 15.9\ \text{MHz}.
+$$
+
+An inductor does the reverse: above the resonance of $L$ with $C_p$ it becomes a capacitor. The ratio $\omega L/R_w$ is the inductor's **quality factor** $Q$, which Part 2 shows to be the single number that decides how sharply a tuned circuit selects. The tank coil in the [NMR spectrometer](../../nmr-marginal-oscillator/) has $Q_0 \approx 80$ at 20 MHz; a good medium-wave coil manages 100 to 200 at 1 MHz, as the [crystal set post](../../radio-1-crystal-set/) works through.
+
+## Kirchhoff's laws
+
+Kirchhoff stated his two laws in 1845, while still a student at Königsberg, as part of a paper on the flow of current through a conducting disc [@kirchhoff1845].
+
+**Kirchhoff's current law (KCL).** The currents leaving any node sum to zero:
+
+$$
+\sum_{k\,\in\,\text{node}} i_k = 0.
+$$
+
+This is conservation of charge. A node is a junction of perfect conductors with no capacitance of its own, so charge cannot accumulate there; what flows in must flow out.
+
+**Kirchhoff's voltage law (KVL).** The voltages around any closed loop sum to zero:
+
+$$
+\sum_{k\,\in\,\text{loop}} v_k = 0.
+$$
+
+This says that voltage is a potential difference, so that going round a loop and back to the start returns to the same potential. Strictly, Faraday's law gives $\oint \mathbf E\cdot d\mathbf l = -d\Phi/dt$ around any path, so KVL needs the changing magnetic flux to be confined inside the inductors, where it is accounted for by $v = L\,di/dt$, rather than threading the loops between components.
+
+Both laws rest on the **lumped approximation**: the circuit is small compared with the wavelength at the frequencies of interest, so a disturbance at one end arrives at the other effectively at once. At 1 MHz the wavelength is 300 m and a radio on a table is a lumped circuit. At 20 MHz it is 15 m, and the NMR tank is still comfortably lumped. At a few GHz a centimetre of track is a transmission line and Kirchhoff's laws have to be applied to small sections of it.
+
+The laws contain no information about the components. KCL constrains currents and KVL constrains voltages, using only the way the components are connected. That separation is what makes circuit theory into linear algebra.
+
+## Networks as graphs
+
+A circuit with $n$ nodes and $b$ branches is a directed graph. Number the branches and give each a reference direction. The **incidence matrix** $A$ has a row for each node and a column for each branch, with $+1$ where a branch leaves a node and $-1$ where it enters. Then the two laws become
+
+$$
+\underbrace{A\,\mathbf i = \mathbf 0}_{\text{KCL}}, \qquad \underbrace{\mathbf v = A^{\mathsf T}\mathbf e}_{\text{KVL}},
+$$
+
+where $\mathbf i$ and $\mathbf v$ are the branch currents and voltages and $\mathbf e$ the node potentials. KVL in this form says that every branch voltage is a difference of two node potentials, which is equivalent to every loop sum vanishing.
+
+Now add the element laws. For a network of conductances with current sources $\mathbf j$ driven into the nodes, the branch currents are $\mathbf i = G\mathbf v$ with $G$ the diagonal matrix of branch conductances, and KCL with the sources becomes
+
+$$
+A G A^{\mathsf T}\,\mathbf e = \mathbf j .
+$$ {#eq-nodal}
+
+The matrix $\mathcal L = AGA^{\mathsf T}$ is the **weighted graph Laplacian** of the network. Its diagonal entries are the total conductance at each node and its off-diagonal entries are minus the conductance joining two nodes. It is symmetric, its rows sum to zero, and it is positive semi-definite with a single zero eigenvalue (the constant vector, because adding a constant to every potential changes nothing). Choosing one node as ground and deleting its row and column gives the reduced Laplacian, which is positive definite for a connected network, so **@eq-nodal always has exactly one solution**. This is **nodal analysis**, and it is what SPICE does at every step, with the modifications needed for voltage sources and nonlinear devices [@nagel1975].
+
+The graph view gives some results that are not obvious from the circuit.
+
+**Effective resistance.** The resistance between nodes $a$ and $b$ is $R_{ab} = (\mathbf e_a - \mathbf e_b)^{\mathsf T}\mathcal L^{+}(\mathbf e_a - \mathbf e_b)$, where $\mathcal L^{+}$ is the pseudo-inverse and $\mathbf e_a$ a unit vector. It is a metric on the nodes, and it has a probabilistic meaning: the expected time for a random walk to go from $a$ to $b$ and back is $2mR_{ab}$ for a graph of $m$ unit resistors. Doyle and Snell's short book develops the connection between networks and random walks, including a proof of Pólya's theorem that a random walk on a 2-D lattice returns to its start but one on a 3-D lattice may not [@doyle2000].
+
+**Kirchhoff's spanning-tree theorem.** In 1847 Kirchhoff solved the network equations in general [@kirchhoff1847]. He showed that every current is a ratio of two sums over the **spanning trees** of the network, the subsets of branches that connect every node without forming a loop. In modern language, the determinant of the reduced Laplacian is the sum over all spanning trees of the product of their branch conductances:
+
+$$
+\det \mathcal L_{[a]} = \sum_{T}\ \prod_{k\,\in\,T} G_k .
+$$
+
+With unit conductances this counts the spanning trees, which is the **matrix-tree theorem**. It also gives the effective resistance as a ratio of two determinants, $R_{ab} = \det\mathcal L_{[ab]}/\det\mathcal L_{[a]}$, with rows and columns $a$ and $b$ removed in the numerator. Kirchhoff's 1847 paper is one of the founding papers of algebraic graph theory as well as of circuit theory.
+
+**Tellegen's theorem.** If $\mathbf v$ satisfies KVL and $\mathbf i$ satisfies KCL on the same graph, then
+
+$$
+\mathbf v^{\mathsf T}\mathbf i = \mathbf e^{\mathsf T}A\,\mathbf i = 0 .
+$$
+
+The proof is the one line above. When $\mathbf v$ and $\mathbf i$ belong to the same circuit at the same instant, this is conservation of energy: the power delivered by the sources equals the power absorbed by everything else. But the theorem needs nothing about the components, so it also holds for voltages from one circuit and currents from a different circuit with the same graph, or from the same circuit at two different times. Tellegen published it in 1952 [@tellegen1952], and reciprocity and many sensitivity results follow from it.
+
+All three results were checked numerically for this post on a random seven-node network; the script is listed at the end.
+
+## Superposition, Thévenin and Norton
+
+Because @eq-nodal is linear, the response to several sources is the sum of the responses to each source alone, with the others set to zero (a voltage source replaced by a short circuit, a current source by an open circuit). That is **superposition**.
+
+A consequence is that any linear network, seen from two of its terminals, behaves like one source and one resistance (@fig-thevenin). The **Thévenin** form is a voltage source $V_\text{th}$ in series with $R_\text{th}$; the **Norton** form is a current source $I_\text{N}$ in parallel with the same $R_\text{th}$. $V_\text{th}$ is the open-circuit voltage, $I_\text{N}$ the short-circuit current, and $R_\text{th} = V_\text{th}/I_\text{N}$ is the resistance seen with all internal sources set to zero.
+
+![A linear network seen from terminals a and b, and its two equivalent circuits.](p1_thevenin.svg){#fig-thevenin width=95% fig-alt="A box labelled linear network with terminals a and b, shown as equivalent to a voltage source in series with a resistor, and to a current source in parallel with the same resistor."}
+
+The voltage-source form was published by Helmholtz in 1853 and again by Thévenin in 1883 [@thevenin1883]. The current-source form appeared in 1926, independently from Hans Mayer at Siemens and in an internal Bell Labs memorandum by Edward Norton. Don Johnson's two short papers trace the history [@johnson2003a; @johnson2003b].
+
+A load $R_L$ connected to a Thévenin source takes power $V_\text{th}^2R_L/(R_\text{th}+R_L)^2$, which is greatest when $R_L = R_\text{th}$. At that point half the power is lost in $R_\text{th}$. This **maximum power transfer** condition is what a radio designer wants from an antenna or a detector, where the signal is scarce. A power engineer wants the opposite, $R_L \gg R_\text{th}$, for efficiency.
+
+## The Wheatstone bridge
+
+The bridge in @fig-bridge measures an unknown resistance $R_x$ by comparing it with known ones. Samuel Hunter Christie described the arrangement in his 1833 Bakerian Lecture, as part of a study of magneto-electric induction [@christie1833]. Charles Wheatstone described it again in his own Bakerian Lecture in 1843, credited Christie, and made it widely known, together with the rheostat he had invented [@wheatstone1843]. It kept Wheatstone's name.
+
+![The Wheatstone bridge. Two voltage dividers share a supply: $R_1$ over $R_2$ on the left and $R_3$ over $R_x$ on the right. The detector, with resistance $R_g$, joins their mid-points B and D.](p1_bridge.svg){#fig-bridge width=62% fig-alt="A diamond of four resistors with nodes A at the top, B on the left, D on the right and C at the bottom. R1 joins A and B, R2 joins B and C, R3 joins A and D and Rx joins D and C. A detector resistor Rg joins B and D with current Ig flowing from B to D. A battery V connects A and C."}
+
+### Balance
+
+With the detector disconnected, B and D are the outputs of two dividers:
+
+$$
+V_B = V\frac{R_2}{R_1+R_2}, \qquad V_D = V\frac{R_x}{R_3+R_x}.
+$$
+
+The bridge is **balanced** when $V_B = V_D$, which simplifies to
+
+$$
+R_1R_x = R_2R_3 \qquad\Longleftrightarrow\qquad R_x = \frac{R_2}{R_1}\,R_3 .
+$$ {#eq-balance}
+
+At balance no current flows in the detector whatever its resistance, and the condition does not involve the supply voltage. This is why the bridge is accurate. It is a **null method**: the measurement depends only on the ratio $R_2/R_1$ and the standard $R_3$, and the detector only has to show zero, not measure anything. A drifting battery or an uncalibrated galvanometer do not matter.
+
+### The detector current
+
+Away from balance the detector sees a Thévenin source. Its open-circuit voltage is $V_B - V_D$ and its internal resistance is that of the two dividers with the supply shorted, $R_1\parallel R_2 + R_3\parallel R_x$. Putting these together gives the detector current, from B to D,
+
+$$
+I_g = \frac{V\,(R_2R_3 - R_1R_x)}{R_1R_2(R_3+R_x) + R_3R_x(R_1+R_2) + R_g(R_1+R_2)(R_3+R_x)} .
+$$ {#eq-ig}
+
+The numerator is exactly the balance condition. The denominator has a structure that Kirchhoff's theorem explains. With the supply shorted, A and C become one node and the bridge has three nodes and five resistive branches. It has eight spanning trees (@fig-trees), and the denominator has eight terms. Each term is the product of the three resistances **not** in one tree (the co-tree), which is the tree product of conductances multiplied by the product of all five resistances.
+
+![The eight spanning trees of the bridge with the supply shorted (nodes A and C merged). Tree branches are blue. Below each tree is the product of the resistances not in it. The eight products are the eight terms in the denominator of @eq-ig.](p1_bridge_trees.svg){#fig-trees width=95% fig-alt="Eight small triangle graphs, each with two branches highlighted in blue forming a spanning tree, labelled with products such as R2 Rx Rg and R1 R2 R3."}
+
+@fig-sweep compares @eq-ig with ngspice [@ngspice] for $R_1 = R_2 = R_3 = 1$ kΩ, a 5 V supply and a 500 Ω detector, with $R_x$ swept from 900 Ω to 1.1 kΩ. The two agree to the precision of the simulator's output.
+
+```{ojs}
+sweep = FileAttachment("bridge_sweep.csv").csv({typed: true})
+```
+
+```{ojs}
+//| label: fig-sweep
+//| fig-cap: "Bridge output against the unknown resistance, with R₁ = R₂ = R₃ = 1 kΩ and V = 5 V. Top: detector current into a 500 Ω detector (line: ngspice, dots: equation for I_g). Bottom: open-circuit voltage V_B − V_D, with the small-signal approximation −Vδ/4 dashed. The exact curve bends slightly away from the line, because the output is not linear in δ."
+html`<div>${[
+  Plot.plot({
+    width: 760, height: 240, marginLeft: 52, grid: true, style: {fontSize: "12px"},
+    x: {label: "Rₓ (Ω)"}, y: {label: "I_g (µA)"},
+    marks: [Plot.ruleY([0], {stroke: "#bbb"}), Plot.ruleX([1000], {stroke: "#bbb"}),
+      Plot.line(sweep, {x: "Rx", y: "ig_uA_spice", stroke: "#1d4e89", strokeWidth: 2}),
+      Plot.dot(sweep.filter((d, i) => i % 10 === 0), {x: "Rx", y: "ig_uA_formula", fill: "#c1121f", r: 3})]
+  }),
+  Plot.plot({
+    width: 760, height: 240, marginLeft: 52, grid: true, style: {fontSize: "12px"},
+    x: {label: "Rₓ (Ω)"}, y: {label: "V_B − V_D (mV)"},
+    marks: [Plot.ruleY([0], {stroke: "#bbb"}), Plot.ruleX([1000], {stroke: "#bbb"}),
+      Plot.line(sweep, {x: "Rx", y: "vg_mV_linear", stroke: "#b07d00", strokeDasharray: "5,4"}),
+      Plot.line(sweep, {x: "Rx", y: "vg_mV_spice", stroke: "#1d4e89", strokeWidth: 2})]
+  })
+]}</div>`
+```
+
+### Sensitivity
+
+How much output does a small change in $R_x$ produce? Write $R_x = R_0(1+\delta)$ about the balance point and let the right-hand arm have ratio $r = R_3/R_0$. Differentiating $V_D$ gives the open-circuit output per unit fractional change,
+
+$$
+\left|\frac{\partial (V_B-V_D)}{\partial \delta}\right|_{\delta=0} = V\,\frac{r}{(1+r)^2},
+$$
+
+which is largest at $r = 1$, when it is $V/4$. An equal-arm bridge on 5 V gives 12.5 mV for a 1 % change. More precisely, with all four arms equal the output is
+
+$$
+V_B - V_D = -\,\frac{V\delta}{2(2+\delta)},
+$$
+
+which is $-V\delta/4$ only for small $\delta$. The dashed line in @fig-sweep shows the difference. ngspice gives −12.44 mV at δ = +1 %.
+
+For the current into a detector, rather than the voltage, the best detector is one matched to the bridge, $R_g = R_\text{th}$, by the maximum power transfer result above.
+
+### Strain gauges
+
+The bridge's most common use today is with **strain gauges**: metal-foil resistors bonded to a structure, whose resistance changes with strain $\varepsilon$ by $\Delta R/R = \text{GF}\cdot\varepsilon$. The gauge factor GF is about 2 for metal foil [@cimbala_strain]. A strain of $10^{-3}$ then changes the resistance by 0.2 %, which in a single-gauge **quarter bridge** on 5 V gives about 2.5 mV.
+
+Using more gauges improves both output and linearity [@ni_strain]. Put one gauge in tension in the $R_x$ arm and one in compression in the $R_3$ arm, $R_3 = R(1-\delta)$ and $R_x = R(1+\delta)$. Then $V_D = V(1+\delta)/2$ exactly, and the output is $V\delta/2$, twice the quarter bridge and with no nonlinearity. Four active gauges (a **full bridge**) give $V\delta$. Gauges in adjacent arms also cancel each other's temperature drift, since a change common to $R_3$ and $R_x$ does not move $V_D$.
+
+### Try it
+
+Set the four arms and the detector. The needle shows the detector current, and the readouts give the balance value and the bridge's Thévenin equivalent.
+
+```{ojs}
+//| panel: input
+viewof bV  = Inputs.range([1, 12], {value: 5, step: 0.5, label: "Supply V (V)"})
+viewof bR1 = Inputs.range([100, 10000], {value: 1000, step: 1, transform: Math.log, label: "R₁ (Ω)"})
+viewof bR2 = Inputs.range([100, 10000], {value: 1000, step: 1, transform: Math.log, label: "R₂ (Ω)"})
+viewof bR3 = Inputs.range([100, 10000], {value: 1000, step: 1, transform: Math.log, label: "R₃ (Ω)"})
+viewof bRx = Inputs.range([100, 10000], {value: 1020, step: 1, transform: Math.log, label: "Rₓ (Ω)"})
+viewof bRg = Inputs.range([10, 100000], {value: 500, step: 1, transform: Math.log, label: "Detector R_g (Ω)"})
+```
+
+```{ojs}
+eng = (x, unit) => {
+  const p = [[1e6, "M"], [1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "µ"], [1e-9, "n"]];
+  const a = Math.abs(x);
+  if (a === 0) return `0 ${unit}`;
+  for (const [s, n] of p) if (a >= s * 0.9995) return `${(x / s).toPrecision(3)} ${n}${unit}`;
+  return `${x.toPrecision(3)} ${unit}`;
+}
+bridge = {
+  const R1 = bR1, R2 = bR2, R3 = bR3, Rx = bRx, Rg = bRg, V = bV;
+  const Vth = V * (R2 / (R1 + R2) - Rx / (R3 + Rx));
+  const Rth = R1 * R2 / (R1 + R2) + R3 * Rx / (R3 + Rx);
+  const Ig = Vth / (Rth + Rg);
+  const Rbal = R2 * R3 / R1;
+  const r = R3 / Rx;
+  return {Vth, Rth, Ig, Rbal, sens: V * r / (1 + r) ** 2 / 100, delta: Rx / Rbal - 1};
+}
+```
+
+```{ojs}
+{
+  const full = 50e-6;  // needle scale: 50 µA reads about 76 % of full deflection
+  const ang = Math.tanh(bridge.Ig / full) * 60;
+  const needle = html`<svg viewBox="0 0 240 140" style="width:240px;max-width:100%">
+    <path d="M30,120 A90,90 0 0 1 210,120" fill="none" stroke="#999" stroke-width="2"/>
+    ${[-60, -40, -20, 0, 20, 40, 60].map(a => {
+      const t = (a - 90) * Math.PI / 180;
+      return svg`<line x1="${120 + 84 * Math.cos(t)}" y1="${120 + 84 * Math.sin(t)}" x2="${120 + 96 * Math.cos(t)}" y2="${120 + 96 * Math.sin(t)}" stroke="#666" stroke-width="${a === 0 ? 3 : 1.5}"/>`;
+    })}
+    <line x1="120" y1="120" x2="${120 + 88 * Math.sin(ang * Math.PI / 180)}" y2="${120 - 88 * Math.cos(ang * Math.PI / 180)}" stroke="#c1121f" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="120" cy="120" r="6" fill="#333"/>
+    <text x="120" y="138" text-anchor="middle" font-size="11" fill="currentColor">detector (tanh scale)</text>
+  </svg>`;
+  const k = (t, v, s) => html`<div><div class="k">${t}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+  return html`<div class="cf-panel" style="display:flex;flex-wrap:wrap;gap:1rem;align-items:center">
+    ${needle}
+    <div class="cf-kpis" style="flex:1;min-width:260px">
+      ${k("Detector current", eng(bridge.Ig, "A"), "from B to D")}
+      ${k("Open-circuit V_B − V_D", eng(bridge.Vth, "V"), "Thévenin voltage")}
+      ${k("Bridge resistance", eng(bridge.Rth, "Ω"), "R₁∥R₂ + R₃∥Rₓ")}
+      ${k("Balance needs Rₓ =", eng(bridge.Rbal, "Ω"), `Rₓ is ${(100 * bridge.delta).toFixed(2)} % from balance`)}
+      ${k("Sensitivity", eng(bridge.sens, "V") + " / %", "open circuit, at this ratio")}
+    </div></div>`;
+}
+```
+
+Things to try:
+
+- **Balance it.** Move $R_x$ until the needle is central. The balance value does not depend on the supply or the detector: change either and the null stays where it is.
+- **Change the ratio arms.** Set $R_2/R_1 = 10$ and the bridge balances at ten times $R_3$. This is how a bridge covers decades of resistance with one standard.
+- **Find the best ratio.** Watch the sensitivity readout while changing $R_3$ with $R_x$ fixed. It peaks when $R_3 = R_x$.
+- **Match the detector.** With the bridge slightly off balance, sweep $R_g$. The detector current always rises as $R_g$ falls, but the power into the detector, $I_g^2R_g$, peaks at $R_g = R_\text{th}$.
+
+## Where this leads
+
+Nothing above depends on the elements being resistors, only on the network equations being linear. Part 2 replaces each resistance by a complex **impedance** for sinusoidal signals. Nodal analysis, Thévenin and Norton, superposition and the bridge all carry over unchanged, with complex numbers in place of real ones. The bridge balance @eq-balance becomes two conditions instead of one, and that is what makes AC bridges both more useful and harder to balance.
+
+## Reproducing this post
+
+The schematics (`circuits/`), netlists (`spice/`) and checks (`analysis/`) are in [`src/circuit_fundamentals`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/circuit_fundamentals).
+
+| File | Role |
+|---|---|
+| [`verify.py`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/circuit_fundamentals/analysis/verify.py) | Symbolic (SymPy) and numerical checks of every formula in the series, including @eq-ig, the spanning-tree expansion, the matrix-tree theorem, effective resistance and Tellegen's theorem. |
+| [`bridge.cir`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/circuit_fundamentals/spice/bridge.cir) | The bridge netlist. |
+| [`run.sh`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/circuit_fundamentals/spice/run.sh) | Runs all the ngspice simulations for the series. |
+| [`analyse.py`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/circuit_fundamentals/spice/analyse.py) | Compares each simulation with its closed form and writes the CSV files used by the figures. |
+| [`build.sh`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/circuit_fundamentals/circuits/build.sh) | Compiles the TikZ/`circuitikz` schematics to SVG and PNG. |
+
+## References
+
+::: {#refs}
+:::

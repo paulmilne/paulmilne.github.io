@@ -1,0 +1,1811 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.7.29">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Paul Milne">
+<meta name="dcterms.date" content="2026-12-06">
+<meta name="description" content="A 9 V battery instrument that locates breaks in unpowered wires. Why a broken conductor behaves as a capacitive divider, why the other cores must be tied to 0 V, the choice of 455 kHz, a CD4069UB injector, a JFET probe, two tuned BC549C stages, a voltage-doubler detector, a comparator and a 74HC4046A tone whose pitch follows the signal. Every stage is modelled in ngspice, and an in-browser model lets you move the probe across a break.">
+
+<title>A Wire-Break Probe, Part 1: Physics, Design and Simulation – math-blog</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+/* CSS for citations */
+div.csl-bib-body { }
+div.csl-entry {
+  clear: both;
+  margin-bottom: 0em;
+}
+.hanging-indent div.csl-entry {
+  margin-left:2em;
+  text-indent:-2em;
+}
+div.csl-left-margin {
+  min-width:2em;
+  float:left;
+}
+div.csl-right-inline {
+  margin-left:2em;
+  padding-left:1em;
+}
+div.csl-indent {
+  margin-left: 2em;
+}</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-0815c480559380816a4d1ea211a47e91.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-c1fac2584b48ed01fb6e278e36375074.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script type="module" src="../../site_libs/quarto-ojs/quarto-ojs-runtime.js"></script>
+<link href="../../site_libs/quarto-ojs/quarto-ojs.css" rel="stylesheet">
+<script data-goatcounter="https://pmilne.goatcounter.com/count" async="" src="//gc.zgo.at/count.js"></script>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN") {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content="A Wire-Break Probe, Part 1: Physics, Design and Simulation – math-blog">
+<meta property="og:description" content="A 9 V battery instrument that locates breaks in unpowered wires. Why a broken conductor behaves as a capacitive divider, why the other cores must be tied to 0 V, the choice of 455 kHz, a CD4069UB injector, a JFET probe, two tuned BC549C stages, a voltage-doubler detector, a comparator and a 74HC4046A tone whose pitch follows the signal. Every stage is modelled in ngspice, and an in-browser model lets you move the probe across a break.">
+<meta property="og:image" content="https://paulmilne.github.io/electronics/wire-break-probe-1/block.png">
+<meta property="og:site_name" content="math-blog">
+<meta property="og:image:height" content="352">
+<meta property="og:image:width" content="1538">
+<meta name="twitter:title" content="A Wire-Break Probe, Part 1: Physics, Design and Simulation – math-blog">
+<meta name="twitter:description" content="A 9 V battery instrument that locates breaks in unpowered wires. Why a broken conductor behaves as a capacitive divider, why the other cores must be tied to 0 V, the choice of 455 kHz, a CD4069UB injector, a JFET probe, two tuned BC549C stages, a voltage-doubler detector, a comparator and a 74HC4046A tone whose pitch follows the signal. Every stage is modelled in ngspice, and an in-browser model lets you move the probe across a break.">
+<meta name="twitter:image" content="https://paulmilne.github.io/electronics/wire-break-probe-1/block.png">
+<meta name="twitter:image-height" content="352">
+<meta name="twitter:image-width" content="1538">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+
+<body class="nav-fixed quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top quarto-banner">
+    <nav class="navbar navbar-expand-xl " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">math-blog</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../index.html"> 
+<span class="menu-text">Posts</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../explainers/index.html"> 
+<span class="menu-text">Explainers</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../papers/index.html"> 
+<span class="menu-text">Papers</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-maths" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Maths</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-maths">    
+        <li>
+    <a class="dropdown-item" href="../../maths/index.html">
+ <span class="dropdown-text">Group Theory</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../probability/index.html">
+ <span class="dropdown-text">Probability</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../geb/index.html">
+ <span class="dropdown-text">GEB</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../intelligence/index.html">
+ <span class="dropdown-text">Intelligence</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../information/index.html">
+ <span class="dropdown-text">Information</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../complexity/index.html">
+ <span class="dropdown-text">Complexity</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-physics--space" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Physics &amp; Space</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-physics--space">    
+        <li>
+    <a class="dropdown-item" href="../../cosmology/index.html">
+ <span class="dropdown-text">Cosmology</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../astronomy/index.html">
+ <span class="dropdown-text">Astronomy</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../space/index.html">
+ <span class="dropdown-text">Space</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../mechanics/index.html">
+ <span class="dropdown-text">Mechanics</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../sailing/index.html">
+ <span class="dropdown-text">Sailing</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-engineering" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Engineering</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-engineering">    
+        <li>
+    <a class="dropdown-item" href="../../electronics/index.html">
+ <span class="dropdown-text">Electronics</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../ai/index.html">
+ <span class="dropdown-text">AI</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../../economics/index.html"> 
+<span class="menu-text">Economics</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../world/index.html"> 
+<span class="menu-text">World</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../sci-fi/index.html"> 
+<span class="menu-text">Sci-Fi</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../advent/index.html"> 
+<span class="menu-text">Advent</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../about.html"> 
+<span class="menu-text">About</span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://www.linkedin.com/in/paulmilne/"> <i class="bi bi-linkedin" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/paulmilne"> <i class="bi bi-github" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<header id="title-block-header" class="quarto-title-block default page-columns page-full">
+  <div class="quarto-title-banner page-columns page-full">
+    <div class="quarto-title column-body">
+      <h1 class="title">A Wire-Break Probe, Part 1: Physics, Design and Simulation</h1>
+            <p class="subtitle lead">Finding the break in a dead cable with a 455 kHz signal, a JFET probe pen and a tone that goes quiet just past the fault</p>
+                  <div>
+        <div class="description">
+          A 9 V battery instrument that locates breaks in unpowered wires. Why a broken conductor behaves as a capacitive divider, why the other cores must be tied to 0 V, the choice of 455 kHz, a CD4069UB injector, a JFET probe, two tuned BC549C stages, a voltage-doubler detector, a comparator and a 74HC4046A tone whose pitch follows the signal. Every stage is modelled in ngspice, and an in-browser model lets you move the probe across a break.
+        </div>
+      </div>
+                          <div class="quarto-categories">
+                <div class="quarto-category">electronics</div>
+                <div class="quarto-category">rf</div>
+                <div class="quarto-category">instrumentation</div>
+                <div class="quarto-category">spice</div>
+                <div class="quarto-category">simulation</div>
+              </div>
+                  </div>
+  </div>
+    
+  
+  <div class="quarto-title-meta">
+
+      <div>
+      <div class="quarto-title-meta-heading">Author</div>
+      <div class="quarto-title-meta-contents">
+               <p>Paul Milne </p>
+            </div>
+    </div>
+      
+      <div>
+      <div class="quarto-title-meta-heading">Published</div>
+      <div class="quarto-title-meta-contents">
+        <p class="date">December 6, 2026</p>
+      </div>
+    </div>
+    
+      
+    </div>
+    
+  
+  </header><div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#how-a-broken-wire-behaves" id="toc-how-a-broken-wire-behaves" class="nav-link active" data-scroll-target="#how-a-broken-wire-behaves">How a broken wire behaves</a>
+  <ul class="collapse">
+  <li><a href="#a-capacitive-divider" id="toc-a-capacitive-divider" class="nav-link" data-scroll-target="#a-capacitive-divider">A capacitive divider</a></li>
+  <li><a href="#why-the-other-cores-must-be-grounded" id="toc-why-the-other-cores-must-be-grounded" class="nav-link" data-scroll-target="#why-the-other-cores-must-be-grounded">Why the other cores must be grounded</a></li>
+  <li><a href="#partial-breaks" id="toc-partial-breaks" class="nav-link" data-scroll-target="#partial-breaks">Partial breaks</a></li>
+  <li><a href="#choosing-the-frequency" id="toc-choosing-the-frequency" class="nav-link" data-scroll-target="#choosing-the-frequency">Choosing the frequency</a></li>
+  </ul></li>
+  <li><a href="#specification" id="toc-specification" class="nav-link" data-scroll-target="#specification">Specification</a></li>
+  <li><a href="#the-architecture" id="toc-the-architecture" class="nav-link" data-scroll-target="#the-architecture">The architecture</a></li>
+  <li><a href="#the-injector" id="toc-the-injector" class="nav-link" data-scroll-target="#the-injector">The injector</a></li>
+  <li><a href="#the-probe-and-the-tuned-receiver" id="toc-the-probe-and-the-tuned-receiver" class="nav-link" data-scroll-target="#the-probe-and-the-tuned-receiver">The probe and the tuned receiver</a>
+  <ul class="collapse">
+  <li><a href="#the-probe-pen" id="toc-the-probe-pen" class="nav-link" data-scroll-target="#the-probe-pen">The probe pen</a></li>
+  <li><a href="#two-tuned-stages" id="toc-two-tuned-stages" class="nav-link" data-scroll-target="#two-tuned-stages">Two tuned stages</a></li>
+  </ul></li>
+  <li><a href="#detector-comparator-and-tone" id="toc-detector-comparator-and-tone" class="nav-link" data-scroll-target="#detector-comparator-and-tone">Detector, comparator and tone</a>
+  <ul class="collapse">
+  <li><a href="#the-detector" id="toc-the-detector" class="nav-link" data-scroll-target="#the-detector">The detector</a></li>
+  <li><a href="#the-comparator" id="toc-the-comparator" class="nav-link" data-scroll-target="#the-comparator">The comparator</a></li>
+  <li><a href="#the-tone" id="toc-the-tone" class="nav-link" data-scroll-target="#the-tone">The tone</a></li>
+  </ul></li>
+  <li><a href="#how-precisely-does-it-find-the-break" id="toc-how-precisely-does-it-find-the-break" class="nav-link" data-scroll-target="#how-precisely-does-it-find-the-break">How precisely does it find the break?</a></li>
+  <li><a href="#try-it" id="toc-try-it" class="nav-link" data-scroll-target="#try-it">Try it</a></li>
+  <li><a href="#power" id="toc-power" class="nav-link" data-scroll-target="#power">Power</a></li>
+  <li><a href="#the-spice-model" id="toc-the-spice-model" class="nav-link" data-scroll-target="#the-spice-model">The SPICE model</a></li>
+  <li><a href="#reproducing-this-post" id="toc-reproducing-this-post" class="nav-link" data-scroll-target="#reproducing-this-post">Reproducing this post</a></li>
+  <li><a href="#next" id="toc-next" class="nav-link" data-scroll-target="#next">Next</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content quarto-banner-title-block page-columns page-full" id="quarto-document-content">
+
+
+
+
+
+<style>
+span.math.display { display: block; overflow-x: auto; max-width: 100%; }
+.wbp-led { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 6px; vertical-align: -2px; border: 1px solid #555; }
+.wbp-readout { font-family: var(--bs-font-monospace, monospace); font-size: 0.92em; }
+</style>
+<p>A multimeter tells you that a conductor is broken. It does not tell you where. For a strand of fairy lights, a headphone lead, a trailer harness or a length of twin flex that went open somewhere inside its sheath, <em>where</em> is the whole problem. The usual fix is to cut the cable in half, test both halves, and repeat, which ruins the cable.</p>
+<p>This two-part series designs and builds a small instrument that finds the break without cutting anything. A clip puts a low-level 455 kHz signal onto one end of the dead conductor. A pen-shaped probe picks the signal up through the insulation, and a tone sounds while the probe is over the live part of the wire. Slide the probe along the cable and the tone falls in pitch and then stops a few millimetres past the break.</p>
+<p>Part 1 covers the physics, the specification and the design of every stage, with ngspice simulations <span class="citation" data-cites="ngspice">(<a href="#ref-ngspice" role="doc-biblioref">ngspice developers n.d.</a>)</span> and an in-browser model you can drive yourself. <a href="../../electronics/wire-break-probe-2/index.html">Part 2</a> covers the complete schematic, the parts list, a checked stripboard layout, the build and the test procedure.</p>
+<div class="callout callout-style-default callout-warning callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Dead wiring only
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>This instrument is for conductors that are disconnected from any supply. The injector’s output capacitor and resistor protect it from a mistaken connection to low-voltage DC, but not from mains. Never clip it to wiring that is, or might be, live.</p>
+</div>
+</div>
+<section id="how-a-broken-wire-behaves" class="level2">
+<h2 class="anchored" data-anchor-id="how-a-broken-wire-behaves">How a broken wire behaves</h2>
+<section id="a-capacitive-divider" class="level3">
+<h3 class="anchored" data-anchor-id="a-capacitive-divider">A capacitive divider</h3>
+<p>Clip the injector to one end of a conductor and the copper up to the break sits at the injector’s voltage. Beyond the break the copper is no longer connected, but it is not isolated either. Two capacitances decide what voltage it floats at:</p>
+<ul>
+<li><span class="math inline">\(C_g\)</span>, across the gap. Two wire ends a fraction of a millimetre to a millimetre apart, inside the insulation, give only a few hundredths of a picofarad from their end faces. Stray strands and fringing fields push the real value up, so I take <span class="math inline">\(C_g \approx 0.1\)</span> pF as a working figure and treat the range 0.02 to 1 pF as plausible.</li>
+<li><span class="math inline">\(C_d\)</span>, from the dead section to everything else. Most of this is to the other cores in the same sheath. Two-core cables of the sizes used for loudspeaker and audio wiring have 22 to 27 pF/ft between the conductors <span class="citation" data-cites="belden8461 belden5300">(<a href="#ref-belden8461" role="doc-biblioref">Belden n.d.b</a>, <a href="#ref-belden5300" role="doc-biblioref">n.d.a</a>)</span>, or 72 to 89 pF/m. A single wire also has capacitance to its surroundings. For a wire above a conducting plane it is <span class="math inline">\(2\pi\varepsilon_0 / \cosh^{-1}(2h/d)\)</span> per metre <span class="citation" data-cites="burke2002">(<a href="#ref-burke2002" role="doc-biblioref">Burke 2002</a>)</span>, which for a 1 mm wire 50 mm above a bench works out at about 10 pF/m.</li>
+</ul>
+<p>I use <span class="math inline">\(c_m = 70\)</span> pF/m between cores and <span class="math inline">\(c_e = 10\)</span> pF/m to the surroundings. If the dead section has length <span class="math inline">\(b\)</span>, and the other cores are tied to 0 V, the dead copper is a capacitive divider:</p>
+<p><span class="math display">\[
+\frac{V_\text{dead}}{V_\text{live}} = \frac{C_g}{C_g + b\,(c_m + c_e)}.
+\]</span></p>
+<p>With a 5 m cable broken at 2.5 m, <span class="math inline">\(b(c_m + c_e) = 200\)</span> pF and the ratio is <span class="math inline">\(0.1/200.1\)</span>, which is −66 dB. The probe sees the full signal on one side of the break and less than a thousandth of it on the other. The ratio depends only on capacitances, so to first order it does not depend on frequency.</p>
+</section>
+<section id="why-the-other-cores-must-be-grounded" class="level3">
+<h3 class="anchored" data-anchor-id="why-the-other-cores-must-be-grounded">Why the other cores must be grounded</h3>
+<p>That figure relies on the other cores being held at 0 V by the injector’s black clip. Leave them floating and they become the problem. A floating neighbour runs the full length of the cable, so it couples to the live section along length <span class="math inline">\(a\)</span> and to the dead section along length <span class="math inline">\(b\)</span>. It settles at a voltage set by those two capacitances, and then drags the dead section up with it. Writing <span class="math inline">\(V_D\)</span> for the dead section and <span class="math inline">\(V_N\)</span> for the neighbour, with <span class="math inline">\(V_\text{live} = 1\)</span>, charge conservation at the two floating nodes gives</p>
+<p><span class="math display">\[
+\begin{aligned}
+C_g(V_D - 1) + c_m b\,(V_D - V_N) + c_e b\,V_D &amp;= 0, \\
+c_m a\,(V_N - 1) + c_m b\,(V_N - V_D) + c_e (a+b)\,V_N &amp;= 0.
+\end{aligned}
+\]</span></p>
+<p>For the same 5 m cable the dead section then sits only 4 dB below the live one, and the break is close to invisible. <a href="#fig-cable" class="quarto-xref">Figure&nbsp;1</a> shows the three cases. The lines come from the equations above, and the dots from an ngspice model of the cable as 100 RC segments with the break as a 0.1 pF capacitor <span class="citation" data-cites="ngspice">(<a href="#ref-ngspice" role="doc-biblioref">ngspice developers n.d.</a>)</span>. They agree to within 0.1 dB.</p>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb1" data-startfrom="74" data-source-offset="-0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 73;"><span id="cb1-74"><a href="#cb1-74" aria-hidden="true" tabindex="-1"></a>cableSpice <span class="op">=</span> <span class="fu">FileAttachment</span>(<span class="st">"spice_cable.csv"</span>)<span class="op">.</span><span class="fu">csv</span>({<span class="dt">typed</span><span class="op">:</span> <span class="kw">true</span>})</span>
+<span id="cb1-75"><a href="#cb1-75" aria-hidden="true" tabindex="-1"></a>modeName <span class="op">=</span> ({<span class="dt">grounded</span><span class="op">:</span> <span class="st">"other cores tied to 0 V"</span><span class="op">,</span> <span class="dt">none</span><span class="op">:</span> <span class="st">"single conductor"</span><span class="op">,</span> <span class="dt">floating</span><span class="op">:</span> <span class="st">"other cores floating"</span>})</span>
+<span id="cb1-76"><a href="#cb1-76" aria-hidden="true" tabindex="-1"></a>cableModel <span class="op">=</span> {</span>
+<span id="cb1-77"><a href="#cb1-77" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> cm <span class="op">=</span> <span class="fl">70e-12</span><span class="op">,</span> ce <span class="op">=</span> <span class="fl">10e-12</span><span class="op">;</span></span>
+<span id="cb1-78"><a href="#cb1-78" aria-hidden="true" tabindex="-1"></a>  <span class="kw">function</span> <span class="fu">solve</span>(L<span class="op">,</span> xb<span class="op">,</span> Cg<span class="op">,</span> mode) {</span>
+<span id="cb1-79"><a href="#cb1-79" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> a <span class="op">=</span> xb<span class="op">,</span> b <span class="op">=</span> L <span class="op">-</span> xb<span class="op">;</span></span>
+<span id="cb1-80"><a href="#cb1-80" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> (mode <span class="op">===</span> <span class="st">"grounded"</span>) <span class="cf">return</span> {<span class="dt">VD</span><span class="op">:</span> Cg <span class="op">/</span> (Cg <span class="op">+</span> b <span class="op">*</span> (cm <span class="op">+</span> ce))<span class="op">,</span> <span class="dt">VN</span><span class="op">:</span> <span class="dv">0</span>}<span class="op">;</span></span>
+<span id="cb1-81"><a href="#cb1-81" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> (mode <span class="op">===</span> <span class="st">"none"</span>) <span class="cf">return</span> {<span class="dt">VD</span><span class="op">:</span> Cg <span class="op">/</span> (Cg <span class="op">+</span> b <span class="op">*</span> ce)<span class="op">,</span> <span class="dt">VN</span><span class="op">:</span> <span class="dv">0</span>}<span class="op">;</span></span>
+<span id="cb1-82"><a href="#cb1-82" aria-hidden="true" tabindex="-1"></a>    <span class="co">// floating neighbour: 2x2 linear system</span></span>
+<span id="cb1-83"><a href="#cb1-83" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> A11 <span class="op">=</span> Cg <span class="op">+</span> cm <span class="op">*</span> b <span class="op">+</span> ce <span class="op">*</span> b<span class="op">,</span> A12 <span class="op">=</span> <span class="op">-</span>cm <span class="op">*</span> b<span class="op">,</span> A21 <span class="op">=</span> <span class="op">-</span>cm <span class="op">*</span> b<span class="op">,</span> A22 <span class="op">=</span> cm <span class="op">*</span> a <span class="op">+</span> cm <span class="op">*</span> b <span class="op">+</span> ce <span class="op">*</span> L<span class="op">;</span></span>
+<span id="cb1-84"><a href="#cb1-84" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> r1 <span class="op">=</span> Cg<span class="op">,</span> r2 <span class="op">=</span> cm <span class="op">*</span> a<span class="op">,</span> det <span class="op">=</span> A11 <span class="op">*</span> A22 <span class="op">-</span> A12 <span class="op">*</span> A21<span class="op">;</span></span>
+<span id="cb1-85"><a href="#cb1-85" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> {<span class="dt">VD</span><span class="op">:</span> (r1 <span class="op">*</span> A22 <span class="op">-</span> A12 <span class="op">*</span> r2) <span class="op">/</span> det<span class="op">,</span> <span class="dt">VN</span><span class="op">:</span> (A11 <span class="op">*</span> r2 <span class="op">-</span> A21 <span class="op">*</span> r1) <span class="op">/</span> det}<span class="op">;</span></span>
+<span id="cb1-86"><a href="#cb1-86" aria-hidden="true" tabindex="-1"></a>  }</span>
+<span id="cb1-87"><a href="#cb1-87" aria-hidden="true" tabindex="-1"></a>  <span class="co">// load capacitance seen by the injector (charge per volt on the live section)</span></span>
+<span id="cb1-88"><a href="#cb1-88" aria-hidden="true" tabindex="-1"></a>  <span class="kw">function</span> <span class="fu">load</span>(L<span class="op">,</span> xb<span class="op">,</span> Cg<span class="op">,</span> mode) {</span>
+<span id="cb1-89"><a href="#cb1-89" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> s <span class="op">=</span> <span class="fu">solve</span>(L<span class="op">,</span> xb<span class="op">,</span> Cg<span class="op">,</span> mode)<span class="op">,</span> a <span class="op">=</span> xb<span class="op">;</span></span>
+<span id="cb1-90"><a href="#cb1-90" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> (mode <span class="op">===</span> <span class="st">"grounded"</span>) <span class="cf">return</span> a <span class="op">*</span> (cm <span class="op">+</span> ce) <span class="op">+</span> Cg <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> s<span class="op">.</span><span class="at">VD</span>)<span class="op">;</span></span>
+<span id="cb1-91"><a href="#cb1-91" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> (mode <span class="op">===</span> <span class="st">"none"</span>) <span class="cf">return</span> a <span class="op">*</span> ce <span class="op">+</span> Cg <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> s<span class="op">.</span><span class="at">VD</span>)<span class="op">;</span></span>
+<span id="cb1-92"><a href="#cb1-92" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> a <span class="op">*</span> ce <span class="op">+</span> cm <span class="op">*</span> a <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> s<span class="op">.</span><span class="at">VN</span>) <span class="op">+</span> Cg <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> s<span class="op">.</span><span class="at">VD</span>)<span class="op">;</span></span>
+<span id="cb1-93"><a href="#cb1-93" aria-hidden="true" tabindex="-1"></a>  }</span>
+<span id="cb1-94"><a href="#cb1-94" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> {solve<span class="op">,</span> load<span class="op">,</span> cm<span class="op">,</span> ce}<span class="op">;</span></span>
+<span id="cb1-95"><a href="#cb1-95" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb1-96"><a href="#cb1-96" aria-hidden="true" tabindex="-1"></a>cableLines <span class="op">=</span> {</span>
+<span id="cb1-97"><a href="#cb1-97" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> out <span class="op">=</span> []<span class="op">;</span></span>
+<span id="cb1-98"><a href="#cb1-98" aria-hidden="true" tabindex="-1"></a>  <span class="cf">for</span> (<span class="kw">const</span> mode <span class="kw">of</span> [<span class="st">"grounded"</span><span class="op">,</span> <span class="st">"none"</span><span class="op">,</span> <span class="st">"floating"</span>]) {</span>
+<span id="cb1-99"><a href="#cb1-99" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> r <span class="op">=</span> cableModel<span class="op">.</span><span class="fu">solve</span>(<span class="dv">5</span><span class="op">,</span> <span class="fl">2.5</span><span class="op">,</span> <span class="fl">0.1e-12</span><span class="op">,</span> mode)<span class="op">.</span><span class="at">VD</span><span class="op">;</span></span>
+<span id="cb1-100"><a href="#cb1-100" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> (<span class="kw">const</span> x <span class="kw">of</span> d3<span class="op">.</span><span class="fu">range</span>(<span class="dv">0</span><span class="op">,</span> <span class="fl">5.0001</span><span class="op">,</span> <span class="fl">0.01</span>)) out<span class="op">.</span><span class="fu">push</span>({x<span class="op">,</span> <span class="dt">db</span><span class="op">:</span> x <span class="op">&lt;=</span> <span class="fl">2.5</span> <span class="op">?</span> <span class="dv">0</span> <span class="op">:</span> <span class="dv">20</span> <span class="op">*</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">log10</span>(r)<span class="op">,</span> <span class="dt">mode</span><span class="op">:</span> modeName[mode]})<span class="op">;</span></span>
+<span id="cb1-101"><a href="#cb1-101" aria-hidden="true" tabindex="-1"></a>  }</span>
+<span id="cb1-102"><a href="#cb1-102" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> out<span class="op">;</span></span>
+<span id="cb1-103"><a href="#cb1-103" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-1-1" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-1-2" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-1-3" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-1-4" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb2" data-startfrom="108" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 107;"><span id="cb2-108"><a href="#cb2-108" aria-hidden="true" tabindex="-1"></a>Plot<span class="op">.</span><span class="fu">plot</span>({</span>
+<span id="cb2-109"><a href="#cb2-109" aria-hidden="true" tabindex="-1"></a>  <span class="dt">width</span><span class="op">:</span> <span class="dv">720</span><span class="op">,</span> <span class="dt">height</span><span class="op">:</span> <span class="dv">300</span><span class="op">,</span> <span class="dt">marginLeft</span><span class="op">:</span> <span class="dv">50</span><span class="op">,</span></span>
+<span id="cb2-110"><a href="#cb2-110" aria-hidden="true" tabindex="-1"></a>  <span class="dt">x</span><span class="op">:</span> {<span class="dt">label</span><span class="op">:</span> <span class="st">"Position along the cable (m) →"</span><span class="op">,</span> <span class="dt">domain</span><span class="op">:</span> [<span class="dv">0</span><span class="op">,</span> <span class="dv">5</span>]}<span class="op">,</span></span>
+<span id="cb2-111"><a href="#cb2-111" aria-hidden="true" tabindex="-1"></a>  <span class="dt">y</span><span class="op">:</span> {<span class="dt">label</span><span class="op">:</span> <span class="st">"↑ Signal relative to the live section (dB)"</span><span class="op">,</span> <span class="dt">domain</span><span class="op">:</span> [<span class="op">-</span><span class="dv">75</span><span class="op">,</span> <span class="dv">5</span>]<span class="op">,</span> <span class="dt">grid</span><span class="op">:</span> <span class="kw">true</span>}<span class="op">,</span></span>
+<span id="cb2-112"><a href="#cb2-112" aria-hidden="true" tabindex="-1"></a>  <span class="dt">color</span><span class="op">:</span> {<span class="dt">legend</span><span class="op">:</span> <span class="kw">true</span><span class="op">,</span> <span class="dt">domain</span><span class="op">:</span> <span class="bu">Object</span><span class="op">.</span><span class="fu">values</span>(modeName)<span class="op">,</span> <span class="dt">range</span><span class="op">:</span> [<span class="st">"#1f77b4"</span><span class="op">,</span> <span class="st">"#2ca02c"</span><span class="op">,</span> <span class="st">"#d62728"</span>]}<span class="op">,</span></span>
+<span id="cb2-113"><a href="#cb2-113" aria-hidden="true" tabindex="-1"></a>  <span class="dt">marks</span><span class="op">:</span> [</span>
+<span id="cb2-114"><a href="#cb2-114" aria-hidden="true" tabindex="-1"></a>    Plot<span class="op">.</span><span class="fu">ruleX</span>([<span class="fl">2.5</span>]<span class="op">,</span> {<span class="dt">stroke</span><span class="op">:</span> <span class="st">"#999"</span><span class="op">,</span> <span class="dt">strokeDasharray</span><span class="op">:</span> <span class="st">"4,3"</span>})<span class="op">,</span></span>
+<span id="cb2-115"><a href="#cb2-115" aria-hidden="true" tabindex="-1"></a>    Plot<span class="op">.</span><span class="fu">text</span>([{<span class="dt">x</span><span class="op">:</span> <span class="fl">2.5</span><span class="op">,</span> <span class="dt">y</span><span class="op">:</span> <span class="dv">2</span>}]<span class="op">,</span> {<span class="dt">x</span><span class="op">:</span> <span class="st">"x"</span><span class="op">,</span> <span class="dt">y</span><span class="op">:</span> <span class="st">"y"</span><span class="op">,</span> <span class="dt">text</span><span class="op">:</span> () <span class="kw">=&gt;</span> <span class="st">"break"</span><span class="op">,</span> <span class="dt">dx</span><span class="op">:</span> <span class="dv">4</span><span class="op">,</span> <span class="dt">textAnchor</span><span class="op">:</span> <span class="st">"start"</span><span class="op">,</span> <span class="dt">fill</span><span class="op">:</span> <span class="st">"#666"</span>})<span class="op">,</span></span>
+<span id="cb2-116"><a href="#cb2-116" aria-hidden="true" tabindex="-1"></a>    Plot<span class="op">.</span><span class="fu">line</span>(cableLines<span class="op">,</span> {<span class="dt">x</span><span class="op">:</span> <span class="st">"x"</span><span class="op">,</span> <span class="dt">y</span><span class="op">:</span> <span class="st">"db"</span><span class="op">,</span> <span class="dt">stroke</span><span class="op">:</span> <span class="st">"mode"</span><span class="op">,</span> <span class="dt">strokeWidth</span><span class="op">:</span> <span class="fl">1.8</span>})<span class="op">,</span></span>
+<span id="cb2-117"><a href="#cb2-117" aria-hidden="true" tabindex="-1"></a>    Plot<span class="op">.</span><span class="fu">dot</span>(cableSpice<span class="op">.</span><span class="fu">filter</span>(d <span class="kw">=&gt;</span> d<span class="op">.</span><span class="at">xb</span> <span class="op">===</span> <span class="fl">2.5</span> <span class="op">&amp;&amp;</span> d<span class="op">.</span><span class="at">x</span> <span class="op">!==</span> <span class="fl">2.5</span>)<span class="op">,</span> {<span class="dt">x</span><span class="op">:</span> <span class="st">"x"</span><span class="op">,</span> <span class="dt">y</span><span class="op">:</span> <span class="st">"db"</span><span class="op">,</span> <span class="dt">stroke</span><span class="op">:</span> d <span class="kw">=&gt;</span> modeName[d<span class="op">.</span><span class="at">mode</span>]<span class="op">,</span> <span class="dt">r</span><span class="op">:</span> <span class="dv">3</span>})</span>
+<span id="cb2-118"><a href="#cb2-118" aria-hidden="true" tabindex="-1"></a>  ]</span>
+<span id="cb2-119"><a href="#cb2-119" aria-hidden="true" tabindex="-1"></a>})</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div id="fig-cable" class="cell-output cell-output-display quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-cable-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<div id="ojs-cell-2" data-nodetype="expression">
+
+</div>
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-cable-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;1: Signal along a 5 m two-core cable broken at 2.5 m, relative to the live section, with a 0.1 pF gap capacitance. Lines: the capacitive-divider equations. Dots: an ngspice ladder of 100 RC segments. With the other cores at 0 V the dead section is 66 dB down. With them floating it is only 4 dB down.
+</figcaption>
+</figure>
+</div>
+</div>
+<p>The table gives the ngspice result for three break positions. The closer the break is to the far end, the shorter the dead section and the smaller <span class="math inline">\(C_d\)</span>, so the contrast falls. Even a break 4 m along a 5 m cable is still 58 dB down when the other cores are grounded.</p>
+<div id="tbl-contrast" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-contrast-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;1: Signal on the dead section relative to the live section, 5 m cable, <span class="math inline">\(C_g\)</span> = 0.1 pF, from ngspice.
+</figcaption>
+<div aria-describedby="tbl-contrast-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Break position</th>
+<th>Other cores at 0 V</th>
+<th>Single conductor</th>
+<th>Other cores floating</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1.0 m</td>
+<td>−70.1 dB</td>
+<td>−52.1 dB</td>
+<td>−8.1 dB</td>
+</tr>
+<tr class="even">
+<td>2.5 m</td>
+<td>−66.0 dB</td>
+<td>−48.0 dB</td>
+<td>−4.1 dB</td>
+</tr>
+<tr class="odd">
+<td>4.0 m</td>
+<td>−58.1 dB</td>
+<td>−40.1 dB</td>
+<td>−2.8 dB</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+</section>
+<section id="partial-breaks" class="level3">
+<h3 class="anchored" data-anchor-id="partial-breaks">Partial breaks</h3>
+<p>Not every fault is a clean gap. A corroded joint or a few surviving strands leave a resistance <span class="math inline">\(R_b\)</span> across the break. That resistance and <span class="math inline">\(C_d\)</span> form a low-pass filter, with its corner where <span class="math inline">\(R_b = 1/(2\pi f C_d)\)</span>. For a 2.5 m dead section of 200 pF at 455 kHz that is about 1.7 kΩ. <a href="#fig-rbreak" class="quarto-xref">Figure&nbsp;2</a> shows the result. A joint of a few hundred ohms is invisible to this instrument (a meter finds it easily anyway). By 100 kΩ the dead section is 34 dB down, and above about 10 MΩ the gap capacitance takes over again.</p>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb3" data-startfrom="137" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 136;"><span id="cb3-137"><a href="#cb3-137" aria-hidden="true" tabindex="-1"></a>rbreak <span class="op">=</span> <span class="fu">FileAttachment</span>(<span class="st">"spice_rbreak.csv"</span>)<span class="op">.</span><span class="fu">csv</span>({<span class="dt">typed</span><span class="op">:</span> <span class="kw">true</span>})</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div id="ojs-cell-3" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb4" data-startfrom="143" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 142;"><span id="cb4-143"><a href="#cb4-143" aria-hidden="true" tabindex="-1"></a>Plot<span class="op">.</span><span class="fu">plot</span>({</span>
+<span id="cb4-144"><a href="#cb4-144" aria-hidden="true" tabindex="-1"></a>  <span class="dt">width</span><span class="op">:</span> <span class="dv">720</span><span class="op">,</span> <span class="dt">height</span><span class="op">:</span> <span class="dv">260</span><span class="op">,</span> <span class="dt">marginLeft</span><span class="op">:</span> <span class="dv">50</span><span class="op">,</span></span>
+<span id="cb4-145"><a href="#cb4-145" aria-hidden="true" tabindex="-1"></a>  <span class="dt">x</span><span class="op">:</span> {<span class="dt">type</span><span class="op">:</span> <span class="st">"log"</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"Resistance across the break R_b (Ω) →"</span><span class="op">,</span> <span class="dt">grid</span><span class="op">:</span> <span class="kw">true</span>}<span class="op">,</span></span>
+<span id="cb4-146"><a href="#cb4-146" aria-hidden="true" tabindex="-1"></a>  <span class="dt">y</span><span class="op">:</span> {<span class="dt">label</span><span class="op">:</span> <span class="st">"↑ Dead section relative to live (dB)"</span><span class="op">,</span> <span class="dt">domain</span><span class="op">:</span> [<span class="op">-</span><span class="dv">70</span><span class="op">,</span> <span class="dv">2</span>]<span class="op">,</span> <span class="dt">grid</span><span class="op">:</span> <span class="kw">true</span>}<span class="op">,</span></span>
+<span id="cb4-147"><a href="#cb4-147" aria-hidden="true" tabindex="-1"></a>  <span class="dt">marks</span><span class="op">:</span> [</span>
+<span id="cb4-148"><a href="#cb4-148" aria-hidden="true" tabindex="-1"></a>    Plot<span class="op">.</span><span class="fu">line</span>(rbreak<span class="op">,</span> {<span class="dt">x</span><span class="op">:</span> <span class="st">"rb"</span><span class="op">,</span> <span class="dt">y</span><span class="op">:</span> <span class="st">"db"</span><span class="op">,</span> <span class="dt">stroke</span><span class="op">:</span> <span class="st">"#1f77b4"</span><span class="op">,</span> <span class="dt">strokeWidth</span><span class="op">:</span> <span class="dv">2</span>})<span class="op">,</span></span>
+<span id="cb4-149"><a href="#cb4-149" aria-hidden="true" tabindex="-1"></a>    Plot<span class="op">.</span><span class="fu">dot</span>(rbreak<span class="op">,</span> {<span class="dt">x</span><span class="op">:</span> <span class="st">"rb"</span><span class="op">,</span> <span class="dt">y</span><span class="op">:</span> <span class="st">"db"</span><span class="op">,</span> <span class="dt">fill</span><span class="op">:</span> <span class="st">"#1f77b4"</span><span class="op">,</span> <span class="dt">r</span><span class="op">:</span> <span class="fl">2.5</span>})</span>
+<span id="cb4-150"><a href="#cb4-150" aria-hidden="true" tabindex="-1"></a>  ]</span>
+<span id="cb4-151"><a href="#cb4-151" aria-hidden="true" tabindex="-1"></a>})</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div id="fig-rbreak" class="cell-output cell-output-display quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-rbreak-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<div id="ojs-cell-4" data-nodetype="expression">
+
+</div>
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-rbreak-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;2: Signal on the dead section of the same cable when the break is a resistance R_b (with 0.1 pF across it) rather than a clean gap, from ngspice at 455 kHz. Below about 2 kΩ the probe cannot tell the two sides apart.
+</figcaption>
+</figure>
+</div>
+</div>
+<p>An intermittent fault, the kind that comes and goes as the cable moves, will often read as a good connection while it is lying still. Flexing the cable while probing is part of the method (Part 2).</p>
+</section>
+<section id="choosing-the-frequency" class="level3">
+<h3 class="anchored" data-anchor-id="choosing-the-frequency">Choosing the frequency</h3>
+<p>If the contrast does not depend on frequency, what does? Four things:</p>
+<ul>
+<li><strong>Pickup.</strong> The probe tip couples to the wire through a fraction of a picofarad. At 455 kHz, 1 pF has a reactance of 350 kΩ. At 50 kHz it would be 3.2 MΩ, and the probe’s own input capacitance and leakage would swamp it.</li>
+<li><strong>Mains hum.</strong> Anything near mains wiring picks up 50 Hz and its harmonics through the user’s body. A tuned receiver at 455 kHz rejects 50 Hz by more than 150 dB.</li>
+<li><strong>The cable stays short.</strong> At 455 kHz the wavelength in free space is 660 m, and still hundreds of metres in a cable. Any cable this instrument is likely to meet is a small fraction of a wavelength, so the lumped capacitive model holds and there are no standing waves to confuse the reading.</li>
+<li><strong>Parts.</strong> 455 kHz is the standard AM intermediate frequency, so stable ceramic resonators are cheap. The tuned stages are the same idea as the IF strip in my <a href="../../electronics/radio-4-superhet/index.html">superheterodyne post</a>.</li>
+</ul>
+<p>There is one catch. 455 kHz falls in the 415 to 526.5 kHz band, which is allocated to maritime mobile and aeronautical radionavigation in all three ITU regions <span class="citation" data-cites="itum2203">(<a href="#ref-itum2203" role="doc-biblioref">ITU-R 2010</a>)</span>. The injector drives a few volts into a few metres of wire, a very inefficient antenna, so what it radiates is tiny. It would be unwise to scale the output up or to drive long outdoor runs.</p>
+</section>
+</section>
+<section id="specification" class="level2">
+<h2 class="anchored" data-anchor-id="specification">Specification</h2>
+<div id="tbl-spec" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-spec-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;2: Design targets.
+</figcaption>
+<div aria-describedby="tbl-spec-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Item</th>
+<th>Target</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Supply</td>
+<td>One PP3 9 V battery, regulated to 5 V; works down to about 5.4 V</td>
+</tr>
+<tr class="even">
+<td>Current</td>
+<td>About 4 mA searching, about 7.5 mA with the LED and tone on (estimates, to measure in Part 2)</td>
+</tr>
+<tr class="odd">
+<td>Injector</td>
+<td>455 kHz ±2 kHz square wave, 5 V peak to peak, 220 Ω plus the CMOS output resistance, DC-blocked</td>
+</tr>
+<tr class="even">
+<td>Receiver</td>
+<td>Two tuned stages centred near 460 kHz, −3 dB from 407 to 537 kHz, 42.6 dB gain from gate to detector at 455 kHz</td>
+</tr>
+<tr class="odd">
+<td>Sensitivity</td>
+<td>1.3 to 12 mV at the JFET gate, set by a threshold trimmer; a front-panel control scales the gain</td>
+</tr>
+<tr class="even">
+<td>Indication</td>
+<td>LED, plus a tone rising from about 600 Hz at threshold to about 1.8 kHz at full signal</td>
+</tr>
+<tr class="odd">
+<td>Location</td>
+<td>The tone stops 3 to 5 mm past a clean break with the tip on 1 mm insulation</td>
+</tr>
+<tr class="even">
+<td>Works on</td>
+<td>Unscreened, unpowered conductors with the other cores grounded; a clean break, or one above about 100 kΩ, silences it, and from about 10 kΩ a break shows as a drop in pitch</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+</section>
+<section id="the-architecture" class="level2">
+<h2 class="anchored" data-anchor-id="the-architecture">The architecture</h2>
+<p><a href="#fig-block" class="quarto-xref">Figure&nbsp;3</a> shows the signal path. The injector and the receiver share one battery, one regulator and one 0 V. That matters: the probe measures the wire’s voltage against the same 0 V that the injector drives it from, through the black clip. A separate battery-powered receiver would have to rely on the user’s body for its return path.</p>
+<div id="fig-block" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-block-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="block.svg" class="img-fluid figure-img" style="width:100.0%">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-block-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;3: Block diagram. The oscillator drives the conductor under test through the red clip, with the other cores tied to 0 V by the black clip. The probe pen’s JFET buffers the capacitive pickup, two tuned stages amplify it, and a detector turns it into a DC level that lights the LED and sets the pitch of the tone.
+</figcaption>
+</figure>
+</div>
+</section>
+<section id="the-injector" class="level2">
+<h2 class="anchored" data-anchor-id="the-injector">The injector</h2>
+<p><a href="#fig-injector" class="quarto-xref">Figure&nbsp;4</a> shows the supply and the injector. One CD4069UB hex inverter does all the work <span class="citation" data-cites="cd4069ub">(<a href="#ref-cd4069ub" role="doc-biblioref">Texas Instruments 2019</a>)</span>. Because the CD4069UB is unbuffered, each gate behaves as a simple CMOS amplifier when biased into its linear region, which is what makes it a good crystal or resonator oscillator.</p>
+<div id="fig-injector" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-injector-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="injector.svg" class="img-fluid figure-img" style="width:95.0%">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-injector-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;4: Supply and injector. U3 regulates the battery to 5 V. R1 and C3 make a separately filtered rail for the receiver, to keep the injector’s switching currents off it. U1a is a Pierce oscillator with a 455 kHz ceramic resonator; U1b squares the output, and U1c drives the cable through R4 and the DC-blocking capacitor C6.
+</figcaption>
+</figure>
+</div>
+<ul>
+<li><strong>Oscillator.</strong> U1a, biased by R2 (1 MΩ, the usual value with ceramic resonators <span class="citation" data-cites="murataman">(<a href="#ref-murataman" role="doc-biblioref">Murata Manufacturing n.d.</a>)</span>), with the ZTB455E resonator X1 and two 100 pF capacitors. The capacitors match the resonator’s specified 100 pF load, and its tolerance is ±2 kHz <span class="citation" data-cites="ztb455">(<a href="#ref-ztb455" role="doc-biblioref">RS Components n.d.b</a>)</span>. R3 is the damping resistor that isolates the inverter’s output from the resonator; 5.6 kΩ is the value in Murata’s standard test circuit for this frequency range, using one gate of a CD4069UBE at 5 V <span class="citation" data-cites="muratap16">(<a href="#ref-muratap16" role="doc-biblioref">Murata Manufacturing 1997</a>)</span>.</li>
+<li><strong>Buffer and driver.</strong> U1b squares the waveform, and U1c drives the line. The output is a 5 V peak-to-peak square wave. Its fundamental has a peak of <span class="math inline">\((4/\pi)\times 2.5 = 3.18\)</span> V.</li>
+<li><strong>Output network.</strong> R4 (220 Ω) and the CMOS output resistance, a few hundred ohms, drive the cable’s capacitance. Five metres of twin with the other core grounded is about 400 pF, a reactance of 875 Ω at 455 kHz, so the live core carries about 2.7 V peak at the fundamental. Twenty metres drops that to about 1.2 V. C6 (100 nF, 100 V) blocks DC.</li>
+</ul>
+<p>The unused inverters’ inputs go to 0 V. One of the spare gates, U1e, drives the sounder later.</p>
+</section>
+<section id="the-probe-and-the-tuned-receiver" class="level2 page-columns page-full">
+<h2 class="anchored" data-anchor-id="the-probe-and-the-tuned-receiver">The probe and the tuned receiver</h2>
+<p><a href="#fig-receiver" class="quarto-xref">Figure&nbsp;5</a> shows the signal path from the probe tip to the detector.</p>
+<div id="fig-receiver" class="quarto-float quarto-figure quarto-figure-center anchored page-columns page-full">
+<figure class="quarto-float quarto-float-fig figure page-columns page-full">
+<div aria-describedby="fig-receiver-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca" class="page-columns page-full">
+<img src="receiver.svg" class="img-fluid figure-img column-page" style="width:100.0%">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-receiver-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;5: Probe pen, receiver and detector. The JFET source follower Q1 sits in the pen, right behind the tip. Two common-emitter stages, Q2 and Q3, each have a parallel-tuned collector load. VR1 sets the gain between them. D4 and D5 form a voltage-doubling detector.
+</figcaption>
+</figure>
+</div>
+<section id="the-probe-pen" class="level3">
+<h3 class="anchored" data-anchor-id="the-probe-pen">The probe pen</h3>
+<p>The tip couples to the wire through <span class="math inline">\(C_p\)</span>, about 0.1 pF for a blunt tip resting on 1 mm of insulation; the exact value depends on the tip’s shape and pressure. With the JFET’s input capacitance <span class="math inline">\(C_\text{in}\)</span>, that makes a second capacitive divider, <span class="math inline">\(C_p/(C_p + C_\text{in})\)</span>. Every picofarad of <span class="math inline">\(C_\text{in}\)</span> costs signal, which decides three things:</p>
+<ul>
+<li><strong>The JFET is in the pen, not in the box.</strong> A metre of screened lead adds about 100 pF. At the gate, that would cut the signal by a factor of ten.</li>
+<li><strong>A source follower.</strong> The gate-source capacitance is bootstrapped by the follower’s gain, so only a fraction of it loads the gate. ngspice puts the effective input capacitance at about 11 pF, including the clamp diodes and 2 pF of strays. With <span class="math inline">\(C_p\)</span> = 0.1 pF the gate sees 1/113 of the wire’s voltage, or −41 dB.</li>
+<li><strong>The J113.</strong> Its pinch-off voltage <span class="math inline">\(V_{GS(\text{off})}\)</span> is between −0.5 and −3 V and its <span class="math inline">\(I_{DSS}\)</span> at least 2 mA <span class="citation" data-cites="j113">(<a href="#ref-j113" role="doc-biblioref">Philips Semiconductors 1993</a>)</span>. A self-biased follower’s source can never rise above <span class="math inline">\(|V_{GS(\text{off})}|\)</span>, so with the drain on 5 V the J113 always has at least 2 V across it and stays in saturation, whatever the sample. A JFET with a larger pinch-off voltage could run out of headroom on 5 V.</li>
+</ul>
+<p>R6 (10 MΩ) sets the gate’s DC level. R5 (10 kΩ) and the two 1N4148 diodes protect the gate from static on the cable. With R7 = 1 kΩ, a mid-spread J113 runs at about 1.1 mA with a gain of 0.74.</p>
+</section>
+<section id="two-tuned-stages" class="level3">
+<h3 class="anchored" data-anchor-id="two-tuned-stages">Two tuned stages</h3>
+<p>Each stage is a BC549C at 0.48 mA, biased by 33 kΩ and 10 kΩ, with 47 Ω of unbypassed emitter resistance to steady the gain. The collector load is a 220 µH radial inductor, 470 pF and 1.8 kΩ in parallel. The inductor’s datasheet gives a minimum Q of 20 and a self-resonant frequency of 2.4 MHz <span class="citation" data-cites="rlb0914">(<a href="#ref-rlb0914" role="doc-biblioref">RS Components n.d.a</a>)</span>, which implies about 20 pF of self-capacitance, so the model includes it.</p>
+<p>The 1.8 kΩ damping resistor is a deliberate choice. It sets the loaded Q at about 3, wide enough that the parts’ tolerances (±10 % on the inductor, ±5 % on the capacitor) cannot detune the receiver from the injector. A high-Q tank would give more gain and selectivity, but would need adjusting for each build. <a href="#tbl-tolerance" class="quarto-xref">Table&nbsp;3</a> shows that the worst corner costs 1.4 dB.</p>
+<div id="tbl-tolerance" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-tolerance-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;3: Gain from the JFET gate to the second collector at the tolerance corners, both stages changed together, from ngspice.
+</figcaption>
+<div aria-describedby="tbl-tolerance-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Inductor</th>
+<th>Capacitor</th>
+<th>Peak frequency</th>
+<th>Gain at 455 kHz</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>nominal</td>
+<td>nominal</td>
+<td>462 kHz</td>
+<td>42.6 dB</td>
+</tr>
+<tr class="even">
+<td>−10 %</td>
+<td>−5 %</td>
+<td>501 kHz</td>
+<td>41.2 dB</td>
+</tr>
+<tr class="odd">
+<td>−10 %</td>
+<td>+5 %</td>
+<td>479 kHz</td>
+<td>42.0 dB</td>
+</tr>
+<tr class="even">
+<td>+10 %</td>
+<td>−5 %</td>
+<td>452 kHz</td>
+<td>42.9 dB</td>
+</tr>
+<tr class="odd">
+<td>+10 %</td>
+<td>+5 %</td>
+<td>432 kHz</td>
+<td>42.3 dB</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p><a href="#fig-ac" class="quarto-xref">Figure&nbsp;6</a> shows the response. The two stages give 42.6 dB at 455 kHz, with the −3 dB points at 407 and 537 kHz. At 100 kHz, where switch-mode chargers and LED drivers are noisy, the gain is 39 dB lower. At 50 Hz the stages have essentially no gain at all.</p>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb5" data-startfrom="235" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 234;"><span id="cb5-235"><a href="#cb5-235" aria-hidden="true" tabindex="-1"></a>rxac <span class="op">=</span> <span class="fu">FileAttachment</span>(<span class="st">"spice_rx_ac.csv"</span>)<span class="op">.</span><span class="fu">csv</span>({<span class="dt">typed</span><span class="op">:</span> <span class="kw">true</span>})</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div id="ojs-cell-5" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb6" data-startfrom="241" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 240;"><span id="cb6-241"><a href="#cb6-241" aria-hidden="true" tabindex="-1"></a>Plot<span class="op">.</span><span class="fu">plot</span>({</span>
+<span id="cb6-242"><a href="#cb6-242" aria-hidden="true" tabindex="-1"></a>  <span class="dt">width</span><span class="op">:</span> <span class="dv">720</span><span class="op">,</span> <span class="dt">height</span><span class="op">:</span> <span class="dv">280</span><span class="op">,</span> <span class="dt">marginLeft</span><span class="op">:</span> <span class="dv">50</span><span class="op">,</span></span>
+<span id="cb6-243"><a href="#cb6-243" aria-hidden="true" tabindex="-1"></a>  <span class="dt">x</span><span class="op">:</span> {<span class="dt">type</span><span class="op">:</span> <span class="st">"log"</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"Frequency (Hz) →"</span><span class="op">,</span> <span class="dt">domain</span><span class="op">:</span> [<span class="fl">1e3</span><span class="op">,</span> <span class="fl">1e7</span>]<span class="op">,</span> <span class="dt">grid</span><span class="op">:</span> <span class="kw">true</span>}<span class="op">,</span></span>
+<span id="cb6-244"><a href="#cb6-244" aria-hidden="true" tabindex="-1"></a>  <span class="dt">y</span><span class="op">:</span> {<span class="dt">label</span><span class="op">:</span> <span class="st">"↑ Gain, gate to second collector (dB)"</span><span class="op">,</span> <span class="dt">domain</span><span class="op">:</span> [<span class="op">-</span><span class="dv">60</span><span class="op">,</span> <span class="dv">50</span>]<span class="op">,</span> <span class="dt">grid</span><span class="op">:</span> <span class="kw">true</span>}<span class="op">,</span></span>
+<span id="cb6-245"><a href="#cb6-245" aria-hidden="true" tabindex="-1"></a>  <span class="dt">marks</span><span class="op">:</span> [</span>
+<span id="cb6-246"><a href="#cb6-246" aria-hidden="true" tabindex="-1"></a>    Plot<span class="op">.</span><span class="fu">ruleX</span>([<span class="fl">455e3</span>]<span class="op">,</span> {<span class="dt">stroke</span><span class="op">:</span> <span class="st">"#d62728"</span><span class="op">,</span> <span class="dt">strokeDasharray</span><span class="op">:</span> <span class="st">"4,3"</span>})<span class="op">,</span></span>
+<span id="cb6-247"><a href="#cb6-247" aria-hidden="true" tabindex="-1"></a>    Plot<span class="op">.</span><span class="fu">line</span>(rxac<span class="op">.</span><span class="fu">filter</span>(d <span class="kw">=&gt;</span> d<span class="op">.</span><span class="at">f</span> <span class="op">&gt;=</span> <span class="fl">1e3</span>)<span class="op">,</span> {<span class="dt">x</span><span class="op">:</span> <span class="st">"f"</span><span class="op">,</span> <span class="dt">y</span><span class="op">:</span> <span class="st">"c2_g_db"</span><span class="op">,</span> <span class="dt">stroke</span><span class="op">:</span> <span class="st">"#1f77b4"</span><span class="op">,</span> <span class="dt">strokeWidth</span><span class="op">:</span> <span class="dv">2</span><span class="op">,</span> <span class="dt">clip</span><span class="op">:</span> <span class="kw">true</span>})</span>
+<span id="cb6-248"><a href="#cb6-248" aria-hidden="true" tabindex="-1"></a>  ]</span>
+<span id="cb6-249"><a href="#cb6-249" aria-hidden="true" tabindex="-1"></a>})</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div id="fig-ac" class="cell-output cell-output-display quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-ac-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<div id="ojs-cell-6" data-nodetype="expression">
+
+</div>
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-ac-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;6: Gain from the JFET gate to the second collector, from an ngspice AC analysis with the sensitivity control at maximum. The dashed line marks 455 kHz.
+</figcaption>
+</figure>
+</div>
+</div>
+<p>VR1, a 10 kΩ logarithmic potentiometer between the stages, is the front-panel sensitivity control. It scales the gain without moving the comparator’s threshold, which is useful when the wire is buried deeper in insulation or a bundle.</p>
+</section>
+</section>
+<section id="detector-comparator-and-tone" class="level2 page-columns page-full">
+<h2 class="anchored" data-anchor-id="detector-comparator-and-tone">Detector, comparator and tone</h2>
+<p><a href="#fig-indicator" class="quarto-xref">Figure&nbsp;7</a> shows the rest of the circuit.</p>
+<div id="fig-indicator" class="quarto-float quarto-figure quarto-figure-center anchored page-columns page-full">
+<figure class="quarto-float quarto-float-fig figure page-columns page-full">
+<div aria-describedby="fig-indicator-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca" class="page-columns page-full">
+<img src="indicator.svg" class="img-fluid figure-img column-page" style="width:100.0%">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-indicator-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;7: Comparator, buffer and VCO. R19 and D6 limit the detector voltage. U2a compares it with the threshold from VR2 and, when the signal is above threshold, pulls its output low, which lights the LED and enables the VCO. U2b buffers the detector voltage, and R24 to R26 shift it into the VCO’s input range. U4’s VCO drives the piezo sounder, with U1e inverting a second copy of the drive so the sounder sees twice the swing.
+</figcaption>
+</figure>
+</div>
+<section id="the-detector" class="level3">
+<h3 class="anchored" data-anchor-id="the-detector">The detector</h3>
+<p>D4 and D5 are BAT85 Schottky diodes <span class="citation" data-cites="bat85">(<a href="#ref-bat85" role="doc-biblioref">Vishay Semiconductors n.d.</a>)</span> in a voltage doubler. C16 holds the result and R18 discharges it with a 10 ms time constant, fast enough to follow a probe moved at walking-finger speed. <a href="#fig-det" class="quarto-xref">Figure&nbsp;8</a> shows the transfer from gate amplitude to detector voltage. Above a few millivolts the response is compressed, close to logarithmic, because the transistor stages leave their small-signal region. That compression is welcome: it spreads two decades of signal across the range of the tone.</p>
+</section>
+<section id="the-comparator" class="level3">
+<h3 class="anchored" data-anchor-id="the-comparator">The comparator</h3>
+<p>U2 is an MCP6002 dual op amp: rail-to-rail inputs and outputs, 1.8 to 6 V supply, 100 µA per amplifier <span class="citation" data-cites="mcp6002">(<a href="#ref-mcp6002" role="doc-biblioref">Microchip Technology n.d.b</a>)</span>. U2a is the comparator. The threshold divider (R20, VR2, R21) covers 0.19 to 2.1 V, which corresponds to 1.3 to 12 mV at the gate. R22 (1 MΩ) adds 50 to 300 mV of hysteresis, depending on the trimmer setting, so the LED does not flicker at the edge. The detector reaches U2 through R19 (10 kΩ), with D6 clamping it to the 5 V rail, because the doubler can exceed the supply when the tip touches bare metal.</p>
+<p>When the signal crosses the threshold, U2a’s output goes low. That sinks about 3 mA through the LED and R23, and pulls the 74HC4046A’s INH pin low, which enables its VCO <span class="citation" data-cites="hc4046">(<a href="#ref-hc4046" role="doc-biblioref">Texas Instruments n.d.</a>)</span>.</p>
+</section>
+<section id="the-tone" class="level3">
+<h3 class="anchored" data-anchor-id="the-tone">The tone</h3>
+<p>The 74HC4046A’s VCO is only specified for control voltages from 1.1 V to <span class="math inline">\(V_{CC} - 0.9\)</span> V <span class="citation" data-cites="hc4046">(<a href="#ref-hc4046" role="doc-biblioref">Texas Instruments n.d.</a>)</span>. U2b buffers the detector so the divider R24, R25 and R26 does not load it, and maps it as</p>
+<p><span class="math display">\[
+V_\text{VCOIN} = 0.993 + 0.437\,V_\text{det},
+\]</span></p>
+<p>which takes the threshold to the bottom of the VCO’s range and a 7 V detector output to 4.05 V. With R2 open, TI’s application report gives the VCO frequency as the sum of the mirror currents divided by the charge on the timing capacitor <span class="citation" data-cites="scha003">(<a href="#ref-scha003" role="doc-biblioref">Austin 2002</a>)</span>:</p>
+<p><span class="math display">\[
+f \approx \frac{M_1\,V_\text{VCOIN}/R_1}{2\,C_1\,V_\text{ramp}},
+\]</span></p>
+<p>where <span class="math inline">\(M_1 \approx 6.2\)</span> is the input current mirror’s ratio and <span class="math inline">\(V_\text{ramp} \approx 1.8\)</span> V at 5 V. With <span class="math inline">\(R_1\)</span> = 68 kΩ (R27) and <span class="math inline">\(C_1\)</span> = 47 nF (C17), that is 539 Hz per volt. The tone starts at about 600 Hz at threshold, reaches about 1.2 kHz with the tip on the live wire, and tops out near 1.8 kHz. <span class="math inline">\(M_1\)</span> varies from part to part, so expect the pitches to be within about 15 % of these figures.</p>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb7" data-startfrom="288" data-source-offset="-0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 287;"><span id="cb7-288"><a href="#cb7-288" aria-hidden="true" tabindex="-1"></a>det <span class="op">=</span> <span class="fu">FileAttachment</span>(<span class="st">"spice_det.csv"</span>)<span class="op">.</span><span class="fu">csv</span>({<span class="dt">typed</span><span class="op">:</span> <span class="kw">true</span>})</span>
+<span id="cb7-289"><a href="#cb7-289" aria-hidden="true" tabindex="-1"></a>detModel <span class="op">=</span> {</span>
+<span id="cb7-290"><a href="#cb7-290" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> xs <span class="op">=</span> det<span class="op">.</span><span class="fu">map</span>(d <span class="kw">=&gt;</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">log10</span>(d<span class="op">.</span><span class="at">vg_meas_mv</span>))<span class="op">,</span> ys <span class="op">=</span> det<span class="op">.</span><span class="fu">map</span>(d <span class="kw">=&gt;</span> d<span class="op">.</span><span class="at">vdet</span>)<span class="op">;</span></span>
+<span id="cb7-291"><a href="#cb7-291" aria-hidden="true" tabindex="-1"></a>  <span class="kw">function</span> <span class="fu">vdet</span>(vgmv) {               <span class="co">// gate amplitude (mV) -&gt; detector volts</span></span>
+<span id="cb7-292"><a href="#cb7-292" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> (vgmv <span class="op">&lt;=</span> det[<span class="dv">0</span>]<span class="op">.</span><span class="at">vg_meas_mv</span>) <span class="cf">return</span> ys[<span class="dv">0</span>] <span class="op">*</span> (vgmv <span class="op">/</span> det[<span class="dv">0</span>]<span class="op">.</span><span class="at">vg_meas_mv</span>) <span class="op">**</span> <span class="dv">2</span><span class="op">;</span></span>
+<span id="cb7-293"><a href="#cb7-293" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> x <span class="op">=</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">log10</span>(vgmv)<span class="op">;</span></span>
+<span id="cb7-294"><a href="#cb7-294" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> (x <span class="op">&gt;=</span> xs[xs<span class="op">.</span><span class="at">length</span> <span class="op">-</span> <span class="dv">1</span>]) <span class="cf">return</span> ys[ys<span class="op">.</span><span class="at">length</span> <span class="op">-</span> <span class="dv">1</span>] <span class="op">+</span> <span class="fl">3.0</span> <span class="op">*</span> (x <span class="op">-</span> xs[xs<span class="op">.</span><span class="at">length</span> <span class="op">-</span> <span class="dv">1</span>])<span class="op">;</span></span>
+<span id="cb7-295"><a href="#cb7-295" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> i <span class="op">=</span> d3<span class="op">.</span><span class="fu">bisectRight</span>(xs<span class="op">,</span> x) <span class="op">-</span> <span class="dv">1</span><span class="op">,</span> t <span class="op">=</span> (x <span class="op">-</span> xs[i]) <span class="op">/</span> (xs[i <span class="op">+</span> <span class="dv">1</span>] <span class="op">-</span> xs[i])<span class="op">;</span></span>
+<span id="cb7-296"><a href="#cb7-296" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> ys[i] <span class="op">+</span> t <span class="op">*</span> (ys[i <span class="op">+</span> <span class="dv">1</span>] <span class="op">-</span> ys[i])<span class="op">;</span></span>
+<span id="cb7-297"><a href="#cb7-297" aria-hidden="true" tabindex="-1"></a>  }</span>
+<span id="cb7-298"><a href="#cb7-298" aria-hidden="true" tabindex="-1"></a>  <span class="kw">function</span> <span class="fu">vgAt</span>(v) {                  <span class="co">// detector volts -&gt; gate amplitude (mV)</span></span>
+<span id="cb7-299"><a href="#cb7-299" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> (v <span class="op">&lt;=</span> ys[<span class="dv">0</span>]) <span class="cf">return</span> det[<span class="dv">0</span>]<span class="op">.</span><span class="at">vg_meas_mv</span> <span class="op">*</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">sqrt</span>(v <span class="op">/</span> ys[<span class="dv">0</span>])<span class="op">;</span></span>
+<span id="cb7-300"><a href="#cb7-300" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> i <span class="op">=</span> d3<span class="op">.</span><span class="fu">bisectRight</span>(ys<span class="op">,</span> v) <span class="op">-</span> <span class="dv">1</span><span class="op">;</span></span>
+<span id="cb7-301"><a href="#cb7-301" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> (i <span class="op">&gt;=</span> ys<span class="op">.</span><span class="at">length</span> <span class="op">-</span> <span class="dv">1</span>) <span class="cf">return</span> <span class="dv">10</span> <span class="op">**</span> (xs[xs<span class="op">.</span><span class="at">length</span> <span class="op">-</span> <span class="dv">1</span>] <span class="op">+</span> (v <span class="op">-</span> ys[ys<span class="op">.</span><span class="at">length</span> <span class="op">-</span> <span class="dv">1</span>]) <span class="op">/</span> <span class="fl">3.0</span>)<span class="op">;</span></span>
+<span id="cb7-302"><a href="#cb7-302" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> t <span class="op">=</span> (v <span class="op">-</span> ys[i]) <span class="op">/</span> (ys[i <span class="op">+</span> <span class="dv">1</span>] <span class="op">-</span> ys[i])<span class="op">;</span></span>
+<span id="cb7-303"><a href="#cb7-303" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="dv">10</span> <span class="op">**</span> (xs[i] <span class="op">+</span> t <span class="op">*</span> (xs[i <span class="op">+</span> <span class="dv">1</span>] <span class="op">-</span> xs[i]))<span class="op">;</span></span>
+<span id="cb7-304"><a href="#cb7-304" aria-hidden="true" tabindex="-1"></a>  }</span>
+<span id="cb7-305"><a href="#cb7-305" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> clampV <span class="op">=</span> <span class="fl">5.25</span><span class="op">;</span></span>
+<span id="cb7-306"><a href="#cb7-306" aria-hidden="true" tabindex="-1"></a>  <span class="kw">function</span> <span class="fu">vin</span>(vd) { <span class="cf">return</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">min</span>(<span class="fl">0.993</span> <span class="op">+</span> <span class="fl">0.437</span> <span class="op">*</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">min</span>(vd<span class="op">,</span> clampV)<span class="op">,</span> <span class="fl">4.1</span>)<span class="op">;</span> }</span>
+<span id="cb7-307"><a href="#cb7-307" aria-hidden="true" tabindex="-1"></a>  <span class="kw">function</span> <span class="fu">pitch</span>(vd) { <span class="cf">return</span> <span class="dv">539</span> <span class="op">*</span> <span class="fu">vin</span>(vd)<span class="op">;</span> }</span>
+<span id="cb7-308"><a href="#cb7-308" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> {vdet<span class="op">,</span> vgAt<span class="op">,</span> vin<span class="op">,</span> pitch<span class="op">,</span> clampV}<span class="op">;</span></span>
+<span id="cb7-309"><a href="#cb7-309" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-7-1" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-7-2" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb8" data-startfrom="314" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 313;"><span id="cb8-314"><a href="#cb8-314" aria-hidden="true" tabindex="-1"></a>{</span>
+<span id="cb8-315"><a href="#cb8-315" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> w <span class="op">=</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">min</span>(width<span class="op">,</span> <span class="dv">760</span>)<span class="op">;</span></span>
+<span id="cb8-316"><a href="#cb8-316" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> left <span class="op">=</span> Plot<span class="op">.</span><span class="fu">plot</span>({</span>
+<span id="cb8-317"><a href="#cb8-317" aria-hidden="true" tabindex="-1"></a>    <span class="dt">width</span><span class="op">:</span> w <span class="op">/</span> <span class="dv">2</span> <span class="op">-</span> <span class="dv">10</span><span class="op">,</span> <span class="dt">height</span><span class="op">:</span> <span class="dv">280</span><span class="op">,</span> <span class="dt">marginLeft</span><span class="op">:</span> <span class="dv">46</span><span class="op">,</span></span>
+<span id="cb8-318"><a href="#cb8-318" aria-hidden="true" tabindex="-1"></a>    <span class="dt">x</span><span class="op">:</span> {<span class="dt">type</span><span class="op">:</span> <span class="st">"log"</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"Gate amplitude (mV) →"</span><span class="op">,</span> <span class="dt">domain</span><span class="op">:</span> [<span class="fl">0.05</span><span class="op">,</span> <span class="dv">100</span>]<span class="op">,</span> <span class="dt">grid</span><span class="op">:</span> <span class="kw">true</span>}<span class="op">,</span></span>
+<span id="cb8-319"><a href="#cb8-319" aria-hidden="true" tabindex="-1"></a>    <span class="dt">y</span><span class="op">:</span> {<span class="dt">label</span><span class="op">:</span> <span class="st">"↑ Detector output (V)"</span><span class="op">,</span> <span class="dt">domain</span><span class="op">:</span> [<span class="dv">0</span><span class="op">,</span> <span class="dv">6</span>]<span class="op">,</span> <span class="dt">grid</span><span class="op">:</span> <span class="kw">true</span>}<span class="op">,</span></span>
+<span id="cb8-320"><a href="#cb8-320" aria-hidden="true" tabindex="-1"></a>    <span class="dt">marks</span><span class="op">:</span> [</span>
+<span id="cb8-321"><a href="#cb8-321" aria-hidden="true" tabindex="-1"></a>      Plot<span class="op">.</span><span class="fu">rectY</span>([{<span class="dt">y1</span><span class="op">:</span> <span class="fl">0.19</span><span class="op">,</span> <span class="dt">y2</span><span class="op">:</span> <span class="fl">2.1</span>}]<span class="op">,</span> {<span class="dt">x1</span><span class="op">:</span> <span class="fl">0.05</span><span class="op">,</span> <span class="dt">x2</span><span class="op">:</span> <span class="dv">100</span><span class="op">,</span> <span class="dt">y1</span><span class="op">:</span> <span class="st">"y1"</span><span class="op">,</span> <span class="dt">y2</span><span class="op">:</span> <span class="st">"y2"</span><span class="op">,</span> <span class="dt">fill</span><span class="op">:</span> <span class="st">"#f4c542"</span><span class="op">,</span> <span class="dt">fillOpacity</span><span class="op">:</span> <span class="fl">0.18</span>})<span class="op">,</span></span>
+<span id="cb8-322"><a href="#cb8-322" aria-hidden="true" tabindex="-1"></a>      Plot<span class="op">.</span><span class="fu">line</span>(det<span class="op">,</span> {<span class="dt">x</span><span class="op">:</span> <span class="st">"vg_meas_mv"</span><span class="op">,</span> <span class="dt">y</span><span class="op">:</span> <span class="st">"vdet"</span><span class="op">,</span> <span class="dt">stroke</span><span class="op">:</span> <span class="st">"#1f77b4"</span><span class="op">,</span> <span class="dt">strokeWidth</span><span class="op">:</span> <span class="dv">2</span>})<span class="op">,</span></span>
+<span id="cb8-323"><a href="#cb8-323" aria-hidden="true" tabindex="-1"></a>      Plot<span class="op">.</span><span class="fu">dot</span>(det<span class="op">,</span> {<span class="dt">x</span><span class="op">:</span> <span class="st">"vg_meas_mv"</span><span class="op">,</span> <span class="dt">y</span><span class="op">:</span> <span class="st">"vdet"</span><span class="op">,</span> <span class="dt">fill</span><span class="op">:</span> <span class="st">"#1f77b4"</span><span class="op">,</span> <span class="dt">r</span><span class="op">:</span> <span class="fl">2.5</span>})</span>
+<span id="cb8-324"><a href="#cb8-324" aria-hidden="true" tabindex="-1"></a>    ]</span>
+<span id="cb8-325"><a href="#cb8-325" aria-hidden="true" tabindex="-1"></a>  })<span class="op">;</span></span>
+<span id="cb8-326"><a href="#cb8-326" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> curve <span class="op">=</span> d3<span class="op">.</span><span class="fu">range</span>(<span class="op">-</span><span class="fl">1.3</span><span class="op">,</span> <span class="fl">2.001</span><span class="op">,</span> <span class="fl">0.01</span>)<span class="op">.</span><span class="fu">map</span>(e <span class="kw">=&gt;</span> {</span>
+<span id="cb8-327"><a href="#cb8-327" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> vg <span class="op">=</span> <span class="dv">10</span> <span class="op">**</span> e<span class="op">,</span> vd <span class="op">=</span> detModel<span class="op">.</span><span class="fu">vdet</span>(vg)<span class="op">;</span></span>
+<span id="cb8-328"><a href="#cb8-328" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> {vg<span class="op">,</span> <span class="dt">f</span><span class="op">:</span> vd <span class="op">&gt;</span> <span class="fl">0.25</span> <span class="op">?</span> detModel<span class="op">.</span><span class="fu">pitch</span>(vd) <span class="op">:</span> <span class="kw">NaN</span>}<span class="op">;</span></span>
+<span id="cb8-329"><a href="#cb8-329" aria-hidden="true" tabindex="-1"></a>  })<span class="op">;</span></span>
+<span id="cb8-330"><a href="#cb8-330" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> right <span class="op">=</span> Plot<span class="op">.</span><span class="fu">plot</span>({</span>
+<span id="cb8-331"><a href="#cb8-331" aria-hidden="true" tabindex="-1"></a>    <span class="dt">width</span><span class="op">:</span> w <span class="op">/</span> <span class="dv">2</span> <span class="op">-</span> <span class="dv">10</span><span class="op">,</span> <span class="dt">height</span><span class="op">:</span> <span class="dv">280</span><span class="op">,</span> <span class="dt">marginLeft</span><span class="op">:</span> <span class="dv">50</span><span class="op">,</span></span>
+<span id="cb8-332"><a href="#cb8-332" aria-hidden="true" tabindex="-1"></a>    <span class="dt">x</span><span class="op">:</span> {<span class="dt">type</span><span class="op">:</span> <span class="st">"log"</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"Gate amplitude (mV) →"</span><span class="op">,</span> <span class="dt">domain</span><span class="op">:</span> [<span class="fl">0.05</span><span class="op">,</span> <span class="dv">100</span>]<span class="op">,</span> <span class="dt">grid</span><span class="op">:</span> <span class="kw">true</span>}<span class="op">,</span></span>
+<span id="cb8-333"><a href="#cb8-333" aria-hidden="true" tabindex="-1"></a>    <span class="dt">y</span><span class="op">:</span> {<span class="dt">label</span><span class="op">:</span> <span class="st">"↑ Tone (Hz)"</span><span class="op">,</span> <span class="dt">domain</span><span class="op">:</span> [<span class="dv">0</span><span class="op">,</span> <span class="dv">2000</span>]<span class="op">,</span> <span class="dt">grid</span><span class="op">:</span> <span class="kw">true</span>}<span class="op">,</span></span>
+<span id="cb8-334"><a href="#cb8-334" aria-hidden="true" tabindex="-1"></a>    <span class="dt">marks</span><span class="op">:</span> [Plot<span class="op">.</span><span class="fu">line</span>(curve<span class="op">,</span> {<span class="dt">x</span><span class="op">:</span> <span class="st">"vg"</span><span class="op">,</span> <span class="dt">y</span><span class="op">:</span> <span class="st">"f"</span><span class="op">,</span> <span class="dt">stroke</span><span class="op">:</span> <span class="st">"#2ca02c"</span><span class="op">,</span> <span class="dt">strokeWidth</span><span class="op">:</span> <span class="dv">2</span>})]</span>
+<span id="cb8-335"><a href="#cb8-335" aria-hidden="true" tabindex="-1"></a>  })<span class="op">;</span></span>
+<span id="cb8-336"><a href="#cb8-336" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> <span class="fu">html</span><span class="vs">`&lt;div style="display:flex; gap:20px; flex-wrap:wrap"&gt;</span><span class="sc">${</span>left<span class="sc">}${</span>right<span class="sc">}</span><span class="vs">&lt;/div&gt;`</span><span class="op">;</span></span>
+<span id="cb8-337"><a href="#cb8-337" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div id="fig-det" class="cell-output cell-output-display quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-det-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<div id="ojs-cell-8" data-nodetype="expression">
+
+</div>
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-det-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;8: Left: detector output against the signal amplitude at the JFET gate, from a sweep of ngspice transient runs. The shaded band is the range of the threshold trimmer. Right: the resulting tone frequency, from the VCO equation, which only sounds above the threshold (0.25 V here).
+</figcaption>
+</figure>
+</div>
+</div>
+<p>The sounder sits between the VCO output and an inverted copy of it from U1e, a spare gate of the injector’s CD4069UB. Driving it from both ends doubles the swing to 10 V peak to peak without a transistor.</p>
+</section>
+</section>
+<section id="how-precisely-does-it-find-the-break" class="level2">
+<h2 class="anchored" data-anchor-id="how-precisely-does-it-find-the-break">How precisely does it find the break?</h2>
+<p>The probe tip does not see a single point on the wire. It sees a short stretch either side, weighted by distance. When the other cores are grounded and close by, the field from each element of the wire falls off like a dipole’s, and I model the tip’s coupling to a wire element at axial distance <span class="math inline">\(z\)</span> as proportional to <span class="math inline">\(h^2 / (h^2 + z^2)^{3/2}\)</span>. Here <span class="math inline">\(h\)</span> is the distance from the tip to the conductor’s axis, about 2 mm for a tip on 1 mm insulation. This is a simple model of my own rather than a field solution. The fraction of the coupling that comes from the live side, with the tip a distance <span class="math inline">\(d\)</span> before the break, is then</p>
+<p><span class="math display">\[
+F(d) = \tfrac{1}{2}\left(1 + \frac{d}{\sqrt{h^2 + d^2}}\right),
+\]</span></p>
+<p>and the gate voltage is <span class="math inline">\(V_g = V_\text{touch}\,[F + r\,(1 - F)]\)</span>, where <span class="math inline">\(r\)</span> is the dead-to-live ratio from <a href="#tbl-contrast" class="quarto-xref">Table&nbsp;1</a>. Past the break (<span class="math inline">\(d &lt; 0\)</span>) the live contribution falls as <span class="math inline">\(h^2/4d^2\)</span>, so the signal drops by a factor of four for every doubling of the distance.</p>
+<p>With a 0.25 V threshold, 24 dB below the touching level and the default in the model below, the signal crosses it 1.8 h past the break: 3.6 mm. <a href="#fig-scan" class="quarto-xref">Figure&nbsp;9</a> is the same thing in ngspice. The probe moves across the break at 10 cm/s, the gate drive follows <span class="math inline">\(V_g(d)\)</span>, and the whole receiver runs as a transient simulation. The detector output crosses 0.25 V at 3.8 mm; at that speed the 10 ms decay of the detector adds only a fraction of a millimetre.</p>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb9" data-startfrom="355" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 354;"><span id="cb9-355"><a href="#cb9-355" aria-hidden="true" tabindex="-1"></a>scan <span class="op">=</span> <span class="fu">FileAttachment</span>(<span class="st">"spice_scan.csv"</span>)<span class="op">.</span><span class="fu">csv</span>({<span class="dt">typed</span><span class="op">:</span> <span class="kw">true</span>})</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div id="ojs-cell-9" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb10" data-startfrom="361" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 360;"><span id="cb10-361"><a href="#cb10-361" aria-hidden="true" tabindex="-1"></a>{</span>
+<span id="cb10-362"><a href="#cb10-362" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> w <span class="op">=</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">min</span>(width<span class="op">,</span> <span class="dv">760</span>)<span class="op">;</span></span>
+<span id="cb10-363"><a href="#cb10-363" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> p1 <span class="op">=</span> Plot<span class="op">.</span><span class="fu">plot</span>({</span>
+<span id="cb10-364"><a href="#cb10-364" aria-hidden="true" tabindex="-1"></a>    <span class="dt">width</span><span class="op">:</span> w<span class="op">,</span> <span class="dt">height</span><span class="op">:</span> <span class="dv">240</span><span class="op">,</span> <span class="dt">marginLeft</span><span class="op">:</span> <span class="dv">50</span><span class="op">,</span></span>
+<span id="cb10-365"><a href="#cb10-365" aria-hidden="true" tabindex="-1"></a>    <span class="dt">x</span><span class="op">:</span> {<span class="dt">label</span><span class="op">:</span> <span class="st">"Probe position relative to the break (mm) →"</span><span class="op">,</span> <span class="dt">domain</span><span class="op">:</span> [<span class="op">-</span><span class="dv">15</span><span class="op">,</span> <span class="dv">15</span>]}<span class="op">,</span></span>
+<span id="cb10-366"><a href="#cb10-366" aria-hidden="true" tabindex="-1"></a>    <span class="dt">y</span><span class="op">:</span> {<span class="dt">label</span><span class="op">:</span> <span class="st">"↑ Detector (V)"</span><span class="op">,</span> <span class="dt">domain</span><span class="op">:</span> [<span class="dv">0</span><span class="op">,</span> <span class="fl">3.2</span>]<span class="op">,</span> <span class="dt">grid</span><span class="op">:</span> <span class="kw">true</span>}<span class="op">,</span></span>
+<span id="cb10-367"><a href="#cb10-367" aria-hidden="true" tabindex="-1"></a>    <span class="dt">marks</span><span class="op">:</span> [</span>
+<span id="cb10-368"><a href="#cb10-368" aria-hidden="true" tabindex="-1"></a>      Plot<span class="op">.</span><span class="fu">ruleX</span>([<span class="dv">0</span>]<span class="op">,</span> {<span class="dt">stroke</span><span class="op">:</span> <span class="st">"#999"</span><span class="op">,</span> <span class="dt">strokeDasharray</span><span class="op">:</span> <span class="st">"4,3"</span>})<span class="op">,</span></span>
+<span id="cb10-369"><a href="#cb10-369" aria-hidden="true" tabindex="-1"></a>      Plot<span class="op">.</span><span class="fu">ruleY</span>([<span class="fl">0.25</span>]<span class="op">,</span> {<span class="dt">stroke</span><span class="op">:</span> <span class="st">"#d62728"</span><span class="op">,</span> <span class="dt">strokeDasharray</span><span class="op">:</span> <span class="st">"5,3"</span>})<span class="op">,</span></span>
+<span id="cb10-370"><a href="#cb10-370" aria-hidden="true" tabindex="-1"></a>      Plot<span class="op">.</span><span class="fu">line</span>(scan<span class="op">.</span><span class="fu">filter</span>(d <span class="kw">=&gt;</span> d<span class="op">.</span><span class="at">t_ms</span> <span class="op">&gt;</span> <span class="dv">5</span>)<span class="op">,</span> {<span class="dt">x</span><span class="op">:</span> <span class="st">"x_mm"</span><span class="op">,</span> <span class="dt">y</span><span class="op">:</span> <span class="st">"vdet"</span><span class="op">,</span> <span class="dt">stroke</span><span class="op">:</span> <span class="st">"#1f77b4"</span><span class="op">,</span> <span class="dt">strokeWidth</span><span class="op">:</span> <span class="dv">2</span>})</span>
+<span id="cb10-371"><a href="#cb10-371" aria-hidden="true" tabindex="-1"></a>    ]</span>
+<span id="cb10-372"><a href="#cb10-372" aria-hidden="true" tabindex="-1"></a>  })<span class="op">;</span></span>
+<span id="cb10-373"><a href="#cb10-373" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> p2 <span class="op">=</span> Plot<span class="op">.</span><span class="fu">plot</span>({</span>
+<span id="cb10-374"><a href="#cb10-374" aria-hidden="true" tabindex="-1"></a>    <span class="dt">width</span><span class="op">:</span> w<span class="op">,</span> <span class="dt">height</span><span class="op">:</span> <span class="dv">160</span><span class="op">,</span> <span class="dt">marginLeft</span><span class="op">:</span> <span class="dv">50</span><span class="op">,</span></span>
+<span id="cb10-375"><a href="#cb10-375" aria-hidden="true" tabindex="-1"></a>    <span class="dt">x</span><span class="op">:</span> {<span class="dt">label</span><span class="op">:</span> <span class="kw">null</span><span class="op">,</span> <span class="dt">domain</span><span class="op">:</span> [<span class="op">-</span><span class="dv">15</span><span class="op">,</span> <span class="dv">15</span>]}<span class="op">,</span></span>
+<span id="cb10-376"><a href="#cb10-376" aria-hidden="true" tabindex="-1"></a>    <span class="dt">y</span><span class="op">:</span> {<span class="dt">type</span><span class="op">:</span> <span class="st">"log"</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"↑ Gate (mV)"</span><span class="op">,</span> <span class="dt">domain</span><span class="op">:</span> [<span class="fl">0.1</span><span class="op">,</span> <span class="dv">40</span>]<span class="op">,</span> <span class="dt">grid</span><span class="op">:</span> <span class="kw">true</span>}<span class="op">,</span></span>
+<span id="cb10-377"><a href="#cb10-377" aria-hidden="true" tabindex="-1"></a>    <span class="dt">marks</span><span class="op">:</span> [</span>
+<span id="cb10-378"><a href="#cb10-378" aria-hidden="true" tabindex="-1"></a>      Plot<span class="op">.</span><span class="fu">ruleX</span>([<span class="dv">0</span>]<span class="op">,</span> {<span class="dt">stroke</span><span class="op">:</span> <span class="st">"#999"</span><span class="op">,</span> <span class="dt">strokeDasharray</span><span class="op">:</span> <span class="st">"4,3"</span>})<span class="op">,</span></span>
+<span id="cb10-379"><a href="#cb10-379" aria-hidden="true" tabindex="-1"></a>      Plot<span class="op">.</span><span class="fu">line</span>(scan<span class="op">,</span> {<span class="dt">x</span><span class="op">:</span> <span class="st">"x_mm"</span><span class="op">,</span> <span class="dt">y</span><span class="op">:</span> <span class="st">"vg_mv"</span><span class="op">,</span> <span class="dt">stroke</span><span class="op">:</span> <span class="st">"#888"</span><span class="op">,</span> <span class="dt">strokeWidth</span><span class="op">:</span> <span class="fl">1.6</span>})</span>
+<span id="cb10-380"><a href="#cb10-380" aria-hidden="true" tabindex="-1"></a>    ]</span>
+<span id="cb10-381"><a href="#cb10-381" aria-hidden="true" tabindex="-1"></a>  })<span class="op">;</span></span>
+<span id="cb10-382"><a href="#cb10-382" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> <span class="fu">html</span><span class="vs">`&lt;div&gt;</span><span class="sc">${</span>p1<span class="sc">}${</span>p2<span class="sc">}</span><span class="vs">&lt;/div&gt;`</span><span class="op">;</span></span>
+<span id="cb10-383"><a href="#cb10-383" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div id="fig-scan" class="cell-output cell-output-display quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-scan-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<div id="ojs-cell-10" data-nodetype="expression">
+
+</div>
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-scan-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;9: Transient ngspice run with the probe moving at 10 cm/s across a clean break at x = 0 (live for x &lt; 0), with C_p = 0.1 pF and h = 2 mm. Blue: detector output. Lower panel: the gate amplitude driving the model, on a logarithmic scale. The dashed line is a 0.25 V threshold.
+</figcaption>
+</figure>
+</div>
+</div>
+<p>So the useful precision is a few millimetres, set mainly by how close the tip can get to the copper. Raising the threshold (or turning the sensitivity down) moves the cut-off closer to the break, at the cost of a shorter usable reach from the wire.</p>
+</section>
+<section id="try-it" class="level2">
+<h2 class="anchored" data-anchor-id="try-it">Try it</h2>
+<p>The model below puts the pieces together: the cable equations, the injector’s source resistance, the tip’s capacitive divider, the dipole kernel and the ngspice detector curve. Move the probe across the break and listen to the tone. Then set the other cores to floating and try again.</p>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb11" data-startfrom="394" data-source-offset="-0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 393;"><span id="cb11-394"><a href="#cb11-394" aria-hidden="true" tabindex="-1"></a>viewof L <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="dv">1</span><span class="op">,</span> <span class="dv">20</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="dv">5</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="fl">0.5</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"Cable length (m)"</span>})</span>
+<span id="cb11-395"><a href="#cb11-395" aria-hidden="true" tabindex="-1"></a>viewof xbFrac <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="fl">0.05</span><span class="op">,</span> <span class="fl">0.95</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="fl">0.5</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="fl">0.01</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"Break position (fraction of length)"</span>})</span>
+<span id="cb11-396"><a href="#cb11-396" aria-hidden="true" tabindex="-1"></a>viewof mode <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">radio</span>(<span class="kw">new</span> <span class="bu">Map</span>([[<span class="st">"Other cores tied to 0 V"</span><span class="op">,</span> <span class="st">"grounded"</span>]<span class="op">,</span> [<span class="st">"Single conductor"</span><span class="op">,</span> <span class="st">"none"</span>]<span class="op">,</span> [<span class="st">"Other cores floating"</span><span class="op">,</span> <span class="st">"floating"</span>]])<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="st">"grounded"</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"Other cores"</span>})</span>
+<span id="cb11-397"><a href="#cb11-397" aria-hidden="true" tabindex="-1"></a>viewof Cg <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="fl">0.02</span><span class="op">,</span> <span class="dv">1</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="fl">0.1</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="fl">0.01</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"Gap capacitance (pF)"</span>})</span>
+<span id="cb11-398"><a href="#cb11-398" aria-hidden="true" tabindex="-1"></a>viewof Cp <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="fl">0.02</span><span class="op">,</span> <span class="dv">1</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="fl">0.1</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="fl">0.01</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"Tip coupling Cp (pF)"</span>})</span>
+<span id="cb11-399"><a href="#cb11-399" aria-hidden="true" tabindex="-1"></a>viewof hmm <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="dv">1</span><span class="op">,</span> <span class="dv">8</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="dv">2</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="fl">0.5</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"Tip to conductor h (mm)"</span>})</span>
+<span id="cb11-400"><a href="#cb11-400" aria-hidden="true" tabindex="-1"></a>viewof thr <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="fl">0.19</span><span class="op">,</span> <span class="fl">2.1</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="fl">0.25</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="fl">0.01</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"Threshold (V)"</span>})</span>
+<span id="cb11-401"><a href="#cb11-401" aria-hidden="true" tabindex="-1"></a>viewof probe <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="op">-</span><span class="dv">30</span><span class="op">,</span> <span class="dv">30</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="op">-</span><span class="dv">10</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="fl">0.5</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"Probe position from break (mm)"</span>})</span>
+<span id="cb11-402"><a href="#cb11-402" aria-hidden="true" tabindex="-1"></a>viewof listen <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">toggle</span>({<span class="dt">label</span><span class="op">:</span> <span class="st">"Listen"</span><span class="op">,</span> <span class="dt">value</span><span class="op">:</span> <span class="kw">false</span>})</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-11-1" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-11-2" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-11-3" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-11-4" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-11-5" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-11-6" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-11-7" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-11-8" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-11-9" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb12" data-startfrom="405" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 404;"><span id="cb12-405"><a href="#cb12-405" aria-hidden="true" tabindex="-1"></a>sim <span class="op">=</span> {</span>
+<span id="cb12-406"><a href="#cb12-406" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> Cin <span class="op">=</span> <span class="fl">11.24e-12</span><span class="op">,</span> Rsrc <span class="op">=</span> <span class="dv">520</span><span class="op">,</span> f0 <span class="op">=</span> <span class="fl">455e3</span><span class="op">;</span></span>
+<span id="cb12-407"><a href="#cb12-407" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> xb <span class="op">=</span> L <span class="op">*</span> xbFrac<span class="op">;</span></span>
+<span id="cb12-408"><a href="#cb12-408" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> s <span class="op">=</span> cableModel<span class="op">.</span><span class="fu">solve</span>(L<span class="op">,</span> xb<span class="op">,</span> Cg <span class="op">*</span> <span class="fl">1e-12</span><span class="op">,</span> mode)<span class="op">;</span></span>
+<span id="cb12-409"><a href="#cb12-409" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> Cload <span class="op">=</span> cableModel<span class="op">.</span><span class="fu">load</span>(L<span class="op">,</span> xb<span class="op">,</span> Cg <span class="op">*</span> <span class="fl">1e-12</span><span class="op">,</span> mode)<span class="op">;</span></span>
+<span id="cb12-410"><a href="#cb12-410" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> Xc <span class="op">=</span> <span class="dv">1</span> <span class="op">/</span> (<span class="dv">2</span> <span class="op">*</span> <span class="bu">Math</span><span class="op">.</span><span class="cn">PI</span> <span class="op">*</span> f0 <span class="op">*</span> Cload)<span class="op">;</span></span>
+<span id="cb12-411"><a href="#cb12-411" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> vwire <span class="op">=</span> <span class="fl">3.183</span> <span class="op">*</span> Xc <span class="op">/</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">hypot</span>(Rsrc<span class="op">,</span> Xc)<span class="op">;</span>           <span class="co">// V peak, fundamental</span></span>
+<span id="cb12-412"><a href="#cb12-412" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> gw <span class="op">=</span> (Cp <span class="op">*</span> <span class="fl">1e-12</span>) <span class="op">/</span> (Cp <span class="op">*</span> <span class="fl">1e-12</span> <span class="op">+</span> Cin)<span class="op">;</span></span>
+<span id="cb12-413"><a href="#cb12-413" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> vtouch <span class="op">=</span> vwire <span class="op">*</span> gw <span class="op">*</span> <span class="fl">1e3</span><span class="op">;</span>                              <span class="co">// mV at the gate, tip on the live core</span></span>
+<span id="cb12-414"><a href="#cb12-414" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> h <span class="op">=</span> hmm <span class="op">/</span> <span class="dv">1000</span><span class="op">;</span></span>
+<span id="cb12-415"><a href="#cb12-415" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> F <span class="op">=</span> dmm <span class="kw">=&gt;</span> { <span class="kw">const</span> d <span class="op">=</span> <span class="op">-</span>dmm <span class="op">/</span> <span class="dv">1000</span><span class="op">;</span> <span class="cf">return</span> <span class="fl">0.5</span> <span class="op">*</span> (<span class="dv">1</span> <span class="op">+</span> d <span class="op">/</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">sqrt</span>(h <span class="op">*</span> h <span class="op">+</span> d <span class="op">*</span> d))<span class="op">;</span> }<span class="op">;</span></span>
+<span id="cb12-416"><a href="#cb12-416" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> vg <span class="op">=</span> dmm <span class="kw">=&gt;</span> vtouch <span class="op">*</span> (<span class="fu">F</span>(dmm) <span class="op">+</span> s<span class="op">.</span><span class="at">VD</span> <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> <span class="fu">F</span>(dmm)))<span class="op">;</span></span>
+<span id="cb12-417"><a href="#cb12-417" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> vgThr <span class="op">=</span> detModel<span class="op">.</span><span class="fu">vgAt</span>(thr)<span class="op">;</span></span>
+<span id="cb12-418"><a href="#cb12-418" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> pts <span class="op">=</span> d3<span class="op">.</span><span class="fu">range</span>(<span class="op">-</span><span class="dv">30</span><span class="op">,</span> <span class="fl">30.001</span><span class="op">,</span> <span class="fl">0.25</span>)<span class="op">.</span><span class="fu">map</span>(dmm <span class="kw">=&gt;</span> ({dmm<span class="op">,</span> <span class="dt">vg</span><span class="op">:</span> <span class="fu">vg</span>(dmm)<span class="op">,</span> <span class="dt">on</span><span class="op">:</span> detModel<span class="op">.</span><span class="fu">vdet</span>(<span class="fu">vg</span>(dmm)) <span class="op">&gt;</span> thr}))<span class="op">;</span></span>
+<span id="cb12-419"><a href="#cb12-419" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> vnow <span class="op">=</span> <span class="fu">vg</span>(probe)<span class="op">,</span> dnow <span class="op">=</span> detModel<span class="op">.</span><span class="fu">vdet</span>(vnow)<span class="op">,</span> on <span class="op">=</span> dnow <span class="op">&gt;</span> thr<span class="op">;</span></span>
+<span id="cb12-420"><a href="#cb12-420" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> {xb<span class="op">,</span> <span class="dt">VD</span><span class="op">:</span> s<span class="op">.</span><span class="at">VD</span><span class="op">,</span> vwire<span class="op">,</span> vtouch<span class="op">,</span> vgThr<span class="op">,</span> pts<span class="op">,</span> vnow<span class="op">,</span> dnow<span class="op">,</span> on<span class="op">,</span> <span class="dt">f</span><span class="op">:</span> detModel<span class="op">.</span><span class="fu">pitch</span>(dnow)}<span class="op">;</span></span>
+<span id="cb12-421"><a href="#cb12-421" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div id="ojs-cell-12" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb13" data-startfrom="427" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 426;"><span id="cb13-427"><a href="#cb13-427" aria-hidden="true" tabindex="-1"></a>{</span>
+<span id="cb13-428"><a href="#cb13-428" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> w <span class="op">=</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">min</span>(width<span class="op">,</span> <span class="dv">760</span>)<span class="op">;</span></span>
+<span id="cb13-429"><a href="#cb13-429" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> plot <span class="op">=</span> Plot<span class="op">.</span><span class="fu">plot</span>({</span>
+<span id="cb13-430"><a href="#cb13-430" aria-hidden="true" tabindex="-1"></a>    <span class="dt">width</span><span class="op">:</span> w<span class="op">,</span> <span class="dt">height</span><span class="op">:</span> <span class="dv">300</span><span class="op">,</span> <span class="dt">marginLeft</span><span class="op">:</span> <span class="dv">52</span><span class="op">,</span></span>
+<span id="cb13-431"><a href="#cb13-431" aria-hidden="true" tabindex="-1"></a>    <span class="dt">x</span><span class="op">:</span> {<span class="dt">label</span><span class="op">:</span> <span class="st">"Probe position relative to the break (mm) →"</span><span class="op">,</span> <span class="dt">domain</span><span class="op">:</span> [<span class="op">-</span><span class="dv">30</span><span class="op">,</span> <span class="dv">30</span>]}<span class="op">,</span></span>
+<span id="cb13-432"><a href="#cb13-432" aria-hidden="true" tabindex="-1"></a>    <span class="dt">y</span><span class="op">:</span> {<span class="dt">type</span><span class="op">:</span> <span class="st">"log"</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"↑ Gate amplitude (mV)"</span><span class="op">,</span> <span class="dt">domain</span><span class="op">:</span> [<span class="bu">Math</span><span class="op">.</span><span class="fu">max</span>(<span class="fl">1e-4</span><span class="op">,</span> d3<span class="op">.</span><span class="fu">min</span>(sim<span class="op">.</span><span class="at">pts</span><span class="op">,</span> d <span class="kw">=&gt;</span> d<span class="op">.</span><span class="at">vg</span>) <span class="op">/</span> <span class="dv">2</span>)<span class="op">,</span> sim<span class="op">.</span><span class="at">vtouch</span> <span class="op">*</span> <span class="dv">2</span>]<span class="op">,</span> <span class="dt">grid</span><span class="op">:</span> <span class="kw">true</span>}<span class="op">,</span></span>
+<span id="cb13-433"><a href="#cb13-433" aria-hidden="true" tabindex="-1"></a>    <span class="dt">marks</span><span class="op">:</span> [</span>
+<span id="cb13-434"><a href="#cb13-434" aria-hidden="true" tabindex="-1"></a>      Plot<span class="op">.</span><span class="fu">rectY</span>(sim<span class="op">.</span><span class="at">pts</span><span class="op">.</span><span class="fu">filter</span>(d <span class="kw">=&gt;</span> d<span class="op">.</span><span class="at">on</span>)<span class="op">,</span> {<span class="dt">x1</span><span class="op">:</span> d <span class="kw">=&gt;</span> d<span class="op">.</span><span class="at">dmm</span> <span class="op">-</span> <span class="fl">0.125</span><span class="op">,</span> <span class="dt">x2</span><span class="op">:</span> d <span class="kw">=&gt;</span> d<span class="op">.</span><span class="at">dmm</span> <span class="op">+</span> <span class="fl">0.125</span><span class="op">,</span> <span class="dt">y1</span><span class="op">:</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">max</span>(<span class="fl">1e-4</span><span class="op">,</span> d3<span class="op">.</span><span class="fu">min</span>(sim<span class="op">.</span><span class="at">pts</span><span class="op">,</span> d <span class="kw">=&gt;</span> d<span class="op">.</span><span class="at">vg</span>) <span class="op">/</span> <span class="dv">2</span>)<span class="op">,</span> <span class="dt">y2</span><span class="op">:</span> sim<span class="op">.</span><span class="at">vtouch</span> <span class="op">*</span> <span class="dv">2</span><span class="op">,</span> <span class="dt">fill</span><span class="op">:</span> <span class="st">"#2ca02c"</span><span class="op">,</span> <span class="dt">fillOpacity</span><span class="op">:</span> <span class="fl">0.10</span>})<span class="op">,</span></span>
+<span id="cb13-435"><a href="#cb13-435" aria-hidden="true" tabindex="-1"></a>      Plot<span class="op">.</span><span class="fu">ruleX</span>([<span class="dv">0</span>]<span class="op">,</span> {<span class="dt">stroke</span><span class="op">:</span> <span class="st">"#999"</span><span class="op">,</span> <span class="dt">strokeDasharray</span><span class="op">:</span> <span class="st">"4,3"</span>})<span class="op">,</span></span>
+<span id="cb13-436"><a href="#cb13-436" aria-hidden="true" tabindex="-1"></a>      Plot<span class="op">.</span><span class="fu">ruleY</span>([sim<span class="op">.</span><span class="at">vgThr</span>]<span class="op">,</span> {<span class="dt">stroke</span><span class="op">:</span> <span class="st">"#d62728"</span><span class="op">,</span> <span class="dt">strokeDasharray</span><span class="op">:</span> <span class="st">"5,3"</span>})<span class="op">,</span></span>
+<span id="cb13-437"><a href="#cb13-437" aria-hidden="true" tabindex="-1"></a>      Plot<span class="op">.</span><span class="fu">line</span>(sim<span class="op">.</span><span class="at">pts</span><span class="op">,</span> {<span class="dt">x</span><span class="op">:</span> <span class="st">"dmm"</span><span class="op">,</span> <span class="dt">y</span><span class="op">:</span> <span class="st">"vg"</span><span class="op">,</span> <span class="dt">stroke</span><span class="op">:</span> <span class="st">"#1f77b4"</span><span class="op">,</span> <span class="dt">strokeWidth</span><span class="op">:</span> <span class="dv">2</span>})<span class="op">,</span></span>
+<span id="cb13-438"><a href="#cb13-438" aria-hidden="true" tabindex="-1"></a>      Plot<span class="op">.</span><span class="fu">ruleX</span>([probe]<span class="op">,</span> {<span class="dt">stroke</span><span class="op">:</span> <span class="st">"#333"</span><span class="op">,</span> <span class="dt">strokeWidth</span><span class="op">:</span> <span class="fl">1.5</span>})<span class="op">,</span></span>
+<span id="cb13-439"><a href="#cb13-439" aria-hidden="true" tabindex="-1"></a>      Plot<span class="op">.</span><span class="fu">dot</span>([{<span class="dt">x</span><span class="op">:</span> probe<span class="op">,</span> <span class="dt">y</span><span class="op">:</span> sim<span class="op">.</span><span class="at">vnow</span>}]<span class="op">,</span> {<span class="dt">x</span><span class="op">:</span> <span class="st">"x"</span><span class="op">,</span> <span class="dt">y</span><span class="op">:</span> <span class="st">"y"</span><span class="op">,</span> <span class="dt">fill</span><span class="op">:</span> sim<span class="op">.</span><span class="at">on</span> <span class="op">?</span> <span class="st">"#2ca02c"</span> <span class="op">:</span> <span class="st">"#888"</span><span class="op">,</span> <span class="dt">r</span><span class="op">:</span> <span class="dv">5</span>})</span>
+<span id="cb13-440"><a href="#cb13-440" aria-hidden="true" tabindex="-1"></a>    ]</span>
+<span id="cb13-441"><a href="#cb13-441" aria-hidden="true" tabindex="-1"></a>  })<span class="op">;</span></span>
+<span id="cb13-442"><a href="#cb13-442" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> led <span class="op">=</span> <span class="fu">html</span><span class="vs">`&lt;span class="wbp-led" style="background:</span><span class="sc">${</span>sim<span class="op">.</span><span class="at">on</span> <span class="op">?</span> <span class="st">"#ff3b30"</span> <span class="op">:</span> <span class="st">"#3a0a08"</span><span class="sc">}</span><span class="vs">"&gt;&lt;/span&gt;`</span><span class="op">;</span></span>
+<span id="cb13-443"><a href="#cb13-443" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> info <span class="op">=</span> <span class="fu">html</span><span class="vs">`&lt;div class="wbp-readout"&gt;</span><span class="sc">${</span>led<span class="sc">}</span><span class="vs">LED </span><span class="sc">${</span>sim<span class="op">.</span><span class="at">on</span> <span class="op">?</span> <span class="st">"on"</span> <span class="op">:</span> <span class="st">"off"</span><span class="sc">}</span><span class="vs"> ·</span></span>
+<span id="cb13-444"><a href="#cb13-444" aria-hidden="true" tabindex="-1"></a><span class="vs">    tone </span><span class="sc">${</span>sim<span class="op">.</span><span class="at">on</span> <span class="op">?</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">round</span>(sim<span class="op">.</span><span class="at">f</span>) <span class="op">+</span> <span class="st">" Hz"</span> <span class="op">:</span> <span class="st">"silent"</span><span class="sc">}</span><span class="vs"> ·</span></span>
+<span id="cb13-445"><a href="#cb13-445" aria-hidden="true" tabindex="-1"></a><span class="vs">    detector </span><span class="sc">${</span>sim<span class="op">.</span><span class="at">dnow</span><span class="op">.</span><span class="fu">toFixed</span>(<span class="dv">2</span>)<span class="sc">}</span><span class="vs"> V ·</span></span>
+<span id="cb13-446"><a href="#cb13-446" aria-hidden="true" tabindex="-1"></a><span class="vs">    gate </span><span class="sc">${</span>sim<span class="op">.</span><span class="at">vnow</span> <span class="op">&lt;</span> <span class="fl">0.1</span> <span class="op">?</span> (sim<span class="op">.</span><span class="at">vnow</span> <span class="op">*</span> <span class="dv">1000</span>)<span class="op">.</span><span class="fu">toFixed</span>(<span class="dv">1</span>) <span class="op">+</span> <span class="st">" µV"</span> <span class="op">:</span> sim<span class="op">.</span><span class="at">vnow</span><span class="op">.</span><span class="fu">toFixed</span>(<span class="dv">2</span>) <span class="op">+</span> <span class="st">" mV"</span><span class="sc">}</span><span class="vs">&lt;br&gt;</span></span>
+<span id="cb13-447"><a href="#cb13-447" aria-hidden="true" tabindex="-1"></a><span class="vs">    live core </span><span class="sc">${</span>sim<span class="op">.</span><span class="at">vwire</span><span class="op">.</span><span class="fu">toFixed</span>(<span class="dv">2</span>)<span class="sc">}</span><span class="vs"> V peak · tip on live core </span><span class="sc">${</span>sim<span class="op">.</span><span class="at">vtouch</span><span class="op">.</span><span class="fu">toFixed</span>(<span class="dv">1</span>)<span class="sc">}</span><span class="vs"> mV ·</span></span>
+<span id="cb13-448"><a href="#cb13-448" aria-hidden="true" tabindex="-1"></a><span class="vs">    dead section </span><span class="sc">${</span>(<span class="dv">20</span> <span class="op">*</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">log10</span>(sim<span class="op">.</span><span class="at">VD</span>))<span class="op">.</span><span class="fu">toFixed</span>(<span class="dv">1</span>)<span class="sc">}</span><span class="vs"> dB · break at </span><span class="sc">${</span>sim<span class="op">.</span><span class="at">xb</span><span class="op">.</span><span class="fu">toFixed</span>(<span class="dv">2</span>)<span class="sc">}</span><span class="vs"> m&lt;/div&gt;`</span><span class="op">;</span></span>
+<span id="cb13-449"><a href="#cb13-449" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> <span class="fu">html</span><span class="vs">`&lt;div&gt;</span><span class="sc">${</span>plot<span class="sc">}${</span>info<span class="sc">}</span><span class="vs">&lt;/div&gt;`</span><span class="op">;</span></span>
+<span id="cb13-450"><a href="#cb13-450" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div id="fig-widget" class="cell-output cell-output-display quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-widget-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<div id="ojs-cell-13" data-nodetype="expression">
+
+</div>
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-widget-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;10: Gate amplitude as the probe passes the break, from the cable, pickup and kernel models, with the detector and pitch from the ngspice curves. Green: the LED is lit and the tone sounds. The vertical line is the probe.
+</figcaption>
+</figure>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb14" data-startfrom="454" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 453;"><span id="cb14-454"><a href="#cb14-454" aria-hidden="true" tabindex="-1"></a>audio <span class="op">=</span> {</span>
+<span id="cb14-455"><a href="#cb14-455" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> AC <span class="op">=</span> <span class="bu">window</span><span class="op">.</span><span class="at">AudioContext</span> <span class="op">||</span> <span class="bu">window</span><span class="op">.</span><span class="at">webkitAudioContext</span><span class="op">;</span></span>
+<span id="cb14-456"><a href="#cb14-456" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> ctx <span class="op">=</span> <span class="kw">new</span> <span class="fu">AC</span>()<span class="op">;</span></span>
+<span id="cb14-457"><a href="#cb14-457" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> osc <span class="op">=</span> ctx<span class="op">.</span><span class="fu">createOscillator</span>()<span class="op">;</span> osc<span class="op">.</span><span class="at">type</span> <span class="op">=</span> <span class="st">"square"</span><span class="op">;</span></span>
+<span id="cb14-458"><a href="#cb14-458" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> lp <span class="op">=</span> ctx<span class="op">.</span><span class="fu">createBiquadFilter</span>()<span class="op">;</span> lp<span class="op">.</span><span class="at">type</span> <span class="op">=</span> <span class="st">"lowpass"</span><span class="op">;</span> lp<span class="op">.</span><span class="at">frequency</span><span class="op">.</span><span class="at">value</span> <span class="op">=</span> <span class="dv">4000</span><span class="op">;</span></span>
+<span id="cb14-459"><a href="#cb14-459" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> g <span class="op">=</span> ctx<span class="op">.</span><span class="fu">createGain</span>()<span class="op">;</span> g<span class="op">.</span><span class="at">gain</span><span class="op">.</span><span class="at">value</span> <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
+<span id="cb14-460"><a href="#cb14-460" aria-hidden="true" tabindex="-1"></a>  osc<span class="op">.</span><span class="fu">connect</span>(lp)<span class="op">.</span><span class="fu">connect</span>(g)<span class="op">.</span><span class="fu">connect</span>(ctx<span class="op">.</span><span class="at">destination</span>)<span class="op">;</span> osc<span class="op">.</span><span class="fu">start</span>()<span class="op">;</span></span>
+<span id="cb14-461"><a href="#cb14-461" aria-hidden="true" tabindex="-1"></a>  invalidation<span class="op">.</span><span class="fu">then</span>(() <span class="kw">=&gt;</span> ctx<span class="op">.</span><span class="fu">close</span>())<span class="op">;</span></span>
+<span id="cb14-462"><a href="#cb14-462" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> {ctx<span class="op">,</span> osc<span class="op">,</span> g}<span class="op">;</span></span>
+<span id="cb14-463"><a href="#cb14-463" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div id="ojs-cell-14" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb15" data-startfrom="467" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 466;"><span id="cb15-467"><a href="#cb15-467" aria-hidden="true" tabindex="-1"></a>toneControl <span class="op">=</span> {</span>
+<span id="cb15-468"><a href="#cb15-468" aria-hidden="true" tabindex="-1"></a>  <span class="cf">if</span> (listen <span class="op">&amp;&amp;</span> audio<span class="op">.</span><span class="at">ctx</span><span class="op">.</span><span class="at">state</span> <span class="op">!==</span> <span class="st">"running"</span>) <span class="cf">await</span> audio<span class="op">.</span><span class="at">ctx</span><span class="op">.</span><span class="fu">resume</span>()<span class="op">;</span></span>
+<span id="cb15-469"><a href="#cb15-469" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> t <span class="op">=</span> audio<span class="op">.</span><span class="at">ctx</span><span class="op">.</span><span class="at">currentTime</span><span class="op">;</span></span>
+<span id="cb15-470"><a href="#cb15-470" aria-hidden="true" tabindex="-1"></a>  audio<span class="op">.</span><span class="at">osc</span><span class="op">.</span><span class="at">frequency</span><span class="op">.</span><span class="fu">setTargetAtTime</span>(sim<span class="op">.</span><span class="at">f</span><span class="op">,</span> t<span class="op">,</span> <span class="fl">0.02</span>)<span class="op">;</span></span>
+<span id="cb15-471"><a href="#cb15-471" aria-hidden="true" tabindex="-1"></a>  audio<span class="op">.</span><span class="at">g</span><span class="op">.</span><span class="at">gain</span><span class="op">.</span><span class="fu">setTargetAtTime</span>(listen <span class="op">&amp;&amp;</span> sim<span class="op">.</span><span class="at">on</span> <span class="op">?</span> <span class="fl">0.05</span> <span class="op">:</span> <span class="dv">0</span><span class="op">,</span> t<span class="op">,</span> <span class="fl">0.02</span>)<span class="op">;</span></span>
+<span id="cb15-472"><a href="#cb15-472" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> <span class="fu">html</span><span class="vs">`&lt;span&gt;&lt;/span&gt;`</span><span class="op">;</span></span>
+<span id="cb15-473"><a href="#cb15-473" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div id="ojs-cell-15" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<p>The tone uses the Web Audio API <span class="citation" data-cites="webaudio">(<a href="#ref-webaudio" role="doc-biblioref">W3C n.d.</a>)</span>. A few things to try:</p>
+<ul>
+<li>With the other cores floating, the dead section is only a few decibels down, the LED stays lit past the break, and only a small step in pitch marks it.</li>
+<li>Move the break close to the far end of the cable. The dead section gets short, its capacitance small, and the contrast drops, but with grounded cores it remains tens of decibels.</li>
+<li>Lower <span class="math inline">\(C_p\)</span>, as if the tip were lifted off the insulation. The signal falls, the margin above threshold shrinks, and the cut-off moves closer to the break.</li>
+</ul>
+</section>
+<section id="power" class="level2">
+<h2 class="anchored" data-anchor-id="power">Power</h2>
+<div id="tbl-power" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-power-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;4: Estimated current budget. The receiver figures come from the ngspice operating point; the CMOS figures are estimates to check in Part 2.
+</figcaption>
+<div aria-describedby="tbl-power-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Load</th>
+<th>Current at 5 V</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>LP2950 quiescent current <span class="citation" data-cites="lp2950micrel">(<a href="#ref-lp2950micrel" role="doc-biblioref">Microchip Technology n.d.a</a>)</span></td>
+<td>0.08 mA</td>
+</tr>
+<tr class="even">
+<td>CD4069UB oscillator, buffer and line driver</td>
+<td>about 1.5 mA (estimate)</td>
+</tr>
+<tr class="odd">
+<td>J113 follower</td>
+<td>1.1 mA (0.3 to 2 mA across the spread)</td>
+</tr>
+<tr class="even">
+<td>Two BC549C stages with their bias dividers</td>
+<td>1.2 mA</td>
+</tr>
+<tr class="odd">
+<td>MCP6002 <span class="citation" data-cites="mcp6002">(<a href="#ref-mcp6002" role="doc-biblioref">Microchip Technology n.d.b</a>)</span></td>
+<td>0.2 mA</td>
+</tr>
+<tr class="even">
+<td><strong>Searching, no signal</strong></td>
+<td><strong>about 4 mA</strong></td>
+</tr>
+<tr class="odd">
+<td>LED</td>
+<td>3.1 mA</td>
+</tr>
+<tr class="even">
+<td>VCO and sounder</td>
+<td>about 0.5 mA (estimate)</td>
+</tr>
+<tr class="odd">
+<td><strong>Signal present</strong></td>
+<td><strong>about 7.5 mA</strong></td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p>The LP2950-5.0 drops about 40 mV at these currents <span class="citation" data-cites="lp2950micrel">(<a href="#ref-lp2950micrel" role="doc-biblioref">Microchip Technology n.d.a</a>)</span>, and the 1N5817 reverse-polarity diode a few hundred millivolts more, so the regulator holds 5 V until the battery falls to about 5.4 V. Energizer rates its 522 alkaline PP3 at 625 mAh at 25 mA to 4.8 V <span class="citation" data-cites="energizer522">(<a href="#ref-energizer522" role="doc-biblioref">Energizer n.d.</a>)</span>. Stopping at 5.4 V and drawing 4 to 8 mA, roughly 70 to 140 hours of searching is a fair estimate.</p>
+</section>
+<section id="the-spice-model" class="level2">
+<h2 class="anchored" data-anchor-id="the-spice-model">The SPICE model</h2>
+<p>The receiver netlist, with the probe tip driven by a 1 V source through <span class="math inline">\(C_p\)</span>:</p>
+<pre class="text"><code>* Wire-break probe receiver: probe tip to detector
+.include models.lib
+VR vr 0 DC 5
+VW wire 0 DC 0 AC 1          ; the conductor under test
+CP   wire tip 0.3p           ; tip coupling (0.1 pF in the scan run)
+RSER tip g 10k               ; R5
+RG   g 0 10Meg               ; R6
+DCL1 g 0 D1N4148             ; D2
+DCL2 0 g D1N4148             ; D3
+CSTR g 0 2p                  ; strays at the gate
+J1   vr g s J113             ; Q1
+RS   s 0 1k                  ; R7
+CLEAD s 0 100p               ; 1 m of screened lead
+CC1  s b1 10n                ; C8
+RB1a vr b1 33k               ; R8
+RB1b b1 0 10k                ; R9
+Q1   c1 b1 e1 BC549C         ; Q2
+RE1a e1 e1b 47               ; R10
+RE1b e1b 0 1k                ; R11
+CE1  e1b 0 100n              ; C9
+L1   vr l1 220u              ; L1 ...
+RL1  l1 c1 25                ; ... with its loss (Q about 25)
+CS1  vr c1 20p               ; ... and self-capacitance (SRF 2.4 MHz)
+CT1  vr c1 470p              ; C10
+RD1  vr c1 1.8k              ; R12
+CC2  c1 pt 10n               ; C11
+RPTa pt wp 1                 ; VR1, wiper at the top
+RPTb wp 0 10k
+CC3  wp b2 10n               ; C12
+*    stage 2 repeats stage 1 (R13-R17, C13, C14, L2, Q3)
+CD1  c2 da 10n               ; C15
+DD1  0 da BAT85              ; D4
+DD2  da det BAT85            ; D5
+CD2  det 0 10n               ; C16
+RDET det 0 1Meg              ; R18</code></pre>
+<p>Some modelling choices matter:</p>
+<ul>
+<li><strong>The device models are generic.</strong> The J113 model has a pinch-off of −1.8 V and an <span class="math inline">\(I_{DSS}\)</span> of 8 mA, mid-spread for the part <span class="citation" data-cites="j113">(<a href="#ref-j113" role="doc-biblioref">Philips Semiconductors 1993</a>)</span>, with zero-bias capacitances chosen to match its typical 22 pF input capacitance. The BC549C model has a current gain of 520, mid-range for the C group. The receiver’s gain depends on the transistors only weakly, through the 47 Ω emitter resistors.</li>
+<li><strong>The inductor’s loss and self-capacitance matter.</strong> Without them the tanks peak about 20 kHz higher, with more gain than a real build would get.</li>
+<li><strong>The detector sweep uses transient runs</strong>, 3 ms each with a 0.1 µs maximum step, and averages the last 0.5 ms. An AC analysis cannot show the stages compressing.</li>
+<li><strong>The scan run</strong> drives the tip with a 455 kHz sine whose envelope follows <span class="math inline">\(V_g(d)\)</span> as a piecewise-linear table, for 300 ms of simulated time.</li>
+</ul>
+</section>
+<section id="reproducing-this-post" class="level2">
+<h2 class="anchored" data-anchor-id="reproducing-this-post">Reproducing this post</h2>
+<p>The netlists, scripts and schematic sources are in <a href="https://github.com/paulmilne/paulmilne.github.io/tree/main/src/wire_break_probe"><code>src/wire_break_probe</code></a>.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>File</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><a href="https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/spice/run.sh"><code>spice/run.sh</code></a></td>
+<td>Runs every simulation and writes the CSV files used by the figures.</td>
+</tr>
+<tr class="even">
+<td><a href="https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/spice/rx.cir.tpl"><code>spice/rx.cir.tpl</code></a></td>
+<td>The receiver netlist, with placeholders for the tip coupling and the wire’s signal.</td>
+</tr>
+<tr class="odd">
+<td><a href="https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/spice/models.lib"><code>spice/models.lib</code></a></td>
+<td>J113, BC549C, BAT85 and 1N4148 models.</td>
+</tr>
+<tr class="even">
+<td><a href="https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/spice/mkladder.py"><code>spice/mkladder.py</code></a></td>
+<td>Writes the cable as an RC ladder, with a capacitive or resistive break and a grounded, floating or absent neighbour.</td>
+</tr>
+<tr class="odd">
+<td><a href="https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/spice/ac.py"><code>spice/ac.py</code></a>, <a href="https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/spice/det.py"><code>det.py</code></a>, <a href="https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/spice/scan.py"><code>scan.py</code></a></td>
+<td>AC response and tolerance corners, the detector sweep, and the moving-probe transient.</td>
+</tr>
+<tr class="even">
+<td><a href="https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/circuits/build.sh"><code>circuits/build.sh</code></a></td>
+<td>Compiles the <code>circuitikz</code> schematics and the block diagram to SVG and PNG.</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="next" class="level2">
+<h2 class="anchored" data-anchor-id="next">Next</h2>
+<p><a href="../../electronics/wire-break-probe-2/index.html">Part 2</a> puts the three schematics on one stripboard, checks the layout against the netlist with a script, and covers building the probe pen, setting up, and testing on a deliberately broken cable.</p>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<div id="refs" class="references csl-bib-body hanging-indent" data-entry-spacing="0" role="list">
+<div id="ref-scha003" class="csl-entry" role="listitem">
+Austin, W. M. 2002. <span>“<span>CMOS</span> Phase-Locked-Loop Applications Using the <span>CD54/74HC/HCT4046A</span> and <span>CD54/74HC/HCT7046A</span>.”</span> Application Report SCHA003B. Texas Instruments. <a href="https://www.ti.com/lit/scha003">https://www.ti.com/lit/scha003</a>.
+</div>
+<div id="ref-belden5300" class="csl-entry" role="listitem">
+Belden. n.d.a. <span>“5300UP Audio Cable, 2 Conductor 18 AWG: Technical Data.”</span> Accessed December 6, 2026. <a href="https://www.mouser.com/datasheet/2/46/5300UP-966652.pdf">https://www.mouser.com/datasheet/2/46/5300UP-966652.pdf</a>.
+</div>
+<div id="ref-belden8461" class="csl-entry" role="listitem">
+———. n.d.b. <span>“8461 High-Conductivity Speaker Cable, 1 Pair 18 AWG.”</span> Accessed December 6, 2026. <a href="https://datasheet.eeworld.com.cn/view/3639846.html">https://datasheet.eeworld.com.cn/view/3639846.html</a>.
+</div>
+<div id="ref-burke2002" class="csl-entry" role="listitem">
+Burke, P. J. 2002. <span>“A Technique to Directly Excite Luttinger Liquid Collective Modes in Carbon Nanotubes at <span>GHz</span> Frequencies.”</span> 2002. <a href="https://arxiv.org/pdf/cond-mat/0204262">https://arxiv.org/pdf/cond-mat/0204262</a>.
+</div>
+<div id="ref-energizer522" class="csl-entry" role="listitem">
+Energizer. n.d. <span>“Energizer No. 522 9 v Alkaline: Datasheet.”</span> Accessed December 6, 2026. <a href="https://assets.rs-online.com/v1698850056/Datasheets/e934a3333de37d745d87b12fe42ac9c3.pdf">https://assets.rs-online.com/v1698850056/Datasheets/e934a3333de37d745d87b12fe42ac9c3.pdf</a>.
+</div>
+<div id="ref-itum2203" class="csl-entry" role="listitem">
+ITU-R. 2010. <span>“Report <span>ITU-R M.2203</span>: Compatibility of Amateur Service Stations with Existing Services in the Range 415–526.5 kHz.”</span> International Telecommunication Union. <a href="https://www.itu.int/dms_pub/itu-r/opb/rep/R-REP-M.2203-2010-MSW-E.docx">https://www.itu.int/dms_pub/itu-r/opb/rep/R-REP-M.2203-2010-MSW-E.docx</a>.
+</div>
+<div id="ref-lp2950micrel" class="csl-entry" role="listitem">
+Microchip Technology. n.d.a. <span>“<span>LP2950/LP2951</span>: Product Page.”</span> Accessed December 6, 2026. <a href="https://microchip.com/en-us/product/lp2951">https://microchip.com/en-us/product/lp2951</a>.
+</div>
+<div id="ref-mcp6002" class="csl-entry" role="listitem">
+———. n.d.b. <span>“<span>MCP6001/1R/1U/2/4</span>: 1 MHz, Low-Power Op Amp.”</span> Accessed December 6, 2026. <a href="https://ece-classes.usc.edu/ee459/library/datasheets/MCP6004.pdf">https://ece-classes.usc.edu/ee459/library/datasheets/MCP6004.pdf</a>.
+</div>
+<div id="ref-muratap16" class="csl-entry" role="listitem">
+Murata Manufacturing. 1997. <em>Ceramic Resonator <span>CSA/CSB</span> Series (<span>CERALOCK</span>), Catalogue <span>P16E-9</span></em>. <a href="https://hobbielektronika.hu/forum/getfile.php?id=359404">https://hobbielektronika.hu/forum/getfile.php?id=359404</a>.
+</div>
+<div id="ref-murataman" class="csl-entry" role="listitem">
+———. n.d. <em>Ceramic Resonator (<span>CERALOCK</span>) Application Manual</em>. Accessed December 6, 2026. <a href="https://docs.rs-online.com/0d78/0900766b807951f6.pdf">https://docs.rs-online.com/0d78/0900766b807951f6.pdf</a>.
+</div>
+<div id="ref-ngspice" class="csl-entry" role="listitem">
+ngspice developers. n.d. <span>“Ngspice: Open Source Mixed-Signal Circuit Simulator.”</span> Accessed December 6, 2026. <a href="https://ngspice.sourceforge.io/">https://ngspice.sourceforge.io/</a>.
+</div>
+<div id="ref-j113" class="csl-entry" role="listitem">
+Philips Semiconductors. 1993. <span>“<span>J111; J112; J113</span>: N-Channel Silicon Field-Effect Transistors, Product Specification.”</span> 1993. <a href="https://mikrocontroller.net/attachment/57297/J-FET_J112.PDF">https://mikrocontroller.net/attachment/57297/J-FET_J112.PDF</a>.
+</div>
+<div id="ref-rlb0914" class="csl-entry" role="listitem">
+RS Components. n.d.a. <span>“Bourns <span>RLB0914-221KL</span> 220 <span class="math inline">\(\mu\)</span>h Radial Inductor.”</span> Accessed December 6, 2026. <a href="https://uk.rs-online.com/web/p/leaded-inductors/7361201">https://uk.rs-online.com/web/p/leaded-inductors/7361201</a>.
+</div>
+<div id="ref-ztb455" class="csl-entry" role="listitem">
+———. n.d.b. <span>“<span>ECS ZTB455E</span> Ceramic Resonator, 455 kHz, 100 pF.”</span> Accessed December 6, 2026. <a href="https://uk.rs-online.com/web/p/ceramic-resonators/0588568">https://uk.rs-online.com/web/p/ceramic-resonators/0588568</a>.
+</div>
+<div id="ref-cd4069ub" class="csl-entry" role="listitem">
+Texas Instruments. 2019. <span>“<span>CD4069UB</span> <span>CMOS</span> Hex Inverter: Datasheet <span>SCHS054E</span>.”</span> 2019. <a href="https://www.ti.com/lit/gpn/cd4069ub">https://www.ti.com/lit/gpn/cd4069ub</a>.
+</div>
+<div id="ref-hc4046" class="csl-entry" role="listitem">
+———. n.d. <span>“<span>CD54HC4046A, CD74HC4046A, CD54HCT4046A, CD74HCT4046A</span>: High-Speed <span>CMOS</span> Logic Phase-Locked Loop with <span>VCO</span>.”</span> Accessed December 6, 2026. <a href="https://www.ti.com/lit/gpn/cd74hc4046a">https://www.ti.com/lit/gpn/cd74hc4046a</a>.
+</div>
+<div id="ref-bat85" class="csl-entry" role="listitem">
+Vishay Semiconductors. n.d. <span>“<span>BAT85S</span> Small Signal Schottky Diode.”</span> Accessed December 6, 2026. <a href="https://www.vishay.com/en/product/85513/">https://www.vishay.com/en/product/85513/</a>.
+</div>
+<div id="ref-webaudio" class="csl-entry" role="listitem">
+W3C. n.d. <span>“Web Audio <span>API</span>.”</span> Accessed December 6, 2026. <a href="https://www.w3.org/TR/webaudio/">https://www.w3.org/TR/webaudio/</a>.
+</div>
+</div>
+
+
+</section>
+
+</main> <!-- /main -->
+<script type="ojs-module-contents">
+eyJjb250ZW50cyI6W3sibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtMSIsImlubGluZSI6ZmFsc2UsInNvdXJjZSI6ImNhYmxlU3BpY2UgPSBGaWxlQXR0YWNobWVudChcInNwaWNlX2NhYmxlLmNzdlwiKS5jc3Yoe3R5cGVkOiB0cnVlfSlcbm1vZGVOYW1lID0gKHtncm91bmRlZDogXCJvdGhlciBjb3JlcyB0aWVkIHRvIDAgVlwiLCBub25lOiBcInNpbmdsZSBjb25kdWN0b3JcIiwgZmxvYXRpbmc6IFwib3RoZXIgY29yZXMgZmxvYXRpbmdcIn0pXG5jYWJsZU1vZGVsID0ge1xuICBjb25zdCBjbSA9IDcwZS0xMiwgY2UgPSAxMGUtMTI7XG4gIGZ1bmN0aW9uIHNvbHZlKEwsIHhiLCBDZywgbW9kZSkge1xuICAgIGNvbnN0IGEgPSB4YiwgYiA9IEwgLSB4YjtcbiAgICBpZiAobW9kZSA9PT0gXCJncm91bmRlZFwiKSByZXR1cm4ge1ZEOiBDZyAvIChDZyArIGIgKiAoY20gKyBjZSkpLCBWTjogMH07XG4gICAgaWYgKG1vZGUgPT09IFwibm9uZVwiKSByZXR1cm4ge1ZEOiBDZyAvIChDZyArIGIgKiBjZSksIFZOOiAwfTtcbiAgICAvLyBmbG9hdGluZyBuZWlnaGJvdXI6IDJ4MiBsaW5lYXIgc3lzdGVtXG4gICAgY29uc3QgQTExID0gQ2cgKyBjbSAqIGIgKyBjZSAqIGIsIEExMiA9IC1jbSAqIGIsIEEyMSA9IC1jbSAqIGIsIEEyMiA9IGNtICogYSArIGNtICogYiArIGNlICogTDtcbiAgICBjb25zdCByMSA9IENnLCByMiA9IGNtICogYSwgZGV0ID0gQTExICogQTIyIC0gQTEyICogQTIxO1xuICAgIHJldHVybiB7VkQ6IChyMSAqIEEyMiAtIEExMiAqIHIyKSAvIGRldCwgVk46IChBMTEgKiByMiAtIEEyMSAqIHIxKSAvIGRldH07XG4gIH1cbiAgLy8gbG9hZCBjYXBhY2l0YW5jZSBzZWVuIGJ5IHRoZSBpbmplY3RvciAoY2hhcmdlIHBlciB2b2x0IG9uIHRoZSBsaXZlIHNlY3Rpb24pXG4gIGZ1bmN0aW9uIGxvYWQoTCwgeGIsIENnLCBtb2RlKSB7XG4gICAgY29uc3QgcyA9IHNvbHZlKEwsIHhiLCBDZywgbW9kZSksIGEgPSB4YjtcbiAgICBpZiAobW9kZSA9PT0gXCJncm91bmRlZFwiKSByZXR1cm4gYSAqIChjbSArIGNlKSArIENnICogKDEgLSBzLlZEKTtcbiAgICBpZiAobW9kZSA9PT0gXCJub25lXCIpIHJldHVybiBhICogY2UgKyBDZyAqICgxIC0gcy5WRCk7XG4gICAgcmV0dXJuIGEgKiBjZSArIGNtICogYSAqICgxIC0gcy5WTikgKyBDZyAqICgxIC0gcy5WRCk7XG4gIH1cbiAgcmV0dXJuIHtzb2x2ZSwgbG9hZCwgY20sIGNlfTtcbn1cbmNhYmxlTGluZXMgPSB7XG4gIGNvbnN0IG91dCA9IFtdO1xuICBmb3IgKGNvbnN0IG1vZGUgb2YgW1wiZ3JvdW5kZWRcIiwgXCJub25lXCIsIFwiZmxvYXRpbmdcIl0pIHtcbiAgICBjb25zdCByID0gY2FibGVNb2RlbC5zb2x2ZSg1LCAyLjUsIDAuMWUtMTIsIG1vZGUpLlZEO1xuICAgIGZvciAoY29uc3QgeCBvZiBkMy5yYW5nZSgwLCA1LjAwMDEsIDAuMDEpKSBvdXQucHVzaCh7eCwgZGI6IHggPD0gMi41ID8gMCA6IDIwICogTWF0aC5sb2cxMChyKSwgbW9kZTogbW9kZU5hbWVbbW9kZV19KTtcbiAgfVxuICByZXR1cm4gb3V0O1xufVxuIn0seyJtZXRob2ROYW1lIjoiaW50ZXJwcmV0IiwiY2VsbE5hbWUiOiJvanMtY2VsbC0yIiwiaW5saW5lIjpmYWxzZSwic291cmNlIjoiUGxvdC5wbG90KHtcbiAgd2lkdGg6IDcyMCwgaGVpZ2h0OiAzMDAsIG1hcmdpbkxlZnQ6IDUwLFxuICB4OiB7bGFiZWw6IFwiUG9zaXRpb24gYWxvbmcgdGhlIGNhYmxlIChtKSDihpJcIiwgZG9tYWluOiBbMCwgNV19LFxuICB5OiB7bGFiZWw6IFwi4oaRIFNpZ25hbCByZWxhdGl2ZSB0byB0aGUgbGl2ZSBzZWN0aW9uIChkQilcIiwgZG9tYWluOiBbLTc1LCA1XSwgZ3JpZDogdHJ1ZX0sXG4gIGNvbG9yOiB7bGVnZW5kOiB0cnVlLCBkb21haW46IE9iamVjdC52YWx1ZXMobW9kZU5hbWUpLCByYW5nZTogW1wiIzFmNzdiNFwiLCBcIiMyY2EwMmNcIiwgXCIjZDYyNzI4XCJdfSxcbiAgbWFya3M6IFtcbiAgICBQbG90LnJ1bGVYKFsyLjVdLCB7c3Ryb2tlOiBcIiM5OTlcIiwgc3Ryb2tlRGFzaGFycmF5OiBcIjQsM1wifSksXG4gICAgUGxvdC50ZXh0KFt7eDogMi41LCB5OiAyfV0sIHt4OiBcInhcIiwgeTogXCJ5XCIsIHRleHQ6ICgpID0+IFwiYnJlYWtcIiwgZHg6IDQsIHRleHRBbmNob3I6IFwic3RhcnRcIiwgZmlsbDogXCIjNjY2XCJ9KSxcbiAgICBQbG90LmxpbmUoY2FibGVMaW5lcywge3g6IFwieFwiLCB5OiBcImRiXCIsIHN0cm9rZTogXCJtb2RlXCIsIHN0cm9rZVdpZHRoOiAxLjh9KSxcbiAgICBQbG90LmRvdChjYWJsZVNwaWNlLmZpbHRlcihkID0+IGQueGIgPT09IDIuNSAmJiBkLnggIT09IDIuNSksIHt4OiBcInhcIiwgeTogXCJkYlwiLCBzdHJva2U6IGQgPT4gbW9kZU5hbWVbZC5tb2RlXSwgcjogM30pXG4gIF1cbn0pXG4ifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXQiLCJjZWxsTmFtZSI6Im9qcy1jZWxsLTMiLCJpbmxpbmUiOmZhbHNlLCJzb3VyY2UiOiJyYnJlYWsgPSBGaWxlQXR0YWNobWVudChcInNwaWNlX3JicmVhay5jc3ZcIikuY3N2KHt0eXBlZDogdHJ1ZX0pXG4ifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXQiLCJjZWxsTmFtZSI6Im9qcy1jZWxsLTQiLCJpbmxpbmUiOmZhbHNlLCJzb3VyY2UiOiJQbG90LnBsb3Qoe1xuICB3aWR0aDogNzIwLCBoZWlnaHQ6IDI2MCwgbWFyZ2luTGVmdDogNTAsXG4gIHg6IHt0eXBlOiBcImxvZ1wiLCBsYWJlbDogXCJSZXNpc3RhbmNlIGFjcm9zcyB0aGUgYnJlYWsgUl9iICjOqSkg4oaSXCIsIGdyaWQ6IHRydWV9LFxuICB5OiB7bGFiZWw6IFwi4oaRIERlYWQgc2VjdGlvbiByZWxhdGl2ZSB0byBsaXZlIChkQilcIiwgZG9tYWluOiBbLTcwLCAyXSwgZ3JpZDogdHJ1ZX0sXG4gIG1hcmtzOiBbXG4gICAgUGxvdC5saW5lKHJicmVhaywge3g6IFwicmJcIiwgeTogXCJkYlwiLCBzdHJva2U6IFwiIzFmNzdiNFwiLCBzdHJva2VXaWR0aDogMn0pLFxuICAgIFBsb3QuZG90KHJicmVhaywge3g6IFwicmJcIiwgeTogXCJkYlwiLCBmaWxsOiBcIiMxZjc3YjRcIiwgcjogMi41fSlcbiAgXVxufSlcbiJ9LHsibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtNSIsImlubGluZSI6ZmFsc2UsInNvdXJjZSI6InJ4YWMgPSBGaWxlQXR0YWNobWVudChcInNwaWNlX3J4X2FjLmNzdlwiKS5jc3Yoe3R5cGVkOiB0cnVlfSlcbiJ9LHsibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtNiIsImlubGluZSI6ZmFsc2UsInNvdXJjZSI6IlBsb3QucGxvdCh7XG4gIHdpZHRoOiA3MjAsIGhlaWdodDogMjgwLCBtYXJnaW5MZWZ0OiA1MCxcbiAgeDoge3R5cGU6IFwibG9nXCIsIGxhYmVsOiBcIkZyZXF1ZW5jeSAoSHopIOKGklwiLCBkb21haW46IFsxZTMsIDFlN10sIGdyaWQ6IHRydWV9LFxuICB5OiB7bGFiZWw6IFwi4oaRIEdhaW4sIGdhdGUgdG8gc2Vjb25kIGNvbGxlY3RvciAoZEIpXCIsIGRvbWFpbjogWy02MCwgNTBdLCBncmlkOiB0cnVlfSxcbiAgbWFya3M6IFtcbiAgICBQbG90LnJ1bGVYKFs0NTVlM10sIHtzdHJva2U6IFwiI2Q2MjcyOFwiLCBzdHJva2VEYXNoYXJyYXk6IFwiNCwzXCJ9KSxcbiAgICBQbG90LmxpbmUocnhhYy5maWx0ZXIoZCA9PiBkLmYgPj0gMWUzKSwge3g6IFwiZlwiLCB5OiBcImMyX2dfZGJcIiwgc3Ryb2tlOiBcIiMxZjc3YjRcIiwgc3Ryb2tlV2lkdGg6IDIsIGNsaXA6IHRydWV9KVxuICBdXG59KVxuIn0seyJtZXRob2ROYW1lIjoiaW50ZXJwcmV0IiwiY2VsbE5hbWUiOiJvanMtY2VsbC03IiwiaW5saW5lIjpmYWxzZSwic291cmNlIjoiZGV0ID0gRmlsZUF0dGFjaG1lbnQoXCJzcGljZV9kZXQuY3N2XCIpLmNzdih7dHlwZWQ6IHRydWV9KVxuZGV0TW9kZWwgPSB7XG4gIGNvbnN0IHhzID0gZGV0Lm1hcChkID0+IE1hdGgubG9nMTAoZC52Z19tZWFzX212KSksIHlzID0gZGV0Lm1hcChkID0+IGQudmRldCk7XG4gIGZ1bmN0aW9uIHZkZXQodmdtdikgeyAgICAgICAgICAgICAgIC8vIGdhdGUgYW1wbGl0dWRlIChtVikgLT4gZGV0ZWN0b3Igdm9sdHNcbiAgICBpZiAodmdtdiA8PSBkZXRbMF0udmdfbWVhc19tdikgcmV0dXJuIHlzWzBdICogKHZnbXYgLyBkZXRbMF0udmdfbWVhc19tdikgKiogMjtcbiAgICBjb25zdCB4ID0gTWF0aC5sb2cxMCh2Z212KTtcbiAgICBpZiAoeCA+PSB4c1t4cy5sZW5ndGggLSAxXSkgcmV0dXJuIHlzW3lzLmxlbmd0aCAtIDFdICsgMy4wICogKHggLSB4c1t4cy5sZW5ndGggLSAxXSk7XG4gICAgY29uc3QgaSA9IGQzLmJpc2VjdFJpZ2h0KHhzLCB4KSAtIDEsIHQgPSAoeCAtIHhzW2ldKSAvICh4c1tpICsgMV0gLSB4c1tpXSk7XG4gICAgcmV0dXJuIHlzW2ldICsgdCAqICh5c1tpICsgMV0gLSB5c1tpXSk7XG4gIH1cbiAgZnVuY3Rpb24gdmdBdCh2KSB7ICAgICAgICAgICAgICAgICAgLy8gZGV0ZWN0b3Igdm9sdHMgLT4gZ2F0ZSBhbXBsaXR1ZGUgKG1WKVxuICAgIGlmICh2IDw9IHlzWzBdKSByZXR1cm4gZGV0WzBdLnZnX21lYXNfbXYgKiBNYXRoLnNxcnQodiAvIHlzWzBdKTtcbiAgICBjb25zdCBpID0gZDMuYmlzZWN0UmlnaHQoeXMsIHYpIC0gMTtcbiAgICBpZiAoaSA+PSB5cy5sZW5ndGggLSAxKSByZXR1cm4gMTAgKiogKHhzW3hzLmxlbmd0aCAtIDFdICsgKHYgLSB5c1t5cy5sZW5ndGggLSAxXSkgLyAzLjApO1xuICAgIGNvbnN0IHQgPSAodiAtIHlzW2ldKSAvICh5c1tpICsgMV0gLSB5c1tpXSk7XG4gICAgcmV0dXJuIDEwICoqICh4c1tpXSArIHQgKiAoeHNbaSArIDFdIC0geHNbaV0pKTtcbiAgfVxuICBjb25zdCBjbGFtcFYgPSA1LjI1O1xuICBmdW5jdGlvbiB2aW4odmQpIHsgcmV0dXJuIE1hdGgubWluKDAuOTkzICsgMC40MzcgKiBNYXRoLm1pbih2ZCwgY2xhbXBWKSwgNC4xKTsgfVxuICBmdW5jdGlvbiBwaXRjaCh2ZCkgeyByZXR1cm4gNTM5ICogdmluKHZkKTsgfVxuICByZXR1cm4ge3ZkZXQsIHZnQXQsIHZpbiwgcGl0Y2gsIGNsYW1wVn07XG59XG4ifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXQiLCJjZWxsTmFtZSI6Im9qcy1jZWxsLTgiLCJpbmxpbmUiOmZhbHNlLCJzb3VyY2UiOiJ7XG4gIGNvbnN0IHcgPSBNYXRoLm1pbih3aWR0aCwgNzYwKTtcbiAgY29uc3QgbGVmdCA9IFBsb3QucGxvdCh7XG4gICAgd2lkdGg6IHcgLyAyIC0gMTAsIGhlaWdodDogMjgwLCBtYXJnaW5MZWZ0OiA0NixcbiAgICB4OiB7dHlwZTogXCJsb2dcIiwgbGFiZWw6IFwiR2F0ZSBhbXBsaXR1ZGUgKG1WKSDihpJcIiwgZG9tYWluOiBbMC4wNSwgMTAwXSwgZ3JpZDogdHJ1ZX0sXG4gICAgeToge2xhYmVsOiBcIuKGkSBEZXRlY3RvciBvdXRwdXQgKFYpXCIsIGRvbWFpbjogWzAsIDZdLCBncmlkOiB0cnVlfSxcbiAgICBtYXJrczogW1xuICAgICAgUGxvdC5yZWN0WShbe3kxOiAwLjE5LCB5MjogMi4xfV0sIHt4MTogMC4wNSwgeDI6IDEwMCwgeTE6IFwieTFcIiwgeTI6IFwieTJcIiwgZmlsbDogXCIjZjRjNTQyXCIsIGZpbGxPcGFjaXR5OiAwLjE4fSksXG4gICAgICBQbG90LmxpbmUoZGV0LCB7eDogXCJ2Z19tZWFzX212XCIsIHk6IFwidmRldFwiLCBzdHJva2U6IFwiIzFmNzdiNFwiLCBzdHJva2VXaWR0aDogMn0pLFxuICAgICAgUGxvdC5kb3QoZGV0LCB7eDogXCJ2Z19tZWFzX212XCIsIHk6IFwidmRldFwiLCBmaWxsOiBcIiMxZjc3YjRcIiwgcjogMi41fSlcbiAgICBdXG4gIH0pO1xuICBjb25zdCBjdXJ2ZSA9IGQzLnJhbmdlKC0xLjMsIDIuMDAxLCAwLjAxKS5tYXAoZSA9PiB7XG4gICAgY29uc3QgdmcgPSAxMCAqKiBlLCB2ZCA9IGRldE1vZGVsLnZkZXQodmcpO1xuICAgIHJldHVybiB7dmcsIGY6IHZkID4gMC4yNSA/IGRldE1vZGVsLnBpdGNoKHZkKSA6IE5hTn07XG4gIH0pO1xuICBjb25zdCByaWdodCA9IFBsb3QucGxvdCh7XG4gICAgd2lkdGg6IHcgLyAyIC0gMTAsIGhlaWdodDogMjgwLCBtYXJnaW5MZWZ0OiA1MCxcbiAgICB4OiB7dHlwZTogXCJsb2dcIiwgbGFiZWw6IFwiR2F0ZSBhbXBsaXR1ZGUgKG1WKSDihpJcIiwgZG9tYWluOiBbMC4wNSwgMTAwXSwgZ3JpZDogdHJ1ZX0sXG4gICAgeToge2xhYmVsOiBcIuKGkSBUb25lIChIeilcIiwgZG9tYWluOiBbMCwgMjAwMF0sIGdyaWQ6IHRydWV9LFxuICAgIG1hcmtzOiBbUGxvdC5saW5lKGN1cnZlLCB7eDogXCJ2Z1wiLCB5OiBcImZcIiwgc3Ryb2tlOiBcIiMyY2EwMmNcIiwgc3Ryb2tlV2lkdGg6IDJ9KV1cbiAgfSk7XG4gIHJldHVybiBodG1sYDxkaXYgc3R5bGU9XCJkaXNwbGF5OmZsZXg7IGdhcDoyMHB4OyBmbGV4LXdyYXA6d3JhcFwiPiR7bGVmdH0ke3JpZ2h0fTwvZGl2PmA7XG59XG4ifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXQiLCJjZWxsTmFtZSI6Im9qcy1jZWxsLTkiLCJpbmxpbmUiOmZhbHNlLCJzb3VyY2UiOiJzY2FuID0gRmlsZUF0dGFjaG1lbnQoXCJzcGljZV9zY2FuLmNzdlwiKS5jc3Yoe3R5cGVkOiB0cnVlfSlcbiJ9LHsibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtMTAiLCJpbmxpbmUiOmZhbHNlLCJzb3VyY2UiOiJ7XG4gIGNvbnN0IHcgPSBNYXRoLm1pbih3aWR0aCwgNzYwKTtcbiAgY29uc3QgcDEgPSBQbG90LnBsb3Qoe1xuICAgIHdpZHRoOiB3LCBoZWlnaHQ6IDI0MCwgbWFyZ2luTGVmdDogNTAsXG4gICAgeDoge2xhYmVsOiBcIlByb2JlIHBvc2l0aW9uIHJlbGF0aXZlIHRvIHRoZSBicmVhayAobW0pIOKGklwiLCBkb21haW46IFstMTUsIDE1XX0sXG4gICAgeToge2xhYmVsOiBcIuKGkSBEZXRlY3RvciAoVilcIiwgZG9tYWluOiBbMCwgMy4yXSwgZ3JpZDogdHJ1ZX0sXG4gICAgbWFya3M6IFtcbiAgICAgIFBsb3QucnVsZVgoWzBdLCB7c3Ryb2tlOiBcIiM5OTlcIiwgc3Ryb2tlRGFzaGFycmF5OiBcIjQsM1wifSksXG4gICAgICBQbG90LnJ1bGVZKFswLjI1XSwge3N0cm9rZTogXCIjZDYyNzI4XCIsIHN0cm9rZURhc2hhcnJheTogXCI1LDNcIn0pLFxuICAgICAgUGxvdC5saW5lKHNjYW4uZmlsdGVyKGQgPT4gZC50X21zID4gNSksIHt4OiBcInhfbW1cIiwgeTogXCJ2ZGV0XCIsIHN0cm9rZTogXCIjMWY3N2I0XCIsIHN0cm9rZVdpZHRoOiAyfSlcbiAgICBdXG4gIH0pO1xuICBjb25zdCBwMiA9IFBsb3QucGxvdCh7XG4gICAgd2lkdGg6IHcsIGhlaWdodDogMTYwLCBtYXJnaW5MZWZ0OiA1MCxcbiAgICB4OiB7bGFiZWw6IG51bGwsIGRvbWFpbjogWy0xNSwgMTVdfSxcbiAgICB5OiB7dHlwZTogXCJsb2dcIiwgbGFiZWw6IFwi4oaRIEdhdGUgKG1WKVwiLCBkb21haW46IFswLjEsIDQwXSwgZ3JpZDogdHJ1ZX0sXG4gICAgbWFya3M6IFtcbiAgICAgIFBsb3QucnVsZVgoWzBdLCB7c3Ryb2tlOiBcIiM5OTlcIiwgc3Ryb2tlRGFzaGFycmF5OiBcIjQsM1wifSksXG4gICAgICBQbG90LmxpbmUoc2Nhbiwge3g6IFwieF9tbVwiLCB5OiBcInZnX212XCIsIHN0cm9rZTogXCIjODg4XCIsIHN0cm9rZVdpZHRoOiAxLjZ9KVxuICAgIF1cbiAgfSk7XG4gIHJldHVybiBodG1sYDxkaXY+JHtwMX0ke3AyfTwvZGl2PmA7XG59XG4ifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXQiLCJjZWxsTmFtZSI6Im9qcy1jZWxsLTExIiwiaW5saW5lIjpmYWxzZSwic291cmNlIjoidmlld29mIEwgPSBJbnB1dHMucmFuZ2UoWzEsIDIwXSwge3ZhbHVlOiA1LCBzdGVwOiAwLjUsIGxhYmVsOiBcIkNhYmxlIGxlbmd0aCAobSlcIn0pXG52aWV3b2YgeGJGcmFjID0gSW5wdXRzLnJhbmdlKFswLjA1LCAwLjk1XSwge3ZhbHVlOiAwLjUsIHN0ZXA6IDAuMDEsIGxhYmVsOiBcIkJyZWFrIHBvc2l0aW9uIChmcmFjdGlvbiBvZiBsZW5ndGgpXCJ9KVxudmlld29mIG1vZGUgPSBJbnB1dHMucmFkaW8obmV3IE1hcChbW1wiT3RoZXIgY29yZXMgdGllZCB0byAwIFZcIiwgXCJncm91bmRlZFwiXSwgW1wiU2luZ2xlIGNvbmR1Y3RvclwiLCBcIm5vbmVcIl0sIFtcIk90aGVyIGNvcmVzIGZsb2F0aW5nXCIsIFwiZmxvYXRpbmdcIl1dKSwge3ZhbHVlOiBcImdyb3VuZGVkXCIsIGxhYmVsOiBcIk90aGVyIGNvcmVzXCJ9KVxudmlld29mIENnID0gSW5wdXRzLnJhbmdlKFswLjAyLCAxXSwge3ZhbHVlOiAwLjEsIHN0ZXA6IDAuMDEsIGxhYmVsOiBcIkdhcCBjYXBhY2l0YW5jZSAocEYpXCJ9KVxudmlld29mIENwID0gSW5wdXRzLnJhbmdlKFswLjAyLCAxXSwge3ZhbHVlOiAwLjEsIHN0ZXA6IDAuMDEsIGxhYmVsOiBcIlRpcCBjb3VwbGluZyBDcCAocEYpXCJ9KVxudmlld29mIGhtbSA9IElucHV0cy5yYW5nZShbMSwgOF0sIHt2YWx1ZTogMiwgc3RlcDogMC41LCBsYWJlbDogXCJUaXAgdG8gY29uZHVjdG9yIGggKG1tKVwifSlcbnZpZXdvZiB0aHIgPSBJbnB1dHMucmFuZ2UoWzAuMTksIDIuMV0sIHt2YWx1ZTogMC4yNSwgc3RlcDogMC4wMSwgbGFiZWw6IFwiVGhyZXNob2xkIChWKVwifSlcbnZpZXdvZiBwcm9iZSA9IElucHV0cy5yYW5nZShbLTMwLCAzMF0sIHt2YWx1ZTogLTEwLCBzdGVwOiAwLjUsIGxhYmVsOiBcIlByb2JlIHBvc2l0aW9uIGZyb20gYnJlYWsgKG1tKVwifSlcbnZpZXdvZiBsaXN0ZW4gPSBJbnB1dHMudG9nZ2xlKHtsYWJlbDogXCJMaXN0ZW5cIiwgdmFsdWU6IGZhbHNlfSlcbiJ9LHsibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtMTIiLCJpbmxpbmUiOmZhbHNlLCJzb3VyY2UiOiJzaW0gPSB7XG4gIGNvbnN0IENpbiA9IDExLjI0ZS0xMiwgUnNyYyA9IDUyMCwgZjAgPSA0NTVlMztcbiAgY29uc3QgeGIgPSBMICogeGJGcmFjO1xuICBjb25zdCBzID0gY2FibGVNb2RlbC5zb2x2ZShMLCB4YiwgQ2cgKiAxZS0xMiwgbW9kZSk7XG4gIGNvbnN0IENsb2FkID0gY2FibGVNb2RlbC5sb2FkKEwsIHhiLCBDZyAqIDFlLTEyLCBtb2RlKTtcbiAgY29uc3QgWGMgPSAxIC8gKDIgKiBNYXRoLlBJICogZjAgKiBDbG9hZCk7XG4gIGNvbnN0IHZ3aXJlID0gMy4xODMgKiBYYyAvIE1hdGguaHlwb3QoUnNyYywgWGMpOyAgICAgICAgICAgLy8gViBwZWFrLCBmdW5kYW1lbnRhbFxuICBjb25zdCBndyA9IChDcCAqIDFlLTEyKSAvIChDcCAqIDFlLTEyICsgQ2luKTtcbiAgY29uc3QgdnRvdWNoID0gdndpcmUgKiBndyAqIDFlMzsgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAvLyBtViBhdCB0aGUgZ2F0ZSwgdGlwIG9uIHRoZSBsaXZlIGNvcmVcbiAgY29uc3QgaCA9IGhtbSAvIDEwMDA7XG4gIGNvbnN0IEYgPSBkbW0gPT4geyBjb25zdCBkID0gLWRtbSAvIDEwMDA7IHJldHVybiAwLjUgKiAoMSArIGQgLyBNYXRoLnNxcnQoaCAqIGggKyBkICogZCkpOyB9O1xuICBjb25zdCB2ZyA9IGRtbSA9PiB2dG91Y2ggKiAoRihkbW0pICsgcy5WRCAqICgxIC0gRihkbW0pKSk7XG4gIGNvbnN0IHZnVGhyID0gZGV0TW9kZWwudmdBdCh0aHIpO1xuICBjb25zdCBwdHMgPSBkMy5yYW5nZSgtMzAsIDMwLjAwMSwgMC4yNSkubWFwKGRtbSA9PiAoe2RtbSwgdmc6IHZnKGRtbSksIG9uOiBkZXRNb2RlbC52ZGV0KHZnKGRtbSkpID4gdGhyfSkpO1xuICBjb25zdCB2bm93ID0gdmcocHJvYmUpLCBkbm93ID0gZGV0TW9kZWwudmRldCh2bm93KSwgb24gPSBkbm93ID4gdGhyO1xuICByZXR1cm4ge3hiLCBWRDogcy5WRCwgdndpcmUsIHZ0b3VjaCwgdmdUaHIsIHB0cywgdm5vdywgZG5vdywgb24sIGY6IGRldE1vZGVsLnBpdGNoKGRub3cpfTtcbn1cbiJ9LHsibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtMTMiLCJpbmxpbmUiOmZhbHNlLCJzb3VyY2UiOiJ7XG4gIGNvbnN0IHcgPSBNYXRoLm1pbih3aWR0aCwgNzYwKTtcbiAgY29uc3QgcGxvdCA9IFBsb3QucGxvdCh7XG4gICAgd2lkdGg6IHcsIGhlaWdodDogMzAwLCBtYXJnaW5MZWZ0OiA1MixcbiAgICB4OiB7bGFiZWw6IFwiUHJvYmUgcG9zaXRpb24gcmVsYXRpdmUgdG8gdGhlIGJyZWFrIChtbSkg4oaSXCIsIGRvbWFpbjogWy0zMCwgMzBdfSxcbiAgICB5OiB7dHlwZTogXCJsb2dcIiwgbGFiZWw6IFwi4oaRIEdhdGUgYW1wbGl0dWRlIChtVilcIiwgZG9tYWluOiBbTWF0aC5tYXgoMWUtNCwgZDMubWluKHNpbS5wdHMsIGQgPT4gZC52ZykgLyAyKSwgc2ltLnZ0b3VjaCAqIDJdLCBncmlkOiB0cnVlfSxcbiAgICBtYXJrczogW1xuICAgICAgUGxvdC5yZWN0WShzaW0ucHRzLmZpbHRlcihkID0+IGQub24pLCB7eDE6IGQgPT4gZC5kbW0gLSAwLjEyNSwgeDI6IGQgPT4gZC5kbW0gKyAwLjEyNSwgeTE6IE1hdGgubWF4KDFlLTQsIGQzLm1pbihzaW0ucHRzLCBkID0+IGQudmcpIC8gMiksIHkyOiBzaW0udnRvdWNoICogMiwgZmlsbDogXCIjMmNhMDJjXCIsIGZpbGxPcGFjaXR5OiAwLjEwfSksXG4gICAgICBQbG90LnJ1bGVYKFswXSwge3N0cm9rZTogXCIjOTk5XCIsIHN0cm9rZURhc2hhcnJheTogXCI0LDNcIn0pLFxuICAgICAgUGxvdC5ydWxlWShbc2ltLnZnVGhyXSwge3N0cm9rZTogXCIjZDYyNzI4XCIsIHN0cm9rZURhc2hhcnJheTogXCI1LDNcIn0pLFxuICAgICAgUGxvdC5saW5lKHNpbS5wdHMsIHt4OiBcImRtbVwiLCB5OiBcInZnXCIsIHN0cm9rZTogXCIjMWY3N2I0XCIsIHN0cm9rZVdpZHRoOiAyfSksXG4gICAgICBQbG90LnJ1bGVYKFtwcm9iZV0sIHtzdHJva2U6IFwiIzMzM1wiLCBzdHJva2VXaWR0aDogMS41fSksXG4gICAgICBQbG90LmRvdChbe3g6IHByb2JlLCB5OiBzaW0udm5vd31dLCB7eDogXCJ4XCIsIHk6IFwieVwiLCBmaWxsOiBzaW0ub24gPyBcIiMyY2EwMmNcIiA6IFwiIzg4OFwiLCByOiA1fSlcbiAgICBdXG4gIH0pO1xuICBjb25zdCBsZWQgPSBodG1sYDxzcGFuIGNsYXNzPVwid2JwLWxlZFwiIHN0eWxlPVwiYmFja2dyb3VuZDoke3NpbS5vbiA/IFwiI2ZmM2IzMFwiIDogXCIjM2EwYTA4XCJ9XCI+PC9zcGFuPmA7XG4gIGNvbnN0IGluZm8gPSBodG1sYDxkaXYgY2xhc3M9XCJ3YnAtcmVhZG91dFwiPiR7bGVkfUxFRCAke3NpbS5vbiA/IFwib25cIiA6IFwib2ZmXCJ9IMK3XG4gICAgdG9uZSAke3NpbS5vbiA/IE1hdGgucm91bmQoc2ltLmYpICsgXCIgSHpcIiA6IFwic2lsZW50XCJ9IMK3XG4gICAgZGV0ZWN0b3IgJHtzaW0uZG5vdy50b0ZpeGVkKDIpfSBWIMK3XG4gICAgZ2F0ZSAke3NpbS52bm93IDwgMC4xID8gKHNpbS52bm93ICogMTAwMCkudG9GaXhlZCgxKSArIFwiIMK1VlwiIDogc2ltLnZub3cudG9GaXhlZCgyKSArIFwiIG1WXCJ9PGJyPlxuICAgIGxpdmUgY29yZSAke3NpbS52d2lyZS50b0ZpeGVkKDIpfSBWIHBlYWsgwrcgdGlwIG9uIGxpdmUgY29yZSAke3NpbS52dG91Y2gudG9GaXhlZCgxKX0gbVYgwrdcbiAgICBkZWFkIHNlY3Rpb24gJHsoMjAgKiBNYXRoLmxvZzEwKHNpbS5WRCkpLnRvRml4ZWQoMSl9IGRCIMK3IGJyZWFrIGF0ICR7c2ltLnhiLnRvRml4ZWQoMil9IG08L2Rpdj5gO1xuICByZXR1cm4gaHRtbGA8ZGl2PiR7cGxvdH0ke2luZm99PC9kaXY+YDtcbn1cbiJ9LHsibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtMTQiLCJpbmxpbmUiOmZhbHNlLCJzb3VyY2UiOiJhdWRpbyA9IHtcbiAgY29uc3QgQUMgPSB3aW5kb3cuQXVkaW9Db250ZXh0IHx8IHdpbmRvdy53ZWJraXRBdWRpb0NvbnRleHQ7XG4gIGNvbnN0IGN0eCA9IG5ldyBBQygpO1xuICBjb25zdCBvc2MgPSBjdHguY3JlYXRlT3NjaWxsYXRvcigpOyBvc2MudHlwZSA9IFwic3F1YXJlXCI7XG4gIGNvbnN0IGxwID0gY3R4LmNyZWF0ZUJpcXVhZEZpbHRlcigpOyBscC50eXBlID0gXCJsb3dwYXNzXCI7IGxwLmZyZXF1ZW5jeS52YWx1ZSA9IDQwMDA7XG4gIGNvbnN0IGcgPSBjdHguY3JlYXRlR2FpbigpOyBnLmdhaW4udmFsdWUgPSAwO1xuICBvc2MuY29ubmVjdChscCkuY29ubmVjdChnKS5jb25uZWN0KGN0eC5kZXN0aW5hdGlvbik7IG9zYy5zdGFydCgpO1xuICBpbnZhbGlkYXRpb24udGhlbigoKSA9PiBjdHguY2xvc2UoKSk7XG4gIHJldHVybiB7Y3R4LCBvc2MsIGd9O1xufVxuIn0seyJtZXRob2ROYW1lIjoiaW50ZXJwcmV0IiwiY2VsbE5hbWUiOiJvanMtY2VsbC0xNSIsImlubGluZSI6ZmFsc2UsInNvdXJjZSI6InRvbmVDb250cm9sID0ge1xuICBpZiAobGlzdGVuICYmIGF1ZGlvLmN0eC5zdGF0ZSAhPT0gXCJydW5uaW5nXCIpIGF3YWl0IGF1ZGlvLmN0eC5yZXN1bWUoKTtcbiAgY29uc3QgdCA9IGF1ZGlvLmN0eC5jdXJyZW50VGltZTtcbiAgYXVkaW8ub3NjLmZyZXF1ZW5jeS5zZXRUYXJnZXRBdFRpbWUoc2ltLmYsIHQsIDAuMDIpO1xuICBhdWRpby5nLmdhaW4uc2V0VGFyZ2V0QXRUaW1lKGxpc3RlbiAmJiBzaW0ub24gPyAwLjA1IDogMCwgdCwgMC4wMik7XG4gIHJldHVybiBodG1sYDxzcGFuPjwvc3Bhbj5gO1xufVxuIn0seyJtZXRob2ROYW1lIjoiaW50ZXJwcmV0UXVpZXQiLCJzb3VyY2UiOiJzaGlueUlucHV0KCdMJykifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXRRdWlldCIsInNvdXJjZSI6InNoaW55SW5wdXQoJ3hiRnJhYycpIn0seyJtZXRob2ROYW1lIjoiaW50ZXJwcmV0UXVpZXQiLCJzb3VyY2UiOiJzaGlueUlucHV0KCdtb2RlJykifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXRRdWlldCIsInNvdXJjZSI6InNoaW55SW5wdXQoJ0NnJykifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXRRdWlldCIsInNvdXJjZSI6InNoaW55SW5wdXQoJ0NwJykifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXRRdWlldCIsInNvdXJjZSI6InNoaW55SW5wdXQoJ2htbScpIn0seyJtZXRob2ROYW1lIjoiaW50ZXJwcmV0UXVpZXQiLCJzb3VyY2UiOiJzaGlueUlucHV0KCd0aHInKSJ9LHsibWV0aG9kTmFtZSI6ImludGVycHJldFF1aWV0Iiwic291cmNlIjoic2hpbnlJbnB1dCgncHJvYmUnKSJ9LHsibWV0aG9kTmFtZSI6ImludGVycHJldFF1aWV0Iiwic291cmNlIjoic2hpbnlJbnB1dCgnbGlzdGVuJykifV19
+</script>
+<script type="module">
+if (window.location.protocol === "file:") { alert("The OJS runtime does not work with file:// URLs. Please use a web server to view this document."); }
+window._ojs.paths.runtimeToDoc = "../../electronics/wire-break-probe-1";
+window._ojs.paths.runtimeToRoot = "../..";
+window._ojs.paths.docToRoot = "../..";
+window._ojs.selfContained = false;
+window._ojs.runtime.interpretFromScriptTags();
+</script>
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+        const codeEl = trigger.previousElementSibling.cloneNode(true);
+        for (const childEl of codeEl.children) {
+          if (isCodeAnnotation(childEl)) {
+            childEl.remove();
+          }
+        }
+        return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/paulmilne\.github\.io");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

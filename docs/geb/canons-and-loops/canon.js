@@ -67,6 +67,7 @@ export function mount(host) {
     });
   }
   function draw() {
+    playId++; b1.style.borderColor = "#d6dbe2"; b1.style.boxShadow = "none";
     pb.forEach(([b, s]) => (b.style.cssText = chip(s.form === st.form && s.k === st.k && s.delay === st.delay)));
     labs[1].textContent = `Shift (semitones): ${st.k > 0 ? "+" : ""}${st.k}`; labs[2].textContent = `Delay (beats): ${st.delay}`; labs[3].textContent = `Tempo: ${st.tempo} beats a minute`;
     const v1 = THEME.ev, v2 = voice2();
@@ -75,16 +76,41 @@ export function mount(host) {
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.innerHTML = "";
     for (let p = Math.ceil(pmin); p <= pmax; p++) if (((p % 12) + 12) % 12 === 0) { line(svg, 30, Y(p), W - 10, Y(p), "#dde3ea"); text(svg, 26, Y(p) + 4, p === 0 ? "C4" : `C${4 + p / 12}`, "end"); }
     for (let t = 0; t <= tmax; t += 4) { line(svg, X(t), 8, X(t), H - 18, "#eef1f5"); text(svg, X(t), H - 4, String(t), "middle"); }
-    const bar = (e, c) => { const r = document.createElementNS(NS, "rect"); Object.entries({ x: X(e.t), y: Y(e.p) - 4, width: Math.max(2, X(e.t + e.d) - X(e.t) - 1.5), height: 8, rx: 2, fill: c, opacity: .85 }).forEach(([k, v]) => r.setAttribute(k, v)); svg.appendChild(r); };
-    v1.forEach((e) => bar(e, C1)); v2.forEach((e) => bar(e, C2));
-    info.innerHTML = `<b style="color:${C1}">■</b> theme &nbsp; <b style="color:${C2}">■</b> second voice: ${FORMS[st.form].name.toLowerCase()}`;
+    const bar = (e, c) => { const r = document.createElementNS(NS, "rect"); Object.entries({ x: X(e.t), y: Y(e.p) - 4, width: Math.max(2, X(e.t + e.d) - X(e.t) - 1.5), height: 8, rx: 2, fill: c, opacity: .85 }).forEach(([k, v]) => r.setAttribute(k, v)); svg.appendChild(r); return r; };
+    bars = [v1.map((e) => [e, bar(e, C1)]), v2.map((e) => [e, bar(e, C2)])];
+    head = document.createElementNS(NS, "line"); Object.entries({ x1: 0, x2: 0, y1: 8, y2: H - 18, stroke: "#333", "stroke-width": 1.5, opacity: 0 }).forEach(([k, v]) => head.setAttribute(k, v)); svg.appendChild(head);
+    Xs = X;
+    info.innerHTML = "";
+    lamp1 = lamp(C1, "theme"); lamp2 = lamp(C2, `second voice: ${FORMS[st.form].name.toLowerCase()}`); info.append(lamp1, lamp2);
+  }
+  let bars = [[], []], head = null, Xs = null, lamp1 = null, lamp2 = null, playId = 0;
+  function lamp(c, t) { const s = el("span", "display:inline-flex;align-items:center;gap:.3rem;margin-right:.7rem;padding:.05rem .45rem;border-radius:999px;transition:background .08s"); s.innerHTML = `<b style="color:${c}">■</b> ${t}`; s.dataset.c = c; return s; }
+  function light(l, on) { if (!l) return; l.style.background = on ? l.dataset.c : "transparent"; l.style.color = on ? "#fff" : ""; l.firstChild.style.color = on ? "#fff" : l.dataset.c; }
+  function show(beat, alone) {
+    // which voice is sounding at this beat: light its label, its notes and the panel border
+    const on = [0, 1].map((v) => (v === 1 && alone) ? false : bars[v].some(([e]) => beat >= e.t && beat < e.t + e.d));
+    [0, 1].forEach((v) => bars[v].forEach(([e, r]) => { const a = !(v === 1 && alone) && beat >= e.t && beat < e.t + e.d; r.setAttribute("opacity", beat < 0 ? .85 : a ? 1 : .35); r.setAttribute("stroke", a ? "#111" : "none"); }));
+    light(lamp1, on[0]); light(lamp2, on[1]);
+    b1.style.borderColor = on[0] ? C1 : on[1] ? C2 : "#d6dbe2";
+    b1.style.boxShadow = on[0] && on[1] ? `0 0 0 3px ${C2}` : on[0] || on[1] ? `0 0 0 1px ${on[0] ? C1 : C2}` : "none";
+    if (head) { head.setAttribute("opacity", beat < 0 ? 0 : .7); if (beat >= 0) { head.setAttribute("x1", Xs(beat)); head.setAttribute("x2", Xs(beat)); } }
   }
   function playCanon(alone = false) {
     const ac = audio(), spb = 60 / st.tempo, t0 = ac.currentTime + 0.1;
     THEME.ev.forEach((e) => note(ac, hz(e.p), t0 + e.t * spb, e.d * spb, 0.16, -0.4));
     if (!alone) voice2().forEach((e) => note(ac, hz(e.p), t0 + e.t * spb, e.d * spb, 0.14, 0.4, "sine"));
+    const end = Math.max(...[...bars[0], ...(alone ? [] : bars[1])].map(([e]) => e.t + e.d));
+    const id = ++playId;
+    const tick = () => {
+      if (id !== playId) return;
+      const beat = (ac.currentTime - t0) / spb;
+      if (beat > end) { show(-1); return; }
+      show(beat, alone); requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
   }
   draw();
+  host.__show = (beat, alone) => show(beat, alone);
 
   // ---- Shepard scale
   const b2 = box(wrap, "The endlessly rising scale (Shepard tones)");
@@ -110,6 +136,8 @@ export function mount(host) {
   function shepard(dir) {
     timers.forEach(clearTimeout); timers = [];
     const ac = audio(), dt = 0.32, t0 = ac.currentTime + 0.1;
+    b2.style.borderColor = C1; b2.style.boxShadow = `0 0 0 1px ${C1}`;
+    timers.push(setTimeout(() => { b2.style.borderColor = "#d6dbe2"; b2.style.boxShadow = "none"; }, (0.1 + 36 * dt) * 1000));
     for (let s = 0; s < 36; s++) {
       const step = dir * s, sc = ((step % 12) + 12) % 12;
       for (let o = 0; o < OCT; o++) { const f = base * 2 ** (o + sc / 12); note(ac, f, t0 + s * dt, dt * 0.95, 0.09 * amp(f), 0, "sine"); }
@@ -120,7 +148,7 @@ export function mount(host) {
 
 function slider(min, max, step) { const r = document.createElement("input"); Object.assign(r, { type: "range", min, max, step }); r.style.width = "100%"; return r; }
 function labelled(parent, t, input) { const l = el("label", "display:flex;flex-direction:column;gap:.1rem"); const s = el("span", "", t); l.append(s, input); parent.appendChild(l); return s; }
-function box(parent, title) { const b = el("div", "border:1px solid #d6dbe2;border-radius:8px;padding:.7rem .9rem;margin:.6rem 0"); b.appendChild(el("div", "font-weight:600;margin-bottom:.4rem", title)); parent.appendChild(b); return b; }
+function box(parent, title) { const b = el("div", "border:2px solid #d6dbe2;border-radius:8px;padding:.7rem .9rem;margin:.6rem 0;transition:border-color .08s,box-shadow .08s"); b.appendChild(el("div", "font-weight:600;margin-bottom:.4rem", title)); parent.appendChild(b); return b; }
 function el(tag, css = "", t) { const e = document.createElement(tag); if (css) e.style.cssText = css; if (t !== undefined) e.textContent = t; return e; }
 function button(t, f) { const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.onclick = f; b.style.cssText = chip(false); return b; }
 function chip(on) { return `font:inherit;font-size:.8rem;padding:.18rem .6rem;border-radius:999px;cursor:pointer;border:1px solid ${on ? C1 : "#ccc"};background:${on ? C1 : "#fff"};color:${on ? "#fff" : "inherit"}`; }

@@ -1,0 +1,1456 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.7.29">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Paul Milne">
+<meta name="dcterms.date" content="2026-12-06">
+<meta name="description" content="The last part of the Cossor 501AC series wires the ESP32 from Part 4 to measure the raw HT, the heater voltage, the mains transformer’s winding temperature, the cabinet air, the output valve’s glass and the AGC line, and logs them in Home Assistant. Each measurement answers a question the earlier parts left open: is there a switch-on surge on the reservoir capacitor, how hot does the scorched transformer run, how fast is its insulation ageing, did the LED lamps change the heater voltage, and how does medium-wave reception change from day to night. With a switch-on model, a two-node thermal model and its eigenvalues, a fitting method checked on synthetic data, and Montsinger’s ageing rule.">
+
+<title>Inside a 1950 Cossor Melody Maker 501AC, Part 5 – math-blog</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+/* CSS for citations */
+div.csl-bib-body { }
+div.csl-entry {
+  clear: both;
+  margin-bottom: 0em;
+}
+.hanging-indent div.csl-entry {
+  margin-left:2em;
+  text-indent:-2em;
+}
+div.csl-left-margin {
+  min-width:2em;
+  float:left;
+}
+div.csl-right-inline {
+  margin-left:2em;
+  padding-left:1em;
+}
+div.csl-indent {
+  margin-left: 2em;
+}</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-0815c480559380816a4d1ea211a47e91.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-c1fac2584b48ed01fb6e278e36375074.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script type="module" src="../../site_libs/quarto-ojs/quarto-ojs-runtime.js"></script>
+<link href="../../site_libs/quarto-ojs/quarto-ojs.css" rel="stylesheet">
+<script data-goatcounter="https://pmilne.goatcounter.com/count" async="" src="//gc.zgo.at/count.js"></script>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN") {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content="Inside a 1950 Cossor Melody Maker 501AC, Part 5 – math-blog">
+<meta property="og:description" content="The last part of the Cossor 501AC series wires the ESP32 from Part 4 to measure the raw HT, the heater voltage, the mains transformer’s winding temperature, the cabinet air, the output valve’s glass and the AGC line, and logs them in Home Assistant. Each measurement answers a question the earlier parts left open: is there a switch-on surge on the reservoir capacitor, how hot does the scorched transformer run, how fast is its insulation ageing, did the LED lamps change the heater voltage, and how does medium-wave reception change from day to night. With a switch-on model, a two-node thermal model and its eigenvalues, a fitting method checked on synthetic data, and Montsinger’s ageing rule.">
+<meta property="og:image" content="https://paulmilne.github.io/electronics/cossor-501ac-5/sensors.svg">
+<meta property="og:site_name" content="math-blog">
+<meta name="twitter:title" content="Inside a 1950 Cossor Melody Maker 501AC, Part 5 – math-blog">
+<meta name="twitter:description" content="The last part of the Cossor 501AC series wires the ESP32 from Part 4 to measure the raw HT, the heater voltage, the mains transformer’s winding temperature, the cabinet air, the output valve’s glass and the AGC line, and logs them in Home Assistant. Each measurement answers a question the earlier parts left open: is there a switch-on surge on the reservoir capacitor, how hot does the scorched transformer run, how fast is its insulation ageing, did the LED lamps change the heater voltage, and how does medium-wave reception change from day to night. With a switch-on model, a two-node thermal model and its eigenvalues, a fitting method checked on synthetic data, and Montsinger’s ageing rule.">
+<meta name="twitter:image" content="https://paulmilne.github.io/electronics/cossor-501ac-5/sensors.svg">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+
+<body class="nav-fixed quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top quarto-banner">
+    <nav class="navbar navbar-expand-xl " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">math-blog</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../index.html"> 
+<span class="menu-text">Posts</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../explainers/index.html"> 
+<span class="menu-text">Explainers</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../papers/index.html"> 
+<span class="menu-text">Papers</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-maths" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Maths</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-maths">    
+        <li>
+    <a class="dropdown-item" href="../../maths/index.html">
+ <span class="dropdown-text">Group Theory</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../probability/index.html">
+ <span class="dropdown-text">Probability</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../geb/index.html">
+ <span class="dropdown-text">GEB</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../intelligence/index.html">
+ <span class="dropdown-text">Intelligence</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../information/index.html">
+ <span class="dropdown-text">Information</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../complexity/index.html">
+ <span class="dropdown-text">Complexity</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-physics--space" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Physics &amp; Space</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-physics--space">    
+        <li>
+    <a class="dropdown-item" href="../../cosmology/index.html">
+ <span class="dropdown-text">Cosmology</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../astronomy/index.html">
+ <span class="dropdown-text">Astronomy</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../space/index.html">
+ <span class="dropdown-text">Space</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../mechanics/index.html">
+ <span class="dropdown-text">Mechanics</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../sailing/index.html">
+ <span class="dropdown-text">Sailing</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-engineering" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Engineering</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-engineering">    
+        <li>
+    <a class="dropdown-item" href="../../electronics/index.html">
+ <span class="dropdown-text">Electronics</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../ai/index.html">
+ <span class="dropdown-text">AI</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../../economics/index.html"> 
+<span class="menu-text">Economics</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../world/index.html"> 
+<span class="menu-text">World</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../sci-fi/index.html"> 
+<span class="menu-text">Sci-Fi</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../advent/index.html"> 
+<span class="menu-text">Advent</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../about.html"> 
+<span class="menu-text">About</span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://www.linkedin.com/in/paulmilne/"> <i class="bi bi-linkedin" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/paulmilne"> <i class="bi bi-github" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<header id="title-block-header" class="quarto-title-block default page-columns page-full">
+  <div class="quarto-title-banner page-columns page-full">
+    <div class="quarto-title column-body">
+      <h1 class="title">Inside a 1950 Cossor Melody Maker 501AC, Part 5</h1>
+            <p class="subtitle lead">Telemetry: making the set report its own HT, heater voltage, temperatures and signal strength, and what the numbers say about the transformer’s life</p>
+                  <div>
+        <div class="description">
+          The last part of the Cossor 501AC series wires the ESP32 from Part 4 to measure the raw HT, the heater voltage, the mains transformer’s winding temperature, the cabinet air, the output valve’s glass and the AGC line, and logs them in Home Assistant. Each measurement answers a question the earlier parts left open: is there a switch-on surge on the reservoir capacitor, how hot does the scorched transformer run, how fast is its insulation ageing, did the LED lamps change the heater voltage, and how does medium-wave reception change from day to night. With a switch-on model, a two-node thermal model and its eigenvalues, a fitting method checked on synthetic data, and Montsinger’s ageing rule.
+        </div>
+      </div>
+                          <div class="quarto-categories">
+                <div class="quarto-category">electronics</div>
+                <div class="quarto-category">radio</div>
+                <div class="quarto-category">valves</div>
+                <div class="quarto-category">restoration</div>
+                <div class="quarto-category">esp32</div>
+                <div class="quarto-category">home-assistant</div>
+                <div class="quarto-category">thermal-modelling</div>
+                <div class="quarto-category">crystal-set-to-superhet</div>
+              </div>
+                  </div>
+  </div>
+    
+  
+  <div class="quarto-title-meta">
+
+      <div>
+      <div class="quarto-title-meta-heading">Author</div>
+      <div class="quarto-title-meta-contents">
+               <p>Paul Milne </p>
+            </div>
+    </div>
+      
+      <div>
+      <div class="quarto-title-meta-heading">Published</div>
+      <div class="quarto-title-meta-contents">
+        <p class="date">December 6, 2026</p>
+      </div>
+    </div>
+    
+      
+    </div>
+    
+  
+  </header><div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#what-to-measure" id="toc-what-to-measure" class="nav-link active" data-scroll-target="#what-to-measure">What to measure</a></li>
+  <li><a href="#measuring-safely" id="toc-measuring-safely" class="nav-link" data-scroll-target="#measuring-safely">Measuring safely</a>
+  <ul class="collapse">
+  <li><a href="#the-ht-divider" id="toc-the-ht-divider" class="nav-link" data-scroll-target="#the-ht-divider">The HT divider</a></li>
+  <li><a href="#the-heater-voltage" id="toc-the-heater-voltage" class="nav-link" data-scroll-target="#the-heater-voltage">The heater voltage</a></li>
+  </ul></li>
+  <li><a href="#logging" id="toc-logging" class="nav-link" data-scroll-target="#logging">Logging</a></li>
+  <li><a href="#experiment-1-the-switch-on-surge" id="toc-experiment-1-the-switch-on-surge" class="nav-link" data-scroll-target="#experiment-1-the-switch-on-surge">Experiment 1: the switch-on surge</a>
+  <ul class="collapse">
+  <li><a href="#why-there-might-be-one" id="toc-why-there-might-be-one" class="nav-link" data-scroll-target="#why-there-might-be-one">Why there might be one</a></li>
+  <li><a href="#a-model" id="toc-a-model" class="nav-link" data-scroll-target="#a-model">A model</a></li>
+  </ul></li>
+  <li><a href="#experiment-2-how-hot-the-transformer-runs" id="toc-experiment-2-how-hot-the-transformer-runs" class="nav-link" data-scroll-target="#experiment-2-how-hot-the-transformer-runs">Experiment 2: how hot the transformer runs</a>
+  <ul class="collapse">
+  <li><a href="#a-two-node-model" id="toc-a-two-node-model" class="nav-link" data-scroll-target="#a-two-node-model">A two-node model</a></li>
+  <li><a href="#fitting-it-to-a-log-and-what-the-data-can-and-cant-tell-you" id="toc-fitting-it-to-a-log-and-what-the-data-can-and-cant-tell-you" class="nav-link" data-scroll-target="#fitting-it-to-a-log-and-what-the-data-can-and-cant-tell-you">Fitting it to a log, and what the data can and can’t tell you</a></li>
+  </ul></li>
+  <li><a href="#experiment-3-how-fast-the-insulation-is-ageing" id="toc-experiment-3-how-fast-the-insulation-is-ageing" class="nav-link" data-scroll-target="#experiment-3-how-fast-the-insulation-is-ageing">Experiment 3: how fast the insulation is ageing</a></li>
+  <li><a href="#experiment-4-what-the-led-lamps-changed" id="toc-experiment-4-what-the-led-lamps-changed" class="nav-link" data-scroll-target="#experiment-4-what-the-led-lamps-changed">Experiment 4: what the LED lamps changed</a></li>
+  <li><a href="#experiment-5-the-radio-as-a-propagation-logger" id="toc-experiment-5-the-radio-as-a-propagation-logger" class="nav-link" data-scroll-target="#experiment-5-the-radio-as-a-propagation-logger">Experiment 5: the radio as a propagation logger</a></li>
+  <li><a href="#what-the-series-has-built" id="toc-what-the-series-has-built" class="nav-link" data-scroll-target="#what-the-series-has-built">What the series has built</a></li>
+  <li><a href="#reproducing-this" id="toc-reproducing-this" class="nav-link" data-scroll-target="#reproducing-this">Reproducing this</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content quarto-banner-title-block" id="quarto-document-content">
+
+
+
+
+
+<p>The first four parts of this series left several questions that only measurement can settle. <a href="../../electronics/cossor-501ac-2/index.html">Part 2</a> chose 450 V capacitors without knowing what C31 sees at switch-on. <a href="../../electronics/cossor-501ac-4/index.html">Part 4</a> chose a thermal cut-off on the assumption that the transformer’s winding surface stays below about 75 °C. The LED lamps should have raised the heater voltage, but by how much? And the scorched wrapping on T2 raises the question every owner of an old set asks: how long has it got?</p>
+<p>This part turns the ESP32 from Part 4 into a data logger. It adds five measurements to the AGC voltage the magic eye already reads, sends everything to Home Assistant over Wi-Fi, and sets out a model for each experiment, so the logs have something to be tested against.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>The hardware in this part isn’t built yet. The models use assumed parameters, which are stated wherever they appear. The fitting method is demonstrated on synthetic data, generated from those assumptions and clearly labelled as such. The measured results will replace them.</p>
+</div>
+</div>
+<!-- Space for the build, and the first real warm-up log. -->
+<section id="what-to-measure" class="level2">
+<h2 class="anchored" data-anchor-id="what-to-measure">What to measure</h2>
+<div id="tbl-measure" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-measure-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;1: The measurements.
+</figcaption>
+<div aria-describedby="tbl-measure-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Sensor</th>
+<th>Where</th>
+<th>Question it answers</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Raw HT</td>
+<td>Divider into ADC</td>
+<td>C31</td>
+<td>Is there a switch-on surge?</td>
+</tr>
+<tr class="even">
+<td>Heater voltage</td>
+<td>Divider into ADC, RMS in firmware</td>
+<td>Heater winding</td>
+<td>What did the LED lamps change?</td>
+</tr>
+<tr class="odd">
+<td>T2 winding surface</td>
+<td>DS18B20</td>
+<td>Under T2’s outer wrap</td>
+<td>How hot, how fast ageing, right cut-off?</td>
+</tr>
+<tr class="even">
+<td>Cabinet air</td>
+<td>DS18B20</td>
+<td>Top of the cabinet</td>
+<td>Is the cabinet safe for the Pi and supply?</td>
+</tr>
+<tr class="odd">
+<td>Room</td>
+<td>DS18B20</td>
+<td>Outside the back</td>
+<td>The reference for every temperature rise</td>
+</tr>
+<tr class="even">
+<td>7C5 glass</td>
+<td>K thermocouple, MAX31855</td>
+<td>Output valve envelope</td>
+<td>How hot is the hottest valve?</td>
+</tr>
+<tr class="odd">
+<td>AGC</td>
+<td>Part 4’s buffer</td>
+<td>C17</td>
+<td>Signal strength, day and night</td>
+</tr>
+<tr class="even">
+<td>Mains power</td>
+<td>Power-metering plug</td>
+<td>Mains lead</td>
+<td>Total heat input</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p>The DS18B20 reads from −55 to +125 °C, to ±0.5 °C between −10 and +85 °C <span class="citation" data-cites="ds18b20">(<a href="#ref-ds18b20" role="doc-biblioref">Analog Devices n.d.a</a>)</span>. That range covers the transformer, the air and the room. A valve envelope can run hotter than 125 °C, so the 7C5 gets a K-type thermocouple and a MAX31855 converter, which resolves 0.25 °C and is accurate to ±2 °C over the range that matters here <span class="citation" data-cites="max31855">(<a href="#ref-max31855" role="doc-biblioref">Analog Devices n.d.b</a>)</span>. ESPHome supports both <span class="citation" data-cites="esphome-dallas esphome-max31855">(<a href="#ref-esphome-dallas" role="doc-biblioref">ESPHome n.d.d</a>, <a href="#ref-esphome-max31855" role="doc-biblioref">n.d.e</a>)</span>. The three DS18B20s share one 1-Wire bus with a 4.7 kΩ pull-up <span class="citation" data-cites="esphome-onewire">(<a href="#ref-esphome-onewire" role="doc-biblioref">ESPHome n.d.a</a>)</span>.</p>
+<div id="fig-sensors" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-sensors-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="sensors.svg" class="img-fluid figure-img" style="width:100.0%">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-sensors-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;1: Sensor connections. The ESP32-S3 is the one from Part 4. All values are mine.
+</figcaption>
+</figure>
+</div>
+</section>
+<section id="measuring-safely" class="level2">
+<h2 class="anchored" data-anchor-id="measuring-safely">Measuring safely</h2>
+<p>The ESP32’s ground is the chassis, and on this set the chassis is the HT negative: the HT winding’s centre tap is connected to it. So the HT can be measured with a plain resistive divider, with no isolation amplifier. The isolation that matters is already in place. T2 separates the chassis from the mains, the IRM-10-5 from Part 4 separates the 5 V rail, and the data leaves the cabinet by Wi-Fi. No wire carries a measurement out of the set.</p>
+<section id="the-ht-divider" class="level3">
+<h3 class="anchored" data-anchor-id="the-ht-divider">The HT divider</h3>
+<p>Three 1 MΩ resistors in series feed 16 kΩ to the chassis:</p>
+<p><span class="math display">\[
+\frac{V_{\text{HT}}}{V_{\text{ADC}}} = \frac{3\,\text{M}\Omega + 16\,\text{k}\Omega}{16\,\text{k}\Omega} = 188.5 .
+\]</span></p>
+<p>That puts 280 V at 1.49 V on the pin, and the full scale is about 580 V. Three details make it safe:</p>
+<ul>
+<li><strong>Low load.</strong> The divider draws 93 µA, which is nothing to the HT.</li>
+<li><strong>Shared voltage.</strong> Splitting the top into three resistors keeps each one under 100 V, well inside an ordinary resistor’s voltage rating.</li>
+<li><strong>Protection.</strong> R9 and the BAT54S clamp the pin between ground and 3.3 V if anything fails. C4 averages the 100 Hz ripple with a 16 ms time constant, which is fast enough for a surge lasting seconds.</li>
+</ul>
+</section>
+<section id="the-heater-voltage" class="level3">
+<h3 class="anchored" data-anchor-id="the-heater-voltage">The heater voltage</h3>
+<p>The heater winding carries 6.3 V AC, and the ADC measures relative to the chassis. If neither end of the winding is connected to the chassis (the redrawn schematic shows no connection), R10 and R11 make an artificial centre tap. Each end of the winding then sits 3.15 V rms from the chassis. The two 100 Ω resistors dissipate 0.1 W each.</p>
+<p>R12–R14 scale one end by 0.25 and centre it on 1.24 V, so the pin swings ±1.11 V around that point. ESPHome’s <code>ct_clamp</code> sensor turns those samples into an AC reading over a set sample window <span class="citation" data-cites="esphome-ctclamp">(<a href="#ref-esphome-ctclamp" role="doc-biblioref">ESPHome n.d.c</a>)</span>, and multiplying by 8 gives the whole winding. ESP32 ADC readings are calibrated in firmware, but the usable range varies from chip to chip <span class="citation" data-cites="esphome-adc">(<a href="#ref-esphome-adc" role="doc-biblioref">ESPHome n.d.b</a>)</span>. So check every voltage channel once against a meter, using a true-RMS meter for the heater, and trim the multiplier.</p>
+</section>
+</section>
+<section id="logging" class="level2">
+<h2 class="anchored" data-anchor-id="logging">Logging</h2>
+<p>ESPHome sends every sensor to Home Assistant. The HT is sampled every 100 ms and averaged over one second, which is enough to see a surge that lasts seconds. The temperatures update every 10 s. Home Assistant’s history can be exported as CSV, and <code>thermal.py</code> reads that export directly.</p>
+</section>
+<section id="experiment-1-the-switch-on-surge" class="level2">
+<h2 class="anchored" data-anchor-id="experiment-1-the-switch-on-surge">Experiment 1: the switch-on surge</h2>
+<section id="why-there-might-be-one" class="level3">
+<h3 class="anchored" data-anchor-id="why-there-might-be-one">Why there might be one</h3>
+<p>When the set is switched on, the valve heaters take several seconds to bring their cathodes up to emitting temperature. All five valves here are indirectly heated, but they don’t warm at the same rate. If the 7Y4 starts conducting before the other valves draw current, C31 charges towards the peak of the HT winding with almost no load. Part 2’s mains model puts that peak at 392 V, against 280 V in normal running. If the loads come up first, there is no surge.</p>
+</section>
+<section id="a-model" class="level3">
+<h3 class="anchored" data-anchor-id="a-model">A model</h3>
+<p>Let <span class="math inline">\(e_r(t)\)</span> and <span class="math inline">\(e_l(t)\)</span> be the emission of the rectifier and of the other valves, each rising smoothly from 0 to 1. A logistic curve with onset <span class="math inline">\(t_0\)</span> and width <span class="math inline">\(w\)</span> is enough:</p>
+<p><span class="math display">\[
+e(t) = \frac{1}{1 + e^{-(t-t_0)/w}} .
+\]</span></p>
+<p>Treat the rectifier as a conductance <span class="math inline">\(g_r e_r\)</span> charging C31 towards the peak, and the set as a load <span class="math inline">\(G_l e_l\)</span>:</p>
+<p><span class="math display">\[
+C_{31}\frac{dV}{dt} = g_r\,e_r(t)\,\bigl(V_{\text{pk}} - V\bigr)^{+} - G_l\,e_l(t)\,V .
+\]</span></p>
+<p>In the steady state <span class="math inline">\(V = V_{\text{pk}}/(1 + G_l/g_r)\)</span>. The service sheet’s 58 mA at 280 V fixes <span class="math inline">\(G_l\)</span>, and <span class="math inline">\(G_l/g_r = 0.4\)</span> makes the steady state 392/1.4 = 280 V, matching the sheet. Only the two onset times are unknown, and the logger will measure them.</p>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb1" data-startfrom="154" data-source-offset="-0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 153;"><span id="cb1-154"><a href="#cb1-154" aria-hidden="true" tabindex="-1"></a>viewof tRect <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="dv">2</span><span class="op">,</span> <span class="dv">30</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="dv">12</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="fl">0.5</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"7Y4 emission onset (s)"</span>})</span>
+<span id="cb1-155"><a href="#cb1-155" aria-hidden="true" tabindex="-1"></a>viewof tLoad <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="dv">2</span><span class="op">,</span> <span class="dv">30</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="dv">15</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="fl">0.5</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"other valves' onset (s)"</span>})</span>
+<span id="cb1-156"><a href="#cb1-156" aria-hidden="true" tabindex="-1"></a>viewof wOn <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="fl">0.5</span><span class="op">,</span> <span class="dv">6</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="dv">2</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="fl">0.5</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"onset width (s)"</span>})</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-1-1" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-1-2" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-1-3" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb2" data-startfrom="159" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 158;"><span id="cb2-159"><a href="#cb2-159" aria-hidden="true" tabindex="-1"></a>surge <span class="op">=</span> {</span>
+<span id="cb2-160"><a href="#cb2-160" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> VPK <span class="op">=</span> <span class="dv">392</span><span class="op">,</span> C <span class="op">=</span> <span class="fl">16e-6</span><span class="op">,</span> GL <span class="op">=</span> <span class="fl">0.058</span> <span class="op">/</span> <span class="dv">280</span><span class="op">,</span> GR <span class="op">=</span> GL <span class="op">/</span> <span class="fl">0.4</span><span class="op">,</span> dt <span class="op">=</span> <span class="fl">0.002</span><span class="op">;</span></span>
+<span id="cb2-161"><a href="#cb2-161" aria-hidden="true" tabindex="-1"></a>  <span class="kw">let</span> v <span class="op">=</span> <span class="dv">0</span><span class="op">,</span> peak <span class="op">=</span> <span class="dv">0</span><span class="op">,</span> tPeak <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
+<span id="cb2-162"><a href="#cb2-162" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> pts <span class="op">=</span> []<span class="op">;</span></span>
+<span id="cb2-163"><a href="#cb2-163" aria-hidden="true" tabindex="-1"></a>  <span class="cf">for</span> (<span class="kw">let</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;=</span> <span class="dv">60</span> <span class="op">/</span> dt<span class="op">;</span> i<span class="op">++</span>) {</span>
+<span id="cb2-164"><a href="#cb2-164" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> t <span class="op">=</span> i <span class="op">*</span> dt<span class="op">;</span></span>
+<span id="cb2-165"><a href="#cb2-165" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> er <span class="op">=</span> <span class="dv">1</span> <span class="op">/</span> (<span class="dv">1</span> <span class="op">+</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">exp</span>(<span class="op">-</span>(t <span class="op">-</span> tRect) <span class="op">/</span> wOn))<span class="op">;</span></span>
+<span id="cb2-166"><a href="#cb2-166" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> el <span class="op">=</span> <span class="dv">1</span> <span class="op">/</span> (<span class="dv">1</span> <span class="op">+</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">exp</span>(<span class="op">-</span>(t <span class="op">-</span> tLoad) <span class="op">/</span> wOn))<span class="op">;</span></span>
+<span id="cb2-167"><a href="#cb2-167" aria-hidden="true" tabindex="-1"></a>    v <span class="op">+=</span> dt <span class="op">*</span> (GR <span class="op">*</span> er <span class="op">*</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">max</span>(VPK <span class="op">-</span> v<span class="op">,</span> <span class="dv">0</span>) <span class="op">-</span> GL <span class="op">*</span> el <span class="op">*</span> v) <span class="op">/</span> C<span class="op">;</span></span>
+<span id="cb2-168"><a href="#cb2-168" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> (v <span class="op">&gt;</span> peak) { peak <span class="op">=</span> v<span class="op">;</span> tPeak <span class="op">=</span> t<span class="op">;</span> }</span>
+<span id="cb2-169"><a href="#cb2-169" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> (i <span class="op">%</span> <span class="dv">50</span> <span class="op">===</span> <span class="dv">0</span>) pts<span class="op">.</span><span class="fu">push</span>({t<span class="op">,</span> v})<span class="op">;</span></span>
+<span id="cb2-170"><a href="#cb2-170" aria-hidden="true" tabindex="-1"></a>  }</span>
+<span id="cb2-171"><a href="#cb2-171" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> {pts<span class="op">,</span> peak<span class="op">,</span> tPeak}<span class="op">;</span></span>
+<span id="cb2-172"><a href="#cb2-172" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div id="ojs-cell-2" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb3" data-startfrom="178" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 177;"><span id="cb3-178"><a href="#cb3-178" aria-hidden="true" tabindex="-1"></a>Plot<span class="op">.</span><span class="fu">plot</span>({</span>
+<span id="cb3-179"><a href="#cb3-179" aria-hidden="true" tabindex="-1"></a>  <span class="dt">width</span><span class="op">:</span> <span class="dv">760</span><span class="op">,</span> <span class="dt">height</span><span class="op">:</span> <span class="dv">280</span><span class="op">,</span> <span class="dt">marginLeft</span><span class="op">:</span> <span class="dv">45</span><span class="op">,</span></span>
+<span id="cb3-180"><a href="#cb3-180" aria-hidden="true" tabindex="-1"></a>  <span class="dt">x</span><span class="op">:</span> {<span class="dt">label</span><span class="op">:</span> <span class="st">"time after switch-on (s)"</span>}<span class="op">,</span> <span class="dt">y</span><span class="op">:</span> {<span class="dt">label</span><span class="op">:</span> <span class="st">"volts on C31"</span><span class="op">,</span> <span class="dt">domain</span><span class="op">:</span> [<span class="dv">0</span><span class="op">,</span> <span class="dv">420</span>]<span class="op">,</span> <span class="dt">grid</span><span class="op">:</span> <span class="kw">true</span>}<span class="op">,</span></span>
+<span id="cb3-181"><a href="#cb3-181" aria-hidden="true" tabindex="-1"></a>  <span class="dt">marks</span><span class="op">:</span> [</span>
+<span id="cb3-182"><a href="#cb3-182" aria-hidden="true" tabindex="-1"></a>    Plot<span class="op">.</span><span class="fu">ruleY</span>([<span class="dv">280</span>]<span class="op">,</span> {<span class="dt">stroke</span><span class="op">:</span> <span class="st">"#888"</span><span class="op">,</span> <span class="dt">strokeDasharray</span><span class="op">:</span> <span class="st">"4,3"</span>})<span class="op">,</span></span>
+<span id="cb3-183"><a href="#cb3-183" aria-hidden="true" tabindex="-1"></a>    Plot<span class="op">.</span><span class="fu">ruleY</span>([<span class="dv">392</span>]<span class="op">,</span> {<span class="dt">stroke</span><span class="op">:</span> <span class="st">"#c1121f"</span><span class="op">,</span> <span class="dt">strokeDasharray</span><span class="op">:</span> <span class="st">"2,3"</span>})<span class="op">,</span></span>
+<span id="cb3-184"><a href="#cb3-184" aria-hidden="true" tabindex="-1"></a>    Plot<span class="op">.</span><span class="fu">line</span>(surge<span class="op">.</span><span class="at">pts</span><span class="op">,</span> {<span class="dt">x</span><span class="op">:</span> <span class="st">"t"</span><span class="op">,</span> <span class="dt">y</span><span class="op">:</span> <span class="st">"v"</span><span class="op">,</span> <span class="dt">stroke</span><span class="op">:</span> <span class="st">"#1d4e89"</span><span class="op">,</span> <span class="dt">strokeWidth</span><span class="op">:</span> <span class="dv">2</span>})<span class="op">,</span></span>
+<span id="cb3-185"><a href="#cb3-185" aria-hidden="true" tabindex="-1"></a>    Plot<span class="op">.</span><span class="fu">text</span>([<span class="vs">`peak </span><span class="sc">${</span>surge<span class="op">.</span><span class="at">peak</span><span class="op">.</span><span class="fu">toFixed</span>(<span class="dv">0</span>)<span class="sc">}</span><span class="vs"> V at </span><span class="sc">${</span>surge<span class="op">.</span><span class="at">tPeak</span><span class="op">.</span><span class="fu">toFixed</span>(<span class="dv">1</span>)<span class="sc">}</span><span class="vs"> s`</span>]<span class="op">,</span> {<span class="dt">frameAnchor</span><span class="op">:</span> <span class="st">"top-right"</span><span class="op">,</span> <span class="dt">dx</span><span class="op">:</span> <span class="op">-</span><span class="dv">8</span><span class="op">,</span> <span class="dt">dy</span><span class="op">:</span> <span class="dv">8</span>})</span>
+<span id="cb3-186"><a href="#cb3-186" aria-hidden="true" tabindex="-1"></a>  ]</span>
+<span id="cb3-187"><a href="#cb3-187" aria-hidden="true" tabindex="-1"></a>})</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div id="fig-surge" class="cell-output cell-output-display quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-surge-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<div id="ojs-cell-3" data-nodetype="expression">
+
+</div>
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-surge-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;2: Modelled raw HT on C31 after switch-on. When the rectifier starts conducting before the other valves, C31 overshoots towards the 392 V peak of the HT winding. The onset times are guesses; the logger measures them.
+</figcaption>
+</figure>
+</div>
+</div>
+<p>With the defaults, a 3 s lead for the rectifier gives a peak of 358 V. An 8 s lead takes it to 389 V, and equal onsets give no overshoot at all. Part 2’s 450 V reservoir capacitors cover even the worst case, so this experiment is about knowing rather than worrying. But it is a clean measurement of something that is otherwise hard to see.</p>
+<!-- Space: the measured switch-on curve, and the fitted onset times. -->
+</section>
+</section>
+<section id="experiment-2-how-hot-the-transformer-runs" class="level2">
+<h2 class="anchored" data-anchor-id="experiment-2-how-hot-the-transformer-runs">Experiment 2: how hot the transformer runs</h2>
+<section id="a-two-node-model" class="level3">
+<h3 class="anchored" data-anchor-id="a-two-node-model">A two-node model</h3>
+<p>Lump the set into two heat stores: the transformer (winding surface temperature <span class="math inline">\(T_t\)</span>, heat capacity <span class="math inline">\(C_t\)</span>) and the cabinet air with everything in it (<span class="math inline">\(T_a\)</span>, <span class="math inline">\(C_a\)</span>). The transformer’s losses <span class="math inline">\(P_t\)</span> heat it, and it passes heat to the air through <span class="math inline">\(R_t\)</span>. The rest of the electrical input, <span class="math inline">\(P_a = P - P_t\)</span>, heats the air directly, and the air loses heat to the room through <span class="math inline">\(R_a\)</span>:</p>
+<p><span class="math display">\[
+\begin{aligned}
+C_t\,\dot T_t &amp;= P_t - \frac{T_t - T_a}{R_t},\\
+C_a\,\dot T_a &amp;= P_a + \frac{T_t - T_a}{R_t} - \frac{T_a - T_r}{R_a}.
+\end{aligned}
+\]</span></p>
+<p>Setting the derivatives to zero gives the steady state:</p>
+<p><span class="math display">\[
+T_a = T_r + P R_a, \qquad T_t = T_a + P_t R_t .
+\]</span></p>
+<p>The cabinet air rises with the total power, and the transformer rises above the air with its own losses only. Subtracting the steady state leaves a linear system <span class="math inline">\(\dot{\mathbf x} = A\mathbf x\)</span> with</p>
+<p><span class="math display">\[
+A = \begin{pmatrix} -\dfrac{1}{R_tC_t} &amp; \dfrac{1}{R_tC_t}\\[2ex] \dfrac{1}{R_tC_a} &amp; -\dfrac{1}{R_tC_a}-\dfrac{1}{R_aC_a}\end{pmatrix}.
+\]</span></p>
+<p>The warm-up is a sum of two exponentials, and their time constants are <span class="math inline">\(-1/\lambda\)</span> for the two eigenvalues of <span class="math inline">\(A\)</span>. They are not the products <span class="math inline">\(R_tC_t\)</span> and <span class="math inline">\(R_aC_a\)</span>, because the two stores are coupled. The eigenvectors say how each mode is shared between the transformer and the air.</p>
+<div id="tbl-assumed" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-assumed-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;2: Assumed parameters. Every one of them is for the logger to replace.
+</figcaption>
+<div aria-describedby="tbl-assumed-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Parameter</th>
+<th>Assumed</th>
+<th>Basis</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><span class="math inline">\(P\)</span></td>
+<td>40 W</td>
+<td>Service sheet consumption <span class="citation" data-cites="brtr-r95">(<a href="#ref-brtr-r95" role="doc-biblioref">British Radio &amp; Television Retailers’ Review n.d.</a>)</span></td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(P_t\)</span></td>
+<td>5 W</td>
+<td>Guess: an eighth of the input lost in T2</td>
+</tr>
+<tr class="odd">
+<td><span class="math inline">\(R_t\)</span></td>
+<td>8 K/W</td>
+<td>Guess</td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(C_t\)</span></td>
+<td>600 J/K</td>
+<td>Guess: about a kilogram of iron and copper</td>
+</tr>
+<tr class="odd">
+<td><span class="math inline">\(R_a\)</span></td>
+<td>0.35 K/W</td>
+<td>Guess</td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(C_a\)</span></td>
+<td>3000 J/K</td>
+<td>Guess: chassis, valves and cabinet</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p>With these values, the steady state is 34 °C in the cabinet and 74 °C on the winding surface in a 20 °C room. The eigenvalues give time constants of 17 and 84 minutes. The simple products give 18 minutes for the air and 80 for the transformer. The coupling shortens the fast mode and stretches the slow one.</p>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb4" data-startfrom="255" data-source-offset="-0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 254;"><span id="cb4-255"><a href="#cb4-255" aria-hidden="true" tabindex="-1"></a>viewof Ptot <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="dv">20</span><span class="op">,</span> <span class="dv">50</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="dv">40</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="dv">1</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"total input P (W)"</span>})</span>
+<span id="cb4-256"><a href="#cb4-256" aria-hidden="true" tabindex="-1"></a>viewof Pt <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="dv">1</span><span class="op">,</span> <span class="dv">15</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="dv">5</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="fl">0.5</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"transformer losses P_t (W)"</span>})</span>
+<span id="cb4-257"><a href="#cb4-257" aria-hidden="true" tabindex="-1"></a>viewof Rt <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="dv">2</span><span class="op">,</span> <span class="dv">20</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="dv">8</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="fl">0.5</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"R_t, winding to air (K/W)"</span>})</span>
+<span id="cb4-258"><a href="#cb4-258" aria-hidden="true" tabindex="-1"></a>viewof Ct <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="dv">100</span><span class="op">,</span> <span class="dv">2000</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="dv">600</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="dv">50</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"C_t (J/K)"</span>})</span>
+<span id="cb4-259"><a href="#cb4-259" aria-hidden="true" tabindex="-1"></a>viewof Ra <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="fl">0.1</span><span class="op">,</span> <span class="dv">1</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="fl">0.35</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="fl">0.01</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"R_a, air to room (K/W)"</span>})</span>
+<span id="cb4-260"><a href="#cb4-260" aria-hidden="true" tabindex="-1"></a>viewof Ca <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="dv">500</span><span class="op">,</span> <span class="dv">10000</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="dv">3000</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="dv">100</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"C_a (J/K)"</span>})</span>
+<span id="cb4-261"><a href="#cb4-261" aria-hidden="true" tabindex="-1"></a>viewof Troom <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="dv">10</span><span class="op">,</span> <span class="dv">35</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="dv">20</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="dv">1</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"room temperature (°C)"</span>})</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-4-1" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-4-2" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-4-3" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-4-4" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-4-5" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-4-6" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-4-7" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb5" data-startfrom="264" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 263;"><span id="cb5-264"><a href="#cb5-264" aria-hidden="true" tabindex="-1"></a>thermal <span class="op">=</span> {</span>
+<span id="cb5-265"><a href="#cb5-265" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> a <span class="op">=</span> <span class="dv">1</span> <span class="op">/</span> (Rt <span class="op">*</span> Ct)<span class="op">,</span> b <span class="op">=</span> <span class="dv">1</span> <span class="op">/</span> (Rt <span class="op">*</span> Ca)<span class="op">,</span> c <span class="op">=</span> <span class="dv">1</span> <span class="op">/</span> (Ra <span class="op">*</span> Ca)<span class="op">;</span></span>
+<span id="cb5-266"><a href="#cb5-266" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> tr <span class="op">=</span> <span class="op">-</span>(a <span class="op">+</span> b <span class="op">+</span> c)<span class="op">,</span> det <span class="op">=</span> a <span class="op">*</span> c<span class="op">;</span></span>
+<span id="cb5-267"><a href="#cb5-267" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> disc <span class="op">=</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">sqrt</span>(tr <span class="op">*</span> tr <span class="op">-</span> <span class="dv">4</span> <span class="op">*</span> det)<span class="op">;</span></span>
+<span id="cb5-268"><a href="#cb5-268" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> tau <span class="op">=</span> [<span class="op">-</span><span class="dv">2</span> <span class="op">/</span> (tr <span class="op">-</span> disc)<span class="op">,</span> <span class="op">-</span><span class="dv">2</span> <span class="op">/</span> (tr <span class="op">+</span> disc)]<span class="op">.</span><span class="fu">map</span>(x <span class="kw">=&gt;</span> x <span class="op">/</span> <span class="dv">60</span>)<span class="op">.</span><span class="fu">sort</span>((p<span class="op">,</span> q) <span class="kw">=&gt;</span> p <span class="op">-</span> q)<span class="op">;</span></span>
+<span id="cb5-269"><a href="#cb5-269" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> dt <span class="op">=</span> <span class="dv">10</span><span class="op">,</span> tOn <span class="op">=</span> <span class="dv">4</span> <span class="op">*</span> <span class="dv">3600</span><span class="op">,</span> tEnd <span class="op">=</span> <span class="dv">6</span> <span class="op">*</span> <span class="dv">3600</span><span class="op">;</span></span>
+<span id="cb5-270"><a href="#cb5-270" aria-hidden="true" tabindex="-1"></a>  <span class="kw">let</span> Tt <span class="op">=</span> Troom<span class="op">,</span> Ta <span class="op">=</span> Troom<span class="op">;</span></span>
+<span id="cb5-271"><a href="#cb5-271" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> pts <span class="op">=</span> []<span class="op">;</span></span>
+<span id="cb5-272"><a href="#cb5-272" aria-hidden="true" tabindex="-1"></a>  <span class="cf">for</span> (<span class="kw">let</span> t <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> t <span class="op">&lt;=</span> tEnd<span class="op">;</span> t <span class="op">+=</span> dt) {</span>
+<span id="cb5-273"><a href="#cb5-273" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> on <span class="op">=</span> t <span class="op">&lt;</span> tOn <span class="op">?</span> <span class="dv">1</span> <span class="op">:</span> <span class="dv">0</span><span class="op">;</span></span>
+<span id="cb5-274"><a href="#cb5-274" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> q <span class="op">=</span> (Tt <span class="op">-</span> Ta) <span class="op">/</span> Rt<span class="op">;</span></span>
+<span id="cb5-275"><a href="#cb5-275" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> dTt <span class="op">=</span> (Pt <span class="op">*</span> on <span class="op">-</span> q) <span class="op">/</span> Ct<span class="op">;</span></span>
+<span id="cb5-276"><a href="#cb5-276" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> dTa <span class="op">=</span> ((Ptot <span class="op">-</span> Pt) <span class="op">*</span> on <span class="op">+</span> q <span class="op">-</span> (Ta <span class="op">-</span> Troom) <span class="op">/</span> Ra) <span class="op">/</span> Ca<span class="op">;</span></span>
+<span id="cb5-277"><a href="#cb5-277" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> (t <span class="op">%</span> <span class="dv">60</span> <span class="op">===</span> <span class="dv">0</span>) pts<span class="op">.</span><span class="fu">push</span>({<span class="dt">t</span><span class="op">:</span> t <span class="op">/</span> <span class="dv">60</span><span class="op">,</span> <span class="dt">T</span><span class="op">:</span> Tt<span class="op">,</span> <span class="dt">s</span><span class="op">:</span> <span class="st">"winding surface"</span>}<span class="op">,</span> {<span class="dt">t</span><span class="op">:</span> t <span class="op">/</span> <span class="dv">60</span><span class="op">,</span> <span class="dt">T</span><span class="op">:</span> Ta<span class="op">,</span> <span class="dt">s</span><span class="op">:</span> <span class="st">"cabinet air"</span>})<span class="op">;</span></span>
+<span id="cb5-278"><a href="#cb5-278" aria-hidden="true" tabindex="-1"></a>    Tt <span class="op">+=</span> dt <span class="op">*</span> dTt<span class="op">;</span> Ta <span class="op">+=</span> dt <span class="op">*</span> dTa<span class="op">;</span></span>
+<span id="cb5-279"><a href="#cb5-279" aria-hidden="true" tabindex="-1"></a>  }</span>
+<span id="cb5-280"><a href="#cb5-280" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> TaSS <span class="op">=</span> Troom <span class="op">+</span> Ptot <span class="op">*</span> Ra<span class="op">,</span> TtSS <span class="op">=</span> TaSS <span class="op">+</span> Pt <span class="op">*</span> Rt<span class="op">;</span></span>
+<span id="cb5-281"><a href="#cb5-281" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> {pts<span class="op">,</span> tau<span class="op">,</span> TaSS<span class="op">,</span> TtSS}<span class="op">;</span></span>
+<span id="cb5-282"><a href="#cb5-282" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div id="ojs-cell-5" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb6" data-startfrom="288" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 287;"><span id="cb6-288"><a href="#cb6-288" aria-hidden="true" tabindex="-1"></a>Plot<span class="op">.</span><span class="fu">plot</span>({</span>
+<span id="cb6-289"><a href="#cb6-289" aria-hidden="true" tabindex="-1"></a>  <span class="dt">width</span><span class="op">:</span> <span class="dv">760</span><span class="op">,</span> <span class="dt">height</span><span class="op">:</span> <span class="dv">320</span><span class="op">,</span> <span class="dt">marginLeft</span><span class="op">:</span> <span class="dv">45</span><span class="op">,</span></span>
+<span id="cb6-290"><a href="#cb6-290" aria-hidden="true" tabindex="-1"></a>  <span class="dt">x</span><span class="op">:</span> {<span class="dt">label</span><span class="op">:</span> <span class="st">"time (minutes)"</span>}<span class="op">,</span> <span class="dt">y</span><span class="op">:</span> {<span class="dt">label</span><span class="op">:</span> <span class="st">"°C"</span><span class="op">,</span> <span class="dt">grid</span><span class="op">:</span> <span class="kw">true</span><span class="op">,</span> <span class="dt">domain</span><span class="op">:</span> [<span class="bu">Math</span><span class="op">.</span><span class="fu">min</span>(<span class="dv">10</span><span class="op">,</span> Troom <span class="op">-</span> <span class="dv">2</span>)<span class="op">,</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">max</span>(<span class="dv">110</span><span class="op">,</span> thermal<span class="op">.</span><span class="at">TtSS</span> <span class="op">+</span> <span class="dv">5</span>)]}<span class="op">,</span></span>
+<span id="cb6-291"><a href="#cb6-291" aria-hidden="true" tabindex="-1"></a>  <span class="dt">color</span><span class="op">:</span> {<span class="dt">legend</span><span class="op">:</span> <span class="kw">true</span><span class="op">,</span> <span class="dt">domain</span><span class="op">:</span> [<span class="st">"winding surface"</span><span class="op">,</span> <span class="st">"cabinet air"</span>]<span class="op">,</span> <span class="dt">range</span><span class="op">:</span> [<span class="st">"#c1121f"</span><span class="op">,</span> <span class="st">"#1d4e89"</span>]}<span class="op">,</span></span>
+<span id="cb6-292"><a href="#cb6-292" aria-hidden="true" tabindex="-1"></a>  <span class="dt">marks</span><span class="op">:</span> [</span>
+<span id="cb6-293"><a href="#cb6-293" aria-hidden="true" tabindex="-1"></a>    Plot<span class="op">.</span><span class="fu">ruleY</span>([<span class="dv">83</span>]<span class="op">,</span> {<span class="dt">stroke</span><span class="op">:</span> <span class="st">"#b07d00"</span><span class="op">,</span> <span class="dt">strokeDasharray</span><span class="op">:</span> <span class="st">"4,3"</span>})<span class="op">,</span></span>
+<span id="cb6-294"><a href="#cb6-294" aria-hidden="true" tabindex="-1"></a>    Plot<span class="op">.</span><span class="fu">ruleY</span>([<span class="dv">105</span>]<span class="op">,</span> {<span class="dt">stroke</span><span class="op">:</span> <span class="st">"#c1121f"</span><span class="op">,</span> <span class="dt">strokeDasharray</span><span class="op">:</span> <span class="st">"2,3"</span>})<span class="op">,</span></span>
+<span id="cb6-295"><a href="#cb6-295" aria-hidden="true" tabindex="-1"></a>    Plot<span class="op">.</span><span class="fu">line</span>(thermal<span class="op">.</span><span class="at">pts</span><span class="op">,</span> {<span class="dt">x</span><span class="op">:</span> <span class="st">"t"</span><span class="op">,</span> <span class="dt">y</span><span class="op">:</span> <span class="st">"T"</span><span class="op">,</span> <span class="dt">stroke</span><span class="op">:</span> <span class="st">"s"</span><span class="op">,</span> <span class="dt">strokeWidth</span><span class="op">:</span> <span class="dv">2</span>})</span>
+<span id="cb6-296"><a href="#cb6-296" aria-hidden="true" tabindex="-1"></a>  ]</span>
+<span id="cb6-297"><a href="#cb6-297" aria-hidden="true" tabindex="-1"></a>})</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div id="fig-thermal" class="cell-output cell-output-display quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-thermal-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<div id="ojs-cell-6" data-nodetype="expression">
+
+</div>
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-thermal-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;3: Four hours on, two hours off, with the parameters above. The dashed lines are the 98 °C cut-off’s 83 °C holding temperature and the 105 °C hot-spot limit of Class A insulation.
+</figcaption>
+</figure>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb7" data-startfrom="301" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 300;"><span id="cb7-301"><a href="#cb7-301" aria-hidden="true" tabindex="-1"></a><span class="fu">md</span><span class="vs">`Steady state: winding surface **</span><span class="sc">${</span>thermal<span class="op">.</span><span class="at">TtSS</span><span class="op">.</span><span class="fu">toFixed</span>(<span class="dv">1</span>)<span class="sc">}</span><span class="vs"> °C**, cabinet air **</span><span class="sc">${</span>thermal<span class="op">.</span><span class="at">TaSS</span><span class="op">.</span><span class="fu">toFixed</span>(<span class="dv">1</span>)<span class="sc">}</span><span class="vs"> °C**. Time constants from the eigenvalues: **</span><span class="sc">${</span>thermal<span class="op">.</span><span class="at">tau</span>[<span class="dv">0</span>]<span class="op">.</span><span class="fu">toFixed</span>(<span class="dv">1</span>)<span class="sc">}</span><span class="vs">** and **</span><span class="sc">${</span>thermal<span class="op">.</span><span class="at">tau</span>[<span class="dv">1</span>]<span class="op">.</span><span class="fu">toFixed</span>(<span class="dv">1</span>)<span class="sc">}</span><span class="vs"> minutes**.`</span></span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div id="ojs-cell-7" data-nodetype="expression">
+
+</div>
+</div>
+</div>
+</section>
+<section id="fitting-it-to-a-log-and-what-the-data-can-and-cant-tell-you" class="level3">
+<h3 class="anchored" data-anchor-id="fitting-it-to-a-log-and-what-the-data-can-and-cant-tell-you">Fitting it to a log, and what the data can and can’t tell you</h3>
+<p><code>thermal.py</code> fits all five parameters to a logged warm-up and cool-down by least squares, simulating the model for each trial set of values. To check the method, I generated six hours of synthetic data from the assumed parameters. I added 0.1 °C of noise and rounded to the DS18B20’s 0.0625 °C steps, then fitted it starting from deliberately wrong values.</p>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb8" data-startfrom="313" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 312;"><span id="cb8-313"><a href="#cb8-313" aria-hidden="true" tabindex="-1"></a>fitDemo <span class="op">=</span> <span class="fu">FileAttachment</span>(<span class="st">"fit_demo.csv"</span>)<span class="op">.</span><span class="fu">csv</span>({<span class="dt">typed</span><span class="op">:</span> <span class="kw">true</span>})</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div id="ojs-cell-8" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb9" data-startfrom="319" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 318;"><span id="cb9-319"><a href="#cb9-319" aria-hidden="true" tabindex="-1"></a>Plot<span class="op">.</span><span class="fu">plot</span>({</span>
+<span id="cb9-320"><a href="#cb9-320" aria-hidden="true" tabindex="-1"></a>  <span class="dt">width</span><span class="op">:</span> <span class="dv">760</span><span class="op">,</span> <span class="dt">height</span><span class="op">:</span> <span class="dv">300</span><span class="op">,</span> <span class="dt">marginLeft</span><span class="op">:</span> <span class="dv">45</span><span class="op">,</span></span>
+<span id="cb9-321"><a href="#cb9-321" aria-hidden="true" tabindex="-1"></a>  <span class="dt">x</span><span class="op">:</span> {<span class="dt">label</span><span class="op">:</span> <span class="st">"time (minutes)"</span>}<span class="op">,</span> <span class="dt">y</span><span class="op">:</span> {<span class="dt">label</span><span class="op">:</span> <span class="st">"°C"</span><span class="op">,</span> <span class="dt">grid</span><span class="op">:</span> <span class="kw">true</span>}<span class="op">,</span></span>
+<span id="cb9-322"><a href="#cb9-322" aria-hidden="true" tabindex="-1"></a>  <span class="dt">color</span><span class="op">:</span> {<span class="dt">legend</span><span class="op">:</span> <span class="kw">true</span><span class="op">,</span> <span class="dt">domain</span><span class="op">:</span> [<span class="st">"winding surface"</span><span class="op">,</span> <span class="st">"cabinet air"</span>]<span class="op">,</span> <span class="dt">range</span><span class="op">:</span> [<span class="st">"#c1121f"</span><span class="op">,</span> <span class="st">"#1d4e89"</span>]}<span class="op">,</span></span>
+<span id="cb9-323"><a href="#cb9-323" aria-hidden="true" tabindex="-1"></a>  <span class="dt">marks</span><span class="op">:</span> [</span>
+<span id="cb9-324"><a href="#cb9-324" aria-hidden="true" tabindex="-1"></a>    Plot<span class="op">.</span><span class="fu">dot</span>(fitDemo<span class="op">.</span><span class="fu">filter</span>(d <span class="kw">=&gt;</span> d<span class="op">.</span><span class="at">kind</span> <span class="op">===</span> <span class="st">"synthetic data"</span>)<span class="op">,</span> {<span class="dt">x</span><span class="op">:</span> <span class="st">"t_min"</span><span class="op">,</span> <span class="dt">y</span><span class="op">:</span> <span class="st">"T"</span><span class="op">,</span> <span class="dt">fill</span><span class="op">:</span> <span class="st">"series"</span><span class="op">,</span> <span class="dt">r</span><span class="op">:</span> <span class="fl">1.2</span><span class="op">,</span> <span class="dt">fillOpacity</span><span class="op">:</span> <span class="fl">0.5</span>})<span class="op">,</span></span>
+<span id="cb9-325"><a href="#cb9-325" aria-hidden="true" tabindex="-1"></a>    Plot<span class="op">.</span><span class="fu">line</span>(fitDemo<span class="op">.</span><span class="fu">filter</span>(d <span class="kw">=&gt;</span> d<span class="op">.</span><span class="at">kind</span> <span class="op">===</span> <span class="st">"fit"</span>)<span class="op">,</span> {<span class="dt">x</span><span class="op">:</span> <span class="st">"t_min"</span><span class="op">,</span> <span class="dt">y</span><span class="op">:</span> <span class="st">"T"</span><span class="op">,</span> <span class="dt">stroke</span><span class="op">:</span> <span class="st">"series"</span><span class="op">,</span> <span class="dt">strokeWidth</span><span class="op">:</span> <span class="fl">1.8</span>})</span>
+<span id="cb9-326"><a href="#cb9-326" aria-hidden="true" tabindex="-1"></a>  ]</span>
+<span id="cb9-327"><a href="#cb9-327" aria-hidden="true" tabindex="-1"></a>})</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div id="fig-fit" class="cell-output cell-output-display quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-fit-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<div id="ojs-cell-9" data-nodetype="expression">
+
+</div>
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-fit-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;4: SYNTHETIC DATA, not a measurement: generated from the assumed parameters with sensor-like noise (dots), and the fitted model (lines). Four hours on, two off.
+</figcaption>
+</figure>
+</div>
+</div>
+<div id="tbl-fit" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-fit-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;3: Fit to the synthetic data. The residual is 0.10 °C rms, the noise that was put in.
+</figcaption>
+<div aria-describedby="tbl-fit-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th></th>
+<th>Assumed</th>
+<th>Fitted</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><span class="math inline">\(P_tR_t\)</span> (winding rise over the air)</td>
+<td>40.0 K</td>
+<td>40.0 K</td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(R_tC_t\)</span></td>
+<td>80.0 min</td>
+<td>80.1 min</td>
+</tr>
+<tr class="odd">
+<td><span class="math inline">\(PR_a\)</span> (air rise over the room)</td>
+<td>14.0 K</td>
+<td>14.0 K</td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(P_t\)</span></td>
+<td>5.0 W</td>
+<td>4.9 W</td>
+</tr>
+<tr class="odd">
+<td><span class="math inline">\(R_t\)</span></td>
+<td>8.0 K/W</td>
+<td>8.1 K/W</td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(C_t\)</span></td>
+<td>600 J/K</td>
+<td>591 J/K</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p>The fit recovers everything, but the top half of the table matters more than the bottom. The fitted <span class="math inline">\(P_t\)</span>, <span class="math inline">\(R_t\)</span> and <span class="math inline">\(C_t\)</span> are almost perfectly correlated: a correlation of −1.00 between <span class="math inline">\(P_t\)</span> and <span class="math inline">\(R_t\)</span>. Temperatures alone pin down the products <span class="math inline">\(P_tR_t\)</span> and <span class="math inline">\(R_tC_t\)</span>, the winding’s rise and its time constant. They can’t separate the transformer’s losses from its thermal resistance, because more loss through a better heat path looks exactly like less loss through a worse one. With real noise and a less tidy set, the individual values will wander. Separating them needs one more independent measurement of <span class="math inline">\(P_t\)</span>: for example, the mains input from the plug minus the power delivered to the HT and heater circuits.</p>
+<p>For the thermal cut-off in Part 4, though, the product is all that’s needed. The highest surface temperature is <span class="math inline">\(T_r + PR_a + P_tR_t\)</span>, and the fit delivers each term directly. Raise the room temperature in the widget to 30 °C, a hot summer day, and the assumed set’s winding surface reaches 84 °C. That is just above the 98 °C cut-off’s holding temperature. If the real logs show this, a slightly higher-rated cut-off, or better ventilation behind the set, is the answer.</p>
+<!-- Space: the real warm-up and cool-down, the fitted values, and the decision on the cut-off rating. -->
+</section>
+</section>
+<section id="experiment-3-how-fast-the-insulation-is-ageing" class="level2">
+<h2 class="anchored" data-anchor-id="experiment-3-how-fast-the-insulation-is-ageing">Experiment 3: how fast the insulation is ageing</h2>
+<p>T2’s insulation is paper and cotton, Class A, rated for a hot-spot temperature of 105 °C <span class="citation" data-cites="wiki-insulation">(<a href="#ref-wiki-insulation" role="doc-biblioref">Wikipedia n.d.</a>)</span>. Insulation doesn’t fail at a threshold: it ages faster the hotter it runs. Montsinger’s rule, from his work on paper-insulated transformers, is that the life halves for every 8–10 °C rise. Equivalently, it doubles for every 8–10 °C fall <span class="citation" data-cites="montsinger">(<a href="#ref-montsinger" role="doc-biblioref">CERN Accelerator School 2011</a>)</span>. Taking 105 °C as the reference, the rate at which the insulation uses up its life is</p>
+<p><span class="math display">\[
+F(T) = 2^{(T_{\text{hs}} - 105)/\theta}, \qquad \theta \in [8, 10]\ \text{K},
+\]</span></p>
+<p>and a log gives the life used as an equivalent time at 105 °C:</p>
+<p><span class="math display">\[
+t_{\text{eq}} = \int F\bigl(T_{\text{hs}}(t)\bigr)\,dt .
+\]</span></p>
+<p>The sensor reads the winding surface, not the hot spot. In motors the surface typically runs 20–30 °C cooler than the windings <span class="citation" data-cites="toshiba-rise">(<a href="#ref-toshiba-rise" role="doc-biblioref">Toshiba International Corporation n.d.</a>)</span>. I’ve used that gap for T2 too, which is an assumption a small transformer may beat.</p>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb10" data-startfrom="389" data-source-offset="-0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 388;"><span id="cb10-389"><a href="#cb10-389" aria-hidden="true" tabindex="-1"></a>viewof tSurf <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="dv">30</span><span class="op">,</span> <span class="dv">110</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="dv">74</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="dv">1</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"winding surface (°C)"</span>})</span>
+<span id="cb10-390"><a href="#cb10-390" aria-hidden="true" tabindex="-1"></a>viewof gap <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="dv">5</span><span class="op">,</span> <span class="dv">35</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="dv">20</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="dv">1</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"hot spot above surface (K)"</span>})</span>
+<span id="cb10-391"><a href="#cb10-391" aria-hidden="true" tabindex="-1"></a>viewof theta <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">select</span>([<span class="dv">8</span><span class="op">,</span> <span class="dv">10</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="dv">10</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"halving interval θ (K)"</span>})</span>
+<span id="cb10-392"><a href="#cb10-392" aria-hidden="true" tabindex="-1"></a>viewof hoursDay <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="dv">0</span><span class="op">,</span> <span class="dv">16</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="dv">3</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="fl">0.5</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"hours of use per day"</span>})</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-10-1" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-10-2" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-10-3" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-10-4" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb11" data-startfrom="395" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 394;"><span id="cb11-395"><a href="#cb11-395" aria-hidden="true" tabindex="-1"></a>ageing <span class="op">=</span> {</span>
+<span id="cb11-396"><a href="#cb11-396" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> F <span class="op">=</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">pow</span>(<span class="dv">2</span><span class="op">,</span> (tSurf <span class="op">+</span> gap <span class="op">-</span> <span class="dv">105</span>) <span class="op">/</span> theta)<span class="op">;</span></span>
+<span id="cb11-397"><a href="#cb11-397" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> {F<span class="op">,</span> <span class="dt">eqYear</span><span class="op">:</span> F <span class="op">*</span> hoursDay <span class="op">*</span> <span class="dv">365</span>}<span class="op">;</span></span>
+<span id="cb11-398"><a href="#cb11-398" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div id="ojs-cell-11" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb12" data-startfrom="402" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 401;"><span id="cb12-402"><a href="#cb12-402" aria-hidden="true" tabindex="-1"></a><span class="fu">md</span><span class="vs">`Hot spot **</span><span class="sc">${</span>(tSurf <span class="op">+</span> gap)<span class="op">.</span><span class="fu">toFixed</span>(<span class="dv">0</span>)<span class="sc">}</span><span class="vs"> °C**: the insulation ages at **</span><span class="sc">${</span>ageing<span class="op">.</span><span class="at">F</span><span class="op">.</span><span class="fu">toFixed</span>(<span class="dv">2</span>)<span class="sc">}</span><span class="vs">×** the rate it would at 105 °C. At </span><span class="sc">${</span>hoursDay<span class="sc">}</span><span class="vs"> hours a day that is **</span><span class="sc">${</span>ageing<span class="op">.</span><span class="at">eqYear</span><span class="op">.</span><span class="fu">toFixed</span>(<span class="dv">0</span>)<span class="sc">}</span><span class="vs"> equivalent hours at 105 °C per year**.`</span></span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div id="ojs-cell-12" data-nodetype="expression">
+
+</div>
+</div>
+</div>
+<p>On the assumed numbers (74 °C surface, a 20 K gap, θ = 10 K) the hot spot is 94 °C, and T2 ages at about half the rate its insulation class allows. That is comfortable. Every 10 °C more halves the margin: a surface at 85 °C puts it at exactly the Class A rate, and 95 °C doubles it. This is the strongest argument for logging. An insulation tester (Part 2) says whether T2 is good today. The temperature log says how quickly it is getting worse.</p>
+</section>
+<section id="experiment-4-what-the-led-lamps-changed" class="level2">
+<h2 class="anchored" data-anchor-id="experiment-4-what-the-led-lamps-changed">Experiment 4: what the LED lamps changed</h2>
+<p>This one is simple. Log the heater voltage for a session with the original lamps, fit the LED lamps from Part 4, and log another. Removing about half an amp should raise the voltage slightly. The size of the rise measures the winding’s effective source resistance:</p>
+<p><span class="math display">\[
+R_{\text{heater}} \approx \frac{\Delta V}{\Delta I} .
+\]</span></p>
+<p>That one number says how stiff the oldest winding in the set still is.</p>
+</section>
+<section id="experiment-5-the-radio-as-a-propagation-logger" class="level2">
+<h2 class="anchored" data-anchor-id="experiment-5-the-radio-as-a-propagation-logger">Experiment 5: the radio as a propagation logger</h2>
+<p>The AGC voltage is a measure of signal strength, so the magic eye’s sensor doubles as a field-strength logger. Medium wave changes completely between day and night. In daytime the ionosphere’s D layer absorbs medium-wave signals, and only the ground wave gets through. At night the D layer disappears and stations come in from much further away <span class="citation" data-cites="poole-absorption">(<a href="#ref-poole-absorption" role="doc-biblioref">Poole 1999</a>)</span>. The D layer is also the part of the ionosphere most sensitive to the loss of sunlight <span class="citation" data-cites="eclipse-radio">(<a href="#ref-eclipse-radio" role="doc-biblioref">arXiv preprint 2017</a>)</span>. Tune the set to a distant station, leave it for 24 hours, and the AGC log should show the evening rise and the morning fall.</p>
+<p>To turn AGC volts into decibels, calibrate it with the modulator from <a href="../../electronics/cossor-501ac-3/index.html">Part 3</a>. Inject a carrier on a clear channel, step its level with a switched attenuator in place of RV2, and record the AGC voltage at each step. The curve is the set’s own AGC characteristic.</p>
+<!-- Space: a 24-hour AGC log of a distant station, and the AGC calibration curve. -->
+</section>
+<section id="what-the-series-has-built" class="level2">
+<h2 class="anchored" data-anchor-id="what-the-series-has-built">What the series has built</h2>
+<p>Over five parts the Cossor has been read from its service sheet, simulated, tested, given stations to tune, quietly modernised, and now instrumented. After all that, the set itself is still as it left the factory in 1950. Everything added can come out again, and the only permanent change is that its owner now knows how hot its transformer runs.</p>
+</section>
+<section id="reproducing-this" class="level2">
+<h2 class="anchored" data-anchor-id="reproducing-this">Reproducing this</h2>
+<ul>
+<li><strong>Schematic:</strong> <code>src/cossor_501ac/telemetry/sensors.tex</code>. <code>build.sh</code> compiles it and runs both models.</li>
+<li><strong>Switch-on model:</strong> <code>surge.py</code>, the same equations as the widget.</li>
+<li><strong>Thermal model and fit:</strong> <code>thermal.py</code>. With no arguments, it runs the synthetic demonstration and writes <code>fit_demo.csv</code>. Given a Home Assistant CSV export, it fits the real data.</li>
+<li><strong>Firmware:</strong> <code>src/cossor_501ac/esphome/cossor.yaml</code>, shared with Part 4.</li>
+</ul>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<div id="refs" class="references csl-bib-body hanging-indent" data-entry-spacing="0" role="list">
+<div id="ref-ds18b20" class="csl-entry" role="listitem">
+Analog Devices. n.d.a. <span>“<span>DS18B20</span>: Programmable Resolution 1-Wire Digital Thermometer.”</span> Accessed December 6, 2026. <a href="https://www.analog.com/en/products/ds18b20.html">https://www.analog.com/en/products/ds18b20.html</a>.
+</div>
+<div id="ref-max31855" class="csl-entry" role="listitem">
+———. n.d.b. <span>“<span>MAX31855</span>: Cold-Junction Compensated Thermocouple-to-Digital Converter.”</span> Accessed December 6, 2026. <a href="https://www.analog.com/en/products/max31855.html">https://www.analog.com/en/products/max31855.html</a>.
+</div>
+<div id="ref-eclipse-radio" class="csl-entry" role="listitem">
+arXiv preprint. 2017. <span>“Radio and the 1999 <span>UK</span> Total Solar Eclipse.”</span> <a href="https://arxiv.org/abs/1703.01491">https://arxiv.org/abs/1703.01491</a>.
+</div>
+<div id="ref-brtr-r95" class="csl-entry" role="listitem">
+British Radio &amp; Television Retailers’ Review. n.d. <span>“Service Data Sheet R95: Cossor 500, 501, 502 &amp; 520 Radio Receivers.”</span> <a href="https://radiomuseum.org/r/cossor_melody_maker_501_ac.html">https://radiomuseum.org/r/cossor_melody_maker_501_ac.html</a>.
+</div>
+<div id="ref-montsinger" class="csl-entry" role="listitem">
+CERN Accelerator School. 2011. <span>“Dielectric Insulation and High-Voltage Issues.”</span> <a href="https://arxiv.org/abs/1104.0802">https://arxiv.org/abs/1104.0802</a>.
+</div>
+<div id="ref-esphome-onewire" class="csl-entry" role="listitem">
+ESPHome. n.d.a. <span>“1-Wire Bus.”</span> Accessed December 6, 2026. <a href="https://esphome.io/components/one_wire/">https://esphome.io/components/one_wire/</a>.
+</div>
+<div id="ref-esphome-adc" class="csl-entry" role="listitem">
+———. n.d.b. <span>“Analog to Digital Sensor.”</span> Accessed December 6, 2026. <a href="https://esphome.io/components/sensor/adc/">https://esphome.io/components/sensor/adc/</a>.
+</div>
+<div id="ref-esphome-ctclamp" class="csl-entry" role="listitem">
+———. n.d.c. <span>“<span>CT</span> Clamp Current Sensor.”</span> Accessed December 6, 2026. <a href="https://esphome.io/components/sensor/ct_clamp/">https://esphome.io/components/sensor/ct_clamp/</a>.
+</div>
+<div id="ref-esphome-dallas" class="csl-entry" role="listitem">
+———. n.d.d. <span>“Dallas Temperature Sensor.”</span> Accessed December 6, 2026. <a href="https://esphome.io/components/sensor/dallas_temp/">https://esphome.io/components/sensor/dallas_temp/</a>.
+</div>
+<div id="ref-esphome-max31855" class="csl-entry" role="listitem">
+———. n.d.e. <span>“<span>MAX31855</span> k-Type Thermocouple Temperature Sensor.”</span> Accessed December 6, 2026. <a href="https://esphome.io/components/sensor/max31855/">https://esphome.io/components/sensor/max31855/</a>.
+</div>
+<div id="ref-poole-absorption" class="csl-entry" role="listitem">
+Poole, Ian. 1999. <span>“Ionospheric Absorption.”</span> <a href="https://qsl.net/ta1dx/amator/ionospheric_absorption.htm">https://qsl.net/ta1dx/amator/ionospheric_absorption.htm</a>.
+</div>
+<div id="ref-toshiba-rise" class="csl-entry" role="listitem">
+Toshiba International Corporation. n.d. <span>“Temperature Rise.”</span> Accessed December 6, 2026. <a href="https://www.toshiba.com/tic/datafiles/app_notes/Temperature_Rise_1605749858.pdf">https://www.toshiba.com/tic/datafiles/app_notes/Temperature_Rise_1605749858.pdf</a>.
+</div>
+<div id="ref-wiki-insulation" class="csl-entry" role="listitem">
+Wikipedia. n.d. <span>“Insulation System.”</span> Accessed December 6, 2026. <a href="https://en.wikipedia.org/wiki/Insulation_system">https://en.wikipedia.org/wiki/Insulation_system</a>.
+</div>
+</div>
+
+
+</section>
+
+</main> <!-- /main -->
+<script type="ojs-module-contents">
+eyJjb250ZW50cyI6W3sibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtMSIsImlubGluZSI6ZmFsc2UsInNvdXJjZSI6InZpZXdvZiB0UmVjdCA9IElucHV0cy5yYW5nZShbMiwgMzBdLCB7dmFsdWU6IDEyLCBzdGVwOiAwLjUsIGxhYmVsOiBcIjdZNCBlbWlzc2lvbiBvbnNldCAocylcIn0pXG52aWV3b2YgdExvYWQgPSBJbnB1dHMucmFuZ2UoWzIsIDMwXSwge3ZhbHVlOiAxNSwgc3RlcDogMC41LCBsYWJlbDogXCJvdGhlciB2YWx2ZXMnIG9uc2V0IChzKVwifSlcbnZpZXdvZiB3T24gPSBJbnB1dHMucmFuZ2UoWzAuNSwgNl0sIHt2YWx1ZTogMiwgc3RlcDogMC41LCBsYWJlbDogXCJvbnNldCB3aWR0aCAocylcIn0pXG4ifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXQiLCJjZWxsTmFtZSI6Im9qcy1jZWxsLTIiLCJpbmxpbmUiOmZhbHNlLCJzb3VyY2UiOiJzdXJnZSA9IHtcbiAgY29uc3QgVlBLID0gMzkyLCBDID0gMTZlLTYsIEdMID0gMC4wNTggLyAyODAsIEdSID0gR0wgLyAwLjQsIGR0ID0gMC4wMDI7XG4gIGxldCB2ID0gMCwgcGVhayA9IDAsIHRQZWFrID0gMDtcbiAgY29uc3QgcHRzID0gW107XG4gIGZvciAobGV0IGkgPSAwOyBpIDw9IDYwIC8gZHQ7IGkrKykge1xuICAgIGNvbnN0IHQgPSBpICogZHQ7XG4gICAgY29uc3QgZXIgPSAxIC8gKDEgKyBNYXRoLmV4cCgtKHQgLSB0UmVjdCkgLyB3T24pKTtcbiAgICBjb25zdCBlbCA9IDEgLyAoMSArIE1hdGguZXhwKC0odCAtIHRMb2FkKSAvIHdPbikpO1xuICAgIHYgKz0gZHQgKiAoR1IgKiBlciAqIE1hdGgubWF4KFZQSyAtIHYsIDApIC0gR0wgKiBlbCAqIHYpIC8gQztcbiAgICBpZiAodiA+IHBlYWspIHsgcGVhayA9IHY7IHRQZWFrID0gdDsgfVxuICAgIGlmIChpICUgNTAgPT09IDApIHB0cy5wdXNoKHt0LCB2fSk7XG4gIH1cbiAgcmV0dXJuIHtwdHMsIHBlYWssIHRQZWFrfTtcbn1cbiJ9LHsibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtMyIsImlubGluZSI6ZmFsc2UsInNvdXJjZSI6IlBsb3QucGxvdCh7XG4gIHdpZHRoOiA3NjAsIGhlaWdodDogMjgwLCBtYXJnaW5MZWZ0OiA0NSxcbiAgeDoge2xhYmVsOiBcInRpbWUgYWZ0ZXIgc3dpdGNoLW9uIChzKVwifSwgeToge2xhYmVsOiBcInZvbHRzIG9uIEMzMVwiLCBkb21haW46IFswLCA0MjBdLCBncmlkOiB0cnVlfSxcbiAgbWFya3M6IFtcbiAgICBQbG90LnJ1bGVZKFsyODBdLCB7c3Ryb2tlOiBcIiM4ODhcIiwgc3Ryb2tlRGFzaGFycmF5OiBcIjQsM1wifSksXG4gICAgUGxvdC5ydWxlWShbMzkyXSwge3N0cm9rZTogXCIjYzExMjFmXCIsIHN0cm9rZURhc2hhcnJheTogXCIyLDNcIn0pLFxuICAgIFBsb3QubGluZShzdXJnZS5wdHMsIHt4OiBcInRcIiwgeTogXCJ2XCIsIHN0cm9rZTogXCIjMWQ0ZTg5XCIsIHN0cm9rZVdpZHRoOiAyfSksXG4gICAgUGxvdC50ZXh0KFtgcGVhayAke3N1cmdlLnBlYWsudG9GaXhlZCgwKX0gViBhdCAke3N1cmdlLnRQZWFrLnRvRml4ZWQoMSl9IHNgXSwge2ZyYW1lQW5jaG9yOiBcInRvcC1yaWdodFwiLCBkeDogLTgsIGR5OiA4fSlcbiAgXVxufSlcbiJ9LHsibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtNCIsImlubGluZSI6ZmFsc2UsInNvdXJjZSI6InZpZXdvZiBQdG90ID0gSW5wdXRzLnJhbmdlKFsyMCwgNTBdLCB7dmFsdWU6IDQwLCBzdGVwOiAxLCBsYWJlbDogXCJ0b3RhbCBpbnB1dCBQIChXKVwifSlcbnZpZXdvZiBQdCA9IElucHV0cy5yYW5nZShbMSwgMTVdLCB7dmFsdWU6IDUsIHN0ZXA6IDAuNSwgbGFiZWw6IFwidHJhbnNmb3JtZXIgbG9zc2VzIFBfdCAoVylcIn0pXG52aWV3b2YgUnQgPSBJbnB1dHMucmFuZ2UoWzIsIDIwXSwge3ZhbHVlOiA4LCBzdGVwOiAwLjUsIGxhYmVsOiBcIlJfdCwgd2luZGluZyB0byBhaXIgKEsvVylcIn0pXG52aWV3b2YgQ3QgPSBJbnB1dHMucmFuZ2UoWzEwMCwgMjAwMF0sIHt2YWx1ZTogNjAwLCBzdGVwOiA1MCwgbGFiZWw6IFwiQ190IChKL0spXCJ9KVxudmlld29mIFJhID0gSW5wdXRzLnJhbmdlKFswLjEsIDFdLCB7dmFsdWU6IDAuMzUsIHN0ZXA6IDAuMDEsIGxhYmVsOiBcIlJfYSwgYWlyIHRvIHJvb20gKEsvVylcIn0pXG52aWV3b2YgQ2EgPSBJbnB1dHMucmFuZ2UoWzUwMCwgMTAwMDBdLCB7dmFsdWU6IDMwMDAsIHN0ZXA6IDEwMCwgbGFiZWw6IFwiQ19hIChKL0spXCJ9KVxudmlld29mIFRyb29tID0gSW5wdXRzLnJhbmdlKFsxMCwgMzVdLCB7dmFsdWU6IDIwLCBzdGVwOiAxLCBsYWJlbDogXCJyb29tIHRlbXBlcmF0dXJlICjCsEMpXCJ9KVxuIn0seyJtZXRob2ROYW1lIjoiaW50ZXJwcmV0IiwiY2VsbE5hbWUiOiJvanMtY2VsbC01IiwiaW5saW5lIjpmYWxzZSwic291cmNlIjoidGhlcm1hbCA9IHtcbiAgY29uc3QgYSA9IDEgLyAoUnQgKiBDdCksIGIgPSAxIC8gKFJ0ICogQ2EpLCBjID0gMSAvIChSYSAqIENhKTtcbiAgY29uc3QgdHIgPSAtKGEgKyBiICsgYyksIGRldCA9IGEgKiBjO1xuICBjb25zdCBkaXNjID0gTWF0aC5zcXJ0KHRyICogdHIgLSA0ICogZGV0KTtcbiAgY29uc3QgdGF1ID0gWy0yIC8gKHRyIC0gZGlzYyksIC0yIC8gKHRyICsgZGlzYyldLm1hcCh4ID0+IHggLyA2MCkuc29ydCgocCwgcSkgPT4gcCAtIHEpO1xuICBjb25zdCBkdCA9IDEwLCB0T24gPSA0ICogMzYwMCwgdEVuZCA9IDYgKiAzNjAwO1xuICBsZXQgVHQgPSBUcm9vbSwgVGEgPSBUcm9vbTtcbiAgY29uc3QgcHRzID0gW107XG4gIGZvciAobGV0IHQgPSAwOyB0IDw9IHRFbmQ7IHQgKz0gZHQpIHtcbiAgICBjb25zdCBvbiA9IHQgPCB0T24gPyAxIDogMDtcbiAgICBjb25zdCBxID0gKFR0IC0gVGEpIC8gUnQ7XG4gICAgY29uc3QgZFR0ID0gKFB0ICogb24gLSBxKSAvIEN0O1xuICAgIGNvbnN0IGRUYSA9ICgoUHRvdCAtIFB0KSAqIG9uICsgcSAtIChUYSAtIFRyb29tKSAvIFJhKSAvIENhO1xuICAgIGlmICh0ICUgNjAgPT09IDApIHB0cy5wdXNoKHt0OiB0IC8gNjAsIFQ6IFR0LCBzOiBcIndpbmRpbmcgc3VyZmFjZVwifSwge3Q6IHQgLyA2MCwgVDogVGEsIHM6IFwiY2FiaW5ldCBhaXJcIn0pO1xuICAgIFR0ICs9IGR0ICogZFR0OyBUYSArPSBkdCAqIGRUYTtcbiAgfVxuICBjb25zdCBUYVNTID0gVHJvb20gKyBQdG90ICogUmEsIFR0U1MgPSBUYVNTICsgUHQgKiBSdDtcbiAgcmV0dXJuIHtwdHMsIHRhdSwgVGFTUywgVHRTU307XG59XG4ifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXQiLCJjZWxsTmFtZSI6Im9qcy1jZWxsLTYiLCJpbmxpbmUiOmZhbHNlLCJzb3VyY2UiOiJQbG90LnBsb3Qoe1xuICB3aWR0aDogNzYwLCBoZWlnaHQ6IDMyMCwgbWFyZ2luTGVmdDogNDUsXG4gIHg6IHtsYWJlbDogXCJ0aW1lIChtaW51dGVzKVwifSwgeToge2xhYmVsOiBcIsKwQ1wiLCBncmlkOiB0cnVlLCBkb21haW46IFtNYXRoLm1pbigxMCwgVHJvb20gLSAyKSwgTWF0aC5tYXgoMTEwLCB0aGVybWFsLlR0U1MgKyA1KV19LFxuICBjb2xvcjoge2xlZ2VuZDogdHJ1ZSwgZG9tYWluOiBbXCJ3aW5kaW5nIHN1cmZhY2VcIiwgXCJjYWJpbmV0IGFpclwiXSwgcmFuZ2U6IFtcIiNjMTEyMWZcIiwgXCIjMWQ0ZTg5XCJdfSxcbiAgbWFya3M6IFtcbiAgICBQbG90LnJ1bGVZKFs4M10sIHtzdHJva2U6IFwiI2IwN2QwMFwiLCBzdHJva2VEYXNoYXJyYXk6IFwiNCwzXCJ9KSxcbiAgICBQbG90LnJ1bGVZKFsxMDVdLCB7c3Ryb2tlOiBcIiNjMTEyMWZcIiwgc3Ryb2tlRGFzaGFycmF5OiBcIjIsM1wifSksXG4gICAgUGxvdC5saW5lKHRoZXJtYWwucHRzLCB7eDogXCJ0XCIsIHk6IFwiVFwiLCBzdHJva2U6IFwic1wiLCBzdHJva2VXaWR0aDogMn0pXG4gIF1cbn0pXG4ifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXQiLCJjZWxsTmFtZSI6Im9qcy1jZWxsLTciLCJpbmxpbmUiOmZhbHNlLCJzb3VyY2UiOiJtZGBTdGVhZHkgc3RhdGU6IHdpbmRpbmcgc3VyZmFjZSAqKiR7dGhlcm1hbC5UdFNTLnRvRml4ZWQoMSl9IMKwQyoqLCBjYWJpbmV0IGFpciAqKiR7dGhlcm1hbC5UYVNTLnRvRml4ZWQoMSl9IMKwQyoqLiBUaW1lIGNvbnN0YW50cyBmcm9tIHRoZSBlaWdlbnZhbHVlczogKioke3RoZXJtYWwudGF1WzBdLnRvRml4ZWQoMSl9KiogYW5kICoqJHt0aGVybWFsLnRhdVsxXS50b0ZpeGVkKDEpfSBtaW51dGVzKiouYFxuIn0seyJtZXRob2ROYW1lIjoiaW50ZXJwcmV0IiwiY2VsbE5hbWUiOiJvanMtY2VsbC04IiwiaW5saW5lIjpmYWxzZSwic291cmNlIjoiZml0RGVtbyA9IEZpbGVBdHRhY2htZW50KFwiZml0X2RlbW8uY3N2XCIpLmNzdih7dHlwZWQ6IHRydWV9KVxuIn0seyJtZXRob2ROYW1lIjoiaW50ZXJwcmV0IiwiY2VsbE5hbWUiOiJvanMtY2VsbC05IiwiaW5saW5lIjpmYWxzZSwic291cmNlIjoiUGxvdC5wbG90KHtcbiAgd2lkdGg6IDc2MCwgaGVpZ2h0OiAzMDAsIG1hcmdpbkxlZnQ6IDQ1LFxuICB4OiB7bGFiZWw6IFwidGltZSAobWludXRlcylcIn0sIHk6IHtsYWJlbDogXCLCsENcIiwgZ3JpZDogdHJ1ZX0sXG4gIGNvbG9yOiB7bGVnZW5kOiB0cnVlLCBkb21haW46IFtcIndpbmRpbmcgc3VyZmFjZVwiLCBcImNhYmluZXQgYWlyXCJdLCByYW5nZTogW1wiI2MxMTIxZlwiLCBcIiMxZDRlODlcIl19LFxuICBtYXJrczogW1xuICAgIFBsb3QuZG90KGZpdERlbW8uZmlsdGVyKGQgPT4gZC5raW5kID09PSBcInN5bnRoZXRpYyBkYXRhXCIpLCB7eDogXCJ0X21pblwiLCB5OiBcIlRcIiwgZmlsbDogXCJzZXJpZXNcIiwgcjogMS4yLCBmaWxsT3BhY2l0eTogMC41fSksXG4gICAgUGxvdC5saW5lKGZpdERlbW8uZmlsdGVyKGQgPT4gZC5raW5kID09PSBcImZpdFwiKSwge3g6IFwidF9taW5cIiwgeTogXCJUXCIsIHN0cm9rZTogXCJzZXJpZXNcIiwgc3Ryb2tlV2lkdGg6IDEuOH0pXG4gIF1cbn0pXG4ifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXQiLCJjZWxsTmFtZSI6Im9qcy1jZWxsLTEwIiwiaW5saW5lIjpmYWxzZSwic291cmNlIjoidmlld29mIHRTdXJmID0gSW5wdXRzLnJhbmdlKFszMCwgMTEwXSwge3ZhbHVlOiA3NCwgc3RlcDogMSwgbGFiZWw6IFwid2luZGluZyBzdXJmYWNlICjCsEMpXCJ9KVxudmlld29mIGdhcCA9IElucHV0cy5yYW5nZShbNSwgMzVdLCB7dmFsdWU6IDIwLCBzdGVwOiAxLCBsYWJlbDogXCJob3Qgc3BvdCBhYm92ZSBzdXJmYWNlIChLKVwifSlcbnZpZXdvZiB0aGV0YSA9IElucHV0cy5zZWxlY3QoWzgsIDEwXSwge3ZhbHVlOiAxMCwgbGFiZWw6IFwiaGFsdmluZyBpbnRlcnZhbCDOuCAoSylcIn0pXG52aWV3b2YgaG91cnNEYXkgPSBJbnB1dHMucmFuZ2UoWzAsIDE2XSwge3ZhbHVlOiAzLCBzdGVwOiAwLjUsIGxhYmVsOiBcImhvdXJzIG9mIHVzZSBwZXIgZGF5XCJ9KVxuIn0seyJtZXRob2ROYW1lIjoiaW50ZXJwcmV0IiwiY2VsbE5hbWUiOiJvanMtY2VsbC0xMSIsImlubGluZSI6ZmFsc2UsInNvdXJjZSI6ImFnZWluZyA9IHtcbiAgY29uc3QgRiA9IE1hdGgucG93KDIsICh0U3VyZiArIGdhcCAtIDEwNSkgLyB0aGV0YSk7XG4gIHJldHVybiB7RiwgZXFZZWFyOiBGICogaG91cnNEYXkgKiAzNjV9O1xufVxuIn0seyJtZXRob2ROYW1lIjoiaW50ZXJwcmV0IiwiY2VsbE5hbWUiOiJvanMtY2VsbC0xMiIsImlubGluZSI6ZmFsc2UsInNvdXJjZSI6Im1kYEhvdCBzcG90ICoqJHsodFN1cmYgKyBnYXApLnRvRml4ZWQoMCl9IMKwQyoqOiB0aGUgaW5zdWxhdGlvbiBhZ2VzIGF0ICoqJHthZ2VpbmcuRi50b0ZpeGVkKDIpfcOXKiogdGhlIHJhdGUgaXQgd291bGQgYXQgMTA1IMKwQy4gQXQgJHtob3Vyc0RheX0gaG91cnMgYSBkYXkgdGhhdCBpcyAqKiR7YWdlaW5nLmVxWWVhci50b0ZpeGVkKDApfSBlcXVpdmFsZW50IGhvdXJzIGF0IDEwNSDCsEMgcGVyIHllYXIqKi5gXG4ifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXRRdWlldCIsInNvdXJjZSI6InNoaW55SW5wdXQoJ3RSZWN0JykifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXRRdWlldCIsInNvdXJjZSI6InNoaW55SW5wdXQoJ3RMb2FkJykifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXRRdWlldCIsInNvdXJjZSI6InNoaW55SW5wdXQoJ3dPbicpIn0seyJtZXRob2ROYW1lIjoiaW50ZXJwcmV0UXVpZXQiLCJzb3VyY2UiOiJzaGlueUlucHV0KCdQdG90JykifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXRRdWlldCIsInNvdXJjZSI6InNoaW55SW5wdXQoJ1B0JykifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXRRdWlldCIsInNvdXJjZSI6InNoaW55SW5wdXQoJ1J0JykifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXRRdWlldCIsInNvdXJjZSI6InNoaW55SW5wdXQoJ0N0JykifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXRRdWlldCIsInNvdXJjZSI6InNoaW55SW5wdXQoJ1JhJykifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXRRdWlldCIsInNvdXJjZSI6InNoaW55SW5wdXQoJ0NhJykifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXRRdWlldCIsInNvdXJjZSI6InNoaW55SW5wdXQoJ1Ryb29tJykifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXRRdWlldCIsInNvdXJjZSI6InNoaW55SW5wdXQoJ3RTdXJmJykifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXRRdWlldCIsInNvdXJjZSI6InNoaW55SW5wdXQoJ2dhcCcpIn0seyJtZXRob2ROYW1lIjoiaW50ZXJwcmV0UXVpZXQiLCJzb3VyY2UiOiJzaGlueUlucHV0KCd0aGV0YScpIn0seyJtZXRob2ROYW1lIjoiaW50ZXJwcmV0UXVpZXQiLCJzb3VyY2UiOiJzaGlueUlucHV0KCdob3Vyc0RheScpIn1dfQ==
+</script>
+<script type="module">
+if (window.location.protocol === "file:") { alert("The OJS runtime does not work with file:// URLs. Please use a web server to view this document."); }
+window._ojs.paths.runtimeToDoc = "../../electronics/cossor-501ac-5";
+window._ojs.paths.runtimeToRoot = "../..";
+window._ojs.paths.docToRoot = "../..";
+window._ojs.selfContained = false;
+window._ojs.runtime.interpretFromScriptTags();
+</script>
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+        const codeEl = trigger.previousElementSibling.cloneNode(true);
+        for (const childEl of codeEl.children) {
+          if (isCodeAnnotation(childEl)) {
+            childEl.remove();
+          }
+        }
+        return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/paulmilne\.github\.io");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

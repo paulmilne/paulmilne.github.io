@@ -1,0 +1,247 @@
+---
+title: "Scaled Agile, Formally 4: A Transformation, Simulated"
+subtitle: "The first three posts tested one SAFe decision at a time. This one puts them together in an invented bank's change portfolio, applies the series' recommendations in turn, and measures what each is worth over a simulated year. Splitting features is worth most, better estimates next; reorganising around value pays exactly in proportion to what a hand-off costs; and the clever algorithms are worth least"
+description: "Part 4 of Scaled Agile, Formally. A synthetic retail bank: 48 capabilities in six value streams and four technical layers, 12 teams in two Agile Release Trains, a backlog of features and architectural enablers, four Planning Intervals a year. PI planning is a multidimensional knapsack, the teams' boards are list schedules with precedence, and estimates are noisy. Starting from teams organised by technical layer with unsplit features and WSJF, the transformation adds feature splitting (+16% value delivered), organising around value (+4%), chain WSJF sequencing (+3%), optimal commitment (+1%) and better cost-of-delay estimates (+9%), for 38% in all; PI predictability rises from 74% to 95%. Each step's worth depends on the others: chain WSJF is worth 3% in sequence and almost nothing once estimates are good. The value of reorganising is zero when hand-offs are free and 13% when they cost two to six weeks, so the first thing to measure is the hand-off."
+image: fig_waterfall.png
+author: "Paul Milne"
+date: "2026-12-05"
+categories: [complexity, agile, programme delivery, simulation, optimisation]
+format:
+  html:
+    toc: true
+publish: true
+series: safe
+---
+
+[Part 1](../safe-1-knapsack/index.qmd), [part 2](../safe-2-partitioning/index.qmd) and [part 3](../safe-3-scheduling/index.qmd) each took one
+SAFe decision, named the formal problem behind it, and tested SAFe's heuristic on random instances. Each found something definite: WSJF is close to
+optimal for the commitment decision once features are split, and estimation error costs ten times more than the algorithm; organising teams around value
+cuts the dependencies between them by two thirds; and on a release train with dependencies, WSJF sequencing has anomalies that a chain-aware rule mostly
+avoids.
+
+A transformation does not get to take these one at a time. Splitting features changes the dependency graph that the scheduler sees; reorganising teams
+changes which features need several teams and therefore how capacity binds at PI planning; better estimates change everything downstream. This post
+builds one enterprise in enough detail for the three decisions to interact, runs a year of PIs in it, and applies the series' recommendations in turn.
+
+The organisation is invented. Its parameters are set to be plausible, not fitted to any real programme, and the section on weaknesses lists the ones that
+matter. What the model can do is show which effects are large, which are small, and which depend on something you could measure.
+
+## The enterprise
+
+The bank's change portfolio covers six **value streams** (onboarding, payments, cards, lending, savings and servicing), each with capabilities in four
+**technical layers** (channel, product service, integration and data), two capabilities per stream and layer: 48 capabilities in all. Dependencies between
+capabilities were drawn at random with probabilities that make the structure realistic: 70% between adjacent layers in the same stream, 25–50% between other
+capabilities in the same stream, 6% between the same layer in different streams (shared platforms) and 1.5% otherwise. The graph has 93 dependencies.
+
+Twelve teams own four capabilities each, grouped into two **Agile Release Trains** of six teams. Three team structures are compared:
+
+- **By technical layer**, the starting point: three channel teams, three service teams and so on, with one ART for the upper two layers and one for the lower two.
+- **By value stream**: two teams per stream, one for the upper and one for the lower layers, three streams per ART.
+- **Local search**: the balanced partition that the swap heuristic of part 2 finds on the dependency graph, with the two ARTs chosen to cut the fewest dependencies between them.
+
+![The 48 capabilities, by stream (columns) and layer (rows), coloured and numbered by owning team. Outlined teams are in the second ART.](fig_orgs.png)
+
+Organising by layer leaves 86 of the 93 dependencies crossing team boundaries; by value stream, 52; local search, 44. Local search does not respect
+stream boundaries exactly, because the shared-platform dependencies pull some capabilities across.
+
+**The backlog.** Sixty features are waiting at the start of the year and 25 more arrive at each later PI planning. A feature belongs to one stream and
+touches one to four capabilities (connected along the dependency graph, so it can stray into another stream). The work on each capability takes a lognormal
+number of team-weeks, median 2.5, so a whole feature takes about eight team-weeks on average and some take thirty. Each feature has a cost of delay, lognormal
+with a median of £10,000 a week, drawn independently of its size. Within a feature, work is built from the data layer up: a channel change cannot start
+until the service it uses is done.
+
+15% of features are **enablers**, architectural runway in the integration and data layers of a stream, with a twentieth of a business feature's cost of
+delay. Each business feature has a 40% chance of needing an earlier enabler in its stream before it can start. This is the dependency between features
+that part 3 was about: work that is worth little in itself but gates work that is worth a lot.
+
+**Estimates.** Teams and business owners see estimates, not the truth. Each feature's cost of delay and each piece of work's size are multiplied by an
+independent lognormal error with spread $\sigma$; $\sigma = 0.6$ before the transformation, so an estimate is typically out by a factor of 1.8.
+
+**A Planning Interval** is ten weeks. Each team plans eight team-weeks of estimated work, leaving the innovation and planning iteration as a buffer.
+
+## How a year runs
+
+At each **PI planning**, the ART chooses which features (or slices of features) to commit. A feature can be committed only if every team it touches has the
+estimated capacity left, so the commitment is a knapsack with one capacity constraint per team: a multidimensional knapsack, the harder variant that part 1
+flagged. Two methods are compared:
+
+- **Greedy**: take features in order of priority while they fit, as at a real PI planning board.
+- **Optimal**: solve the integer programme exactly for the estimates, with SciPy's interface to the HiGHS solver. It respects the order of slices within a feature and enablers before the features they gate.
+
+Then the PI is **executed**. Each team works on the committed pieces of work on its own capabilities, one at a time, always starting the highest-priority
+piece that is ready. A piece is ready when the pieces it depends on are finished and, if they were done by another team, after a **hand-off delay**: an
+exponentially distributed wait with a mean of half a week within an ART and a week and a half across ARTs. This is the cost of integration, review, a
+meeting that has to happen, or simply the other team's queue. Work runs on true durations, not estimates. Unfinished work carries over into the next PI and
+uses capacity there first. Teams do not pull uncommitted work in the middle of a PI.
+
+Two priority rules for sequencing are compared, as in part 3: **WSJF**, a slice's estimated cost of delay divided by its estimated size; and **chain WSJF**,
+the cost of delay of a piece of work and everything waiting on it, divided by the size of all of it, so an enabler inherits the value it unlocks.
+
+Two outcomes are measured:
+
+- **Value delivered in the year**: each feature's true cost of delay multiplied by the weeks it is in service before the year ends, in pounds. A feature delivered in week 12 of 40 is worth 28 weeks of its cost of delay; one not delivered is worth nothing this year.
+- **PI predictability**: the estimated value of features committed at PI planning and finished within that PI, divided by the estimated value committed. This is SAFe's predictability measure, for which an ART aims at 80–100%.
+
+Each configuration is run for 200 simulated years. All configurations see the same 200 backlogs, estimation errors and hand-off delays (common random numbers),
+so differences between them are measured within each year rather than between years.
+
+## The transformation, step by step
+
+The baseline is a common starting point: teams organised by technical layer, features committed whole, WSJF used both to commit and to sequence, and
+estimates with $\sigma = 0.6$. The transformation then adds, in turn:
+
+1. **Split features** (part 1): slice each feature until no piece of work is estimated at more than two team-weeks. Each slice carries its share of the cost of delay and depends on the slice before it.
+2. **Organise around value** (part 2): move to the team structure found by local search.
+3. **Chain WSJF** (part 3): rank by the value a piece of work unlocks, both at PI planning and on the team boards.
+4. **Optimal commitment** (part 1): solve the PI's commitment exactly for the estimates instead of filling it greedily, valuing enablers by what they unlock.
+5. **Better estimates**: cut the estimation error from $\sigma = 0.6$ to 0.3, the effect of quantifying cost of delay in money and estimating against reference work.
+
+![Left: value delivered in the year as each step is added. Right: PI predictability in each of the year's four PIs. The dashed line is the full set of steps with perfect estimates.](fig_waterfall.png)
+
+| step | value in the year | change (95% interval) | years made worse | PI predictability | hand-offs a year | cross-ART hand-offs | enablers finished |
+|---|---|---|---|---|---|---|---|
+| baseline | £17.5m | | | 74% | 72 | 35 | 42% |
+| + split features | £20.3m | +£2.80m ± 0.17 (+16%) | 1% | 91% | 186 | 98 | 20% |
+| + organise around value | £21.1m | +£0.81m ± 0.17 (+4%) | 23% | 95% | 99 | 13 | 23% |
+| + chain WSJF | £21.8m | +£0.71m ± 0.17 (+3%) | 30% | 94% | 100 | 14 | 36% |
+| + optimal commitment | £22.1m | +£0.30m ± 0.08 (+1%) | 32% | 93% | 113 | 16 | 38% |
+| + better estimates | £24.0m | +£1.95m ± 0.11 (+9%) | 0% | 95% | 115 | 17 | 41% |
+| all steps, perfect estimates | £24.9m | | | 97% | 114 | 16 | 41% |
+
+The whole transformation raises the value delivered in the year by 38% and PI predictability from 74%, below SAFe's target band, to 95%. The steps are
+very unequal.
+
+**Splitting features is worth most.** It raises value by 16% and predictability from 74% to 91%, and it made the year worse in only 2 of 200 cases. The
+gain comes from two places. A slice delivers its share of the value as soon as it is done, instead of waiting for the whole feature. And small slices fit
+the teams' remaining capacity at PI planning, where a large feature either does not fit or takes a team's whole PI and spills over. Splitting has costs,
+which the next steps recover: it multiplies the number of hand-offs by 2.6, because every slice of a multi-team feature crosses the same team boundaries,
+and it halves the share of enablers finished, because enabler slices carry little value and WSJF ranks them last.
+
+**Organising around value** halves the hand-offs and cuts cross-ART hand-offs from 98 to 13 a year. It is worth 4% of value, and it lifts predictability
+from 91% to 95%. Its value is a matter of hand-off cost, examined below.
+
+**Chain WSJF** is worth 3% at this point in the sequence, almost all through enablers: the share finished rises from 23% to 36%, and the features they gate
+start sooner.
+
+**Optimal commitment** is worth 1%. Part 1 found the algorithm worth under half a percent on a single-team knapsack. With twelve capacity constraints it
+is worth a little more, but it still made one year in three worse, because the plan that is optimal for the estimates is not optimal for the truth.
+
+**Better estimates** are worth 9%, and they are the only step that never made a year worse. They reach £24.0m against £24.9m for perfect estimates: halving
+the error recovers about 70% of what estimation error was costing.
+
+## One PI on the board
+
+![The first PI of the same year under two set-ups with split features. Each bar is a piece of work, coloured by feature. Gaps are teams waiting: for a hand-off, for a dependency, or for want of committed work they can do.](fig_gantt.png)
+
+The left board is the layer-organised train after splitting. Teams wait for each other: team 5's work arrives in fragments as the data and integration teams
+hand it on, and several teams run out of committed work they can start by mid-PI. The right board, organised around value, has fewer pieces of work waiting on another team, though it has gaps of its own where a team's committed work
+runs out. Both boards show a feature of the model that is also a feature of real trains: some teams are much busier than others. Averaged over the year,
+teams in the baseline are busy 56% of the time, from 29% for the least loaded team to 82% for the most; after the full transformation, 70% (49% to 86%).
+The busiest team is the binding constraint at PI planning, which is what a multidimensional knapsack means in practice.
+
+## The order matters
+
+The worth of a step depends on what has already been done. The figure compares each step added alone to the baseline, added in sequence as above, and
+removed from the full set.
+
+![Each step's effect on the value delivered in the year: added alone to the baseline, added in sequence, and removed from the full transformation.](fig_interactions.png)
+
+| step | alone | in sequence | removed from the full set |
+|---|---|---|---|
+| split features | +£2.80m | +£2.80m | −£4.32m |
+| organise around value | +£1.31m | +£0.81m | −£0.78m |
+| chain WSJF | +£0.41m | +£0.71m | −£0.08m |
+| optimal commitment | −£0.04m | +£0.30m | −£0.41m |
+| better estimates | +£1.30m | +£1.95m | −£1.95m |
+
+- **Splitting becomes more valuable as the other steps are taken.** Removing it from the full set costs £4.3m, half as much again as it gains alone. Once teams are organised around value, the extra hand-offs that splitting creates are cheap, and what is left is its benefit.
+- **Organising around value is worth more alone.** Without splitting, large features are delayed by hand-offs many times over, and the reorganisation removes most of them. After splitting it still helps, but by less.
+- **Better estimates are worth more when everything else is in place.** Every other step acts on the estimates, so better estimates improve all of them.
+- **Chain WSJF and optimal commitment are worth little at the end.** Chain WSJF helped enablers when the plan was greedy and the estimates poor; once commitment is optimal and valued by what work unlocks, it adds almost nothing. Optimal commitment alone, on unsplit features with poor estimates, is worth nothing.
+
+The practical reading is that the cheap organisational step, splitting, should come first, and the algorithmic steps last, if at all.
+
+## When does reorganising pay?
+
+Reorganisation is the most expensive step in practice, and in the model its value depends on a single parameter, the hand-off delay. The figure reruns
+the full transformation with teams by technical layer and with teams organised around value, scaling all hand-off delays by 0, 1, 2 and 4.
+
+![Value delivered and PI predictability under the two team structures, as the cost of a hand-off rises. The default case is 1: half a week within an ART, a week and a half across ARTs.](fig_latency.png)
+
+| hand-off delay | value gained by reorganising | predictability, by layer | predictability, around value |
+|---|---|---|---|
+| none | +£0.13m ± 0.13 (0.5%) | 94% | 96% |
+| 0.5 week in an ART, 1.5 across (default) | +£0.78m ± 0.14 (3%) | 89% | 95% |
+| 1 week in an ART, 3 across | +£1.51m ± 0.14 (7%) | 82% | 93% |
+| 2 weeks in an ART, 6 across | +£2.72m ± 0.17 (13%) | 71% | 89% |
+
+When hand-offs are free, the team structure makes no difference to value: the same work is done by the same number of teams. Every pound that
+reorganising gains comes from the time work spends waiting between teams. The predictability measure tells the same story more sharply: the
+layer-organised train falls out of SAFe's target band when a cross-ART hand-off costs somewhere between three and six weeks.
+
+This turns part 2's recommendation into something testable. Before reorganising, **measure the hand-off**: the time from one team finishing its part of a
+feature to the next team starting, which most trackers can report from status changes. If it is days, a reorganisation buys little in delivery terms and
+should be justified on other grounds. If it is weeks, it is worth a lot.
+
+The local-search structure also beat the tidy value-stream structure, by £0.27m ± 0.11, because it follows the shared-platform dependencies that cross
+streams. A team structure drawn from the dependency data does slightly better than one drawn from the org chart.
+
+## Checking the earlier posts
+
+| claim | from | here |
+|---|---|---|
+| the commitment algorithm loses little; estimation error loses ten times more | part 1 | holds: optimal commitment +1%, better estimates +9% |
+| splitting features is what makes WSJF safe | part 1 | holds, and splitting is the most valuable step of all (+16%) |
+| organising around value cuts cross-team dependencies and lifts predictability | part 2 | holds: hand-offs halved, predictability 91% → 95%; the value gained is proportional to the hand-off delay |
+| a better partition removes precedence constraints from the plan | part 2 | holds: cross-team dependencies on the PI board fall from 46 to 24 per PI |
+| chain WSJF beats WSJF when work gates other work | part 3 | holds in sequence (+3%, through enablers) but vanishes once commitment and estimates are good |
+| splitting can make a WSJF schedule worse | part 3 | rare at the level of a year (1 in 100), but splitting does triple the cross-team dependencies on the board and halve the enablers finished |
+
+## Where the model is weak
+
+- **The organisation is invented.** The dependency probabilities, effort and value distributions, enabler share and hand-off delays are plausible choices, not measurements. The ranking of the steps is fairly robust to them; the percentages are not.
+- **A reorganisation is free in the model.** Real reorganisations cost months of lost productivity while teams learn new code and new colleagues. The model compares structures in their steady state.
+- **Hand-offs cost only time.** In practice they also cause defects and rework, which would make reorganising worth more.
+- **Teams do not pull work mid-PI.** Utilisation of 56–70% is low because a team that runs out of committed work waits. Real teams would pull uncommitted work, which would raise value under every set-up and probably narrow the differences.
+- **Splitting is proportional.** Each slice carries the same share of the value. SAFe's advice to put the most valuable slice first would make splitting worth more.
+- **Cost of delay is linear and estimates are unbiased.** Deadlines and optimism bias would both change the picture, the second by making predictability worse everywhere.
+- **One dependency graph.** All 200 years use the same enterprise; a different random graph would give different numbers for the reorganisation step.
+
+## What follows for practice
+
+- **Split first.** It is the cheapest step and the most valuable, and it makes the others work better. Expect it to multiply cross-team dependencies until the teams are reorganised.
+- **Measure hand-off time before reorganising.** The value of organising around value is proportional to it. Most trackers can report the gap between one team finishing and the next starting.
+- **Put effort into cost of delay.** Estimation error cost 9% of the year's value here, more than any planning algorithm recovered. Money per week, agreed with business owners, beats relative points.
+- **Give enablers the value they unlock.** Ranking them by their own small cost of delay starves them. SAFe's risk reduction and opportunity enablement term exists for this; chain WSJF makes it explicit.
+- **Treat the optimiser as a check, not a plan.** An exact commitment is cheap to compute and worth about 1%; its main use is showing where the greedy plan leaves a large feature out.
+- **Watch the busiest team.** In a multidimensional knapsack one team's capacity binds first. Predictability and value are set there.
+
+## Summary
+
+- **The model.** An invented bank with 48 capabilities, 12 teams in two ARTs, a backlog of features and enablers, noisy estimates and hand-off delays, run for 200 simulated years of four PIs.
+- **The transformation.** From teams by layer, unsplit features and WSJF to the series' recommendations: value delivered +38%, PI predictability 74% → 95%.
+- **The steps.** Splitting features +16%, better estimates +9%, organising around value +4%, chain WSJF +3%, optimal commitment +1%.
+- **Interactions.** Splitting is worth more after reorganising; chain WSJF and optimal commitment are worth almost nothing at the end.
+- **Reorganising.** Its value is proportional to the hand-off delay: zero when hand-offs are free, 13% when they cost two to six weeks.
+
+[Part 5](../safe-5-ai-opportunities/index.qmd) turns from the framework's general decisions to a specific kind of work: internal AI opportunities, taken from the funnel to measurement.
+
+*Code: [`src/safe_complexity`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/safe_complexity): `transformation.py` (the enterprise,
+the backlog, PI planning, execution and the measures), `run_transformation.py` (the experiments; `python3 run_transformation.py 200 full`, about half an hour
+on two cores, needs SciPy for the integer programmes) and `figs_transformation.py`. Results are in `transformation_results.json`.*
+
+## References
+
+- Scaled Agile, Inc., "PI Planning", *SAFe Framework*, [framework.scaledagile.com/pi-planning](https://framework.scaledagile.com/pi-planning/).
+- Scaled Agile, Inc., "Enablers", *SAFe Framework*, [framework.scaledagile.com/enablers](https://framework.scaledagile.com/enablers/).
+- Scaled Agile, Inc., "Weighted Shortest Job First", *SAFe Framework*, [framework.scaledagile.com/wsjf](https://framework.scaledagile.com/wsjf/).
+- Scaled Agile, Inc., "Metrics", *SAFe 4.0* (archived 2016), on the Program Predictability Measure, [webarchive.library.unt.edu](https://webarchive.library.unt.edu/web/20161225130026mp_/http://www.scaledagileframework.com/metrics).
+- Targetprocess, "ART Predictability Measure", on planned against actual business value, [targetprocess.com](https://www.targetprocess.com/guide/solutions/pi-planning/art-predictability-measure/).
+- H. Kellerer, U. Pferschy and D. Pisinger, *Knapsack Problems* (Springer, 2004), including the multidimensional knapsack problem, [doi:10.1007/978-3-540-24777-7](https://doi.org/10.1007/978-3-540-24777-7).
+- B. W. Kernighan and S. Lin, "An efficient heuristic procedure for partitioning graphs", *Bell System Technical Journal* 49, 291 (1970), [doi:10.1002/j.1538-7305.1970.tb01770.x](https://doi.org/10.1002/j.1538-7305.1970.tb01770.x).
+- W. E. Smith, "Various optimizers for single-stage production", *Naval Research Logistics Quarterly* 3, 59 (1956), [doi:10.1002/nav.3800030106](https://doi.org/10.1002/nav.3800030106).
+- R. L. Graham, "Bounds on multiprocessing timing anomalies", *SIAM Journal on Applied Mathematics* 17, 416 (1969), [doi:10.1137/0117039](https://doi.org/10.1137/0117039).
+- J. B. Sidney, "Decomposition algorithms for single-machine sequencing with precedence relations and deferral costs", *Operations Research* 23, 283 (1975), [doi:10.1287/opre.23.2.283](https://doi.org/10.1287/opre.23.2.283).
+- M. E. Conway, "How do committees invent?", *Datamation* 14(4), 28 (1968), discussed by A. Colyer, [The Morning Paper](https://blog.acolyer.org/2019/12/13/how-do-committees-invent/).
+- A. MacCormack, C. Baldwin and J. Rusnak, "Exploring the duality between product and organizational architectures: a test of the 'mirroring' hypothesis", *Research Policy* 41, 1309 (2012), [doi:10.1016/j.respol.2012.04.011](https://doi.org/10.1016/j.respol.2012.04.011).
+- Q. Huangfu and J. A. J. Hall, "Parallelizing the dual revised simplex method", *Mathematical Programming Computation* 10, 119 (2018), [doi:10.1007/s12532-017-0130-5](https://doi.org/10.1007/s12532-017-0130-5); HiGHS solver, [highs.dev](https://highs.dev); SciPy `milp`, [docs.scipy.org](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.milp.html).

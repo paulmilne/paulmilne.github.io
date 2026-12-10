@@ -1,0 +1,112 @@
+% Three-channel AM modulator for the Cossor 501AC, Part 3.
+% One channel drawn in full (the long-wave channel); the two medium-wave channels are identical
+% apart from the filter values, which are given in the table on the drawing.
+% Build: ./build.sh
+\documentclass[border=8pt]{standalone}
+\usepackage[siunitx,american]{circuitikz}
+\usetikzlibrary{calc}
+\ctikzset{inductor=cute, bipole label style/.style={font=\scriptsize},
+  resistors/scale=0.75, capacitors/scale=0.75, inductors/scale=0.75, bipoles/length=1.2cm}
+\tikzset{
+  lab/.style={font=\scriptsize},
+  val/.style={font=\tiny, gray!50!black},
+  sec/.style={font=\footnotesize\bfseries, gray!70!black},
+  box/.style={draw, rounded corners=1pt, minimum width=1.9cm, minimum height=1.0cm, font=\scriptsize, align=center},
+  dot/.style={circ, scale=0.8}}
+\newcommand{\nv}[2]{\shortstack{\scriptsize #1\\[-1pt]{\tiny\color{gray!50!black}#2}}}
+\begin{document}
+\begin{circuitikz}[line width=0.5pt]
+
+% ---------------------------------------------------------------- audio and bias
+\node[sec, anchor=west] at (-0.4,6.3) {1. Audio and bias};
+\draw (0,4.4) node[ocirc]{} node[lab, anchor=east]{USB audio, left} -- (0.6,4.4)
+  to[pR, n=depth, l_={\nv{RV1}{10k depth}}] (0.6,2.8) node[ground]{};
+\draw (depth.wiper) -- (1.4,3.6) to[C, l={\nv{C1}{1\,\textmu F}}] (2.8,3.6) coordinate (B);
+\draw (B) node[dot]{} -- (2.8,4.4) to[R, l_={\nv{R1}{30k}}] (2.8,5.9) node[vcc]{\scriptsize +5\,V};
+\draw (B) to[R, l={\nv{R2}{10k}}] (2.8,2.0) node[ground]{};
+\draw (4.6,3.4) node[op amp, noinv input up, scale=0.75](U1){};
+\node[lab, anchor=north] at (U1.south) {\shortstack{U1a\\MCP6002}};
+\draw (B) -- (U1.+);
+\draw (U1.-) -- ++(0,-0.6) coordinate (fb) -- (fb -| U1.out) -- (U1.out);
+\draw (U1.out) -- (6.4,3.4) coordinate (Vin);
+\node[val, anchor=south] at (6.0,3.45) {$V_0 + v_a(t)$};
+\node[val, anchor=north] at (3.3,1.4) {$V_0 = 1.25$\,V, set RV1 for $\pm0.94$\,V at full scale ($m = 0.75$)};
+
+% ---------------------------------------------------------------- clock
+\node[sec, anchor=west] at (-0.4,-0.6) {2. Carrier};
+\node[box](SI) at (1.1,-2.1) {Si5351A\\CLK0 $= 2f_c$};
+\draw (2.9,-2.3) node[flipflop D, scale=0.7](FF){};
+\node[lab, anchor=north] at (FF.south) {\shortstack{U3a\\74HCT74}};
+\draw (SI.east) -- (FF.pin 3);
+\draw (FF.pin 4) -- ++(0.35,0) |- ($(FF.pin 1)+(0,1.0)$) -| ($(FF.pin 1)+(-0.35,0)$) -- (FF.pin 1);
+\draw (FF.pin 6) -- (6.0,-1.85) coordinate (Q);
+\node[val, anchor=south] at (5.2,-1.8) {$f_c$, 50\,\%};
+\node[val, anchor=north, align=center] at (1.1,-2.75) {I\textsuperscript{2}C from the Pi};
+
+% ---------------------------------------------------------------- switching modulator
+\node[sec, anchor=west] at (6.0,6.3) {3. Switch};
+\draw[rounded corners=1pt] (7.0,1.8) rectangle (8.4,3.4);
+\node[lab, anchor=south] at (7.7,3.45) {\shortstack{U2a\\74HCT4053}};
+\draw (7.25,3.0) circle (1.2pt) (7.25,2.2) circle (1.2pt);
+\draw[line width=0.7pt] (8.05,2.6) -- (7.3,2.97);
+\draw (8.05,2.6) -- (8.4,2.6);
+\draw (7.0,3.0) -- (7.2,3.0) (7.0,2.2) -- (7.2,2.2);
+\node[val, anchor=south west] at (7.0,3.0) {\tiny Y1};
+\node[val, anchor=north west] at (7.0,2.2) {\tiny Y0};
+\node[val, anchor=south east] at (8.4,2.6) {\tiny Z};
+\node[val, anchor=south] at (7.7,1.8) {\tiny S};
+\draw (Vin) -- (6.6,3.4) -- (6.6,3.0) -- (7.0,3.0);
+\draw (7.0,2.2) -- (6.8,2.2) node[ground]{};
+\draw[-latex] (Q) -| (7.7,1.8);
+\draw (8.4,2.6) -- (8.8,2.6);
+
+% ---------------------------------------------------------------- filter
+\node[sec, anchor=west] at (9.6,6.3) {4. Low-pass filter (long wave shown)};
+\draw (8.8,2.6) to[R, l={\nv{R3}{910}}] (10.4,2.6) to[C, l={\nv{C2}{100\,nF}}] (11.8,2.6) coordinate (F0);
+\draw (F0) node[dot]{} to[C, l_={\nv{C3}{270\,pF}}] (11.8,1.0) node[ground]{};
+\draw (F0) to[L, l={\nv{L1}{820\,\textmu H}}] (13.4,2.6) coordinate (F1);
+\draw (F1) node[dot]{} to[C, l_={\nv{C4}{1200\,pF}}] (13.4,1.0) node[ground]{};
+\draw (F1) to[L, l={\nv{L2}{1.2\,mH}}] (15.0,2.6) coordinate (F2);
+\draw (F2) node[dot]{} to[C, l_={\nv{C5}{1200\,pF}}] (15.0,1.0) node[ground]{};
+\draw (F2) to[L, l={\nv{L3}{820\,\textmu H}}] (16.6,2.6) coordinate (F3);
+\draw (F3) node[dot]{} to[C, l_={\nv{C6}{270\,pF}}] (16.6,1.0) node[ground]{};
+
+% filter table
+\node[anchor=north west, font=\tiny, align=left] at (9.2,5.9) {%
+\begin{tabular}{@{}lccccccc@{}}
+ & C3 & L1 & C4 & L2 & C5 & L3 & C6\\ \hline
+LW, 250\,kHz & 270p & 820\textmu & 1200p & 1.2m & 1200p & 820\textmu & 270p\\
+MW, 1.1\,MHz & 68p & 180\textmu & 270p & 270\textmu & 270p & 180\textmu & 68p
+\end{tabular}};
+\node[val, anchor=north west] at (9.2,4.6) {7-pole Butterworth, 1\,k$\Omega$ in and out, E12 values};
+
+% ---------------------------------------------------------------- combiner
+\node[sec, anchor=west] at (17.4,6.3) {5. Combiner};
+\draw (F3) -- (17.4,2.6) to[R, l={\nv{R4}{500}}] (19.0,2.6) coordinate (N);
+\node[box, minimum width=2.4cm](CH2) at (17.4,4.6) {channel 2\\647\,kHz, MW filter};
+\node[box, minimum width=2.4cm](CH3) at (17.4,0.2) {channel 3\\908\,kHz, MW filter};
+\draw (CH2.east) -- (19.0,4.6) to[R, l_={\nv{R5}{500}}] (N);
+\draw (CH3.east) -- (19.0,0.2) to[R, l={\nv{R6}{500}}] (N);
+\draw (N) node[dot]{} to[R, l={\nv{R7}{500}}] (20.8,2.6) coordinate (P);
+\node[val, anchor=north, align=center] at (19.4,-0.7) {every port sees 1\,k$\Omega$;\\$-9.5$\,dB port to port};
+
+% ---------------------------------------------------------------- level and output
+\node[sec, anchor=west] at (20.8,6.3) {6. Level};
+\draw (P) node[dot]{} to[R, l_={\nv{R8}{1k}}] (20.8,1.0) node[ground]{};
+\draw (P) -- (20.8,3.6) to[R, l={\nv{R9}{22k}}] (22.6,3.6) coordinate (T);
+\draw (T) to[pR, n=lev, l={\nv{RV2}{470 level}}] (22.6,1.6) node[ground]{};
+\draw (lev.wiper) -- (23.6,2.6) coordinate (W);
+\draw (W) -- (24.4,2.6);
+\draw[double, double distance=2.2pt] (24.4,2.6) -- (26.2,2.6);
+\node[val, anchor=south] at (25.3,2.75) {screened cable};
+\draw (26.2,2.6) to[C, l={\nv{C7}{200\,pF}}] (27.6,2.6) node[ocirc]{} node[lab, anchor=west]{\,A};
+\draw (26.2,2.35) -- (26.2,1.6) -- (27.6,1.6) node[ocirc]{} node[lab, anchor=west]{\,E};
+\node[val, anchor=north, align=center] at (25.0,1.3) {at most 2.8\,mV peak\\per carrier};
+\node[sec, anchor=west] at (26.0,3.6) {501AC};
+
+% supplies note
+\node[val, anchor=west, align=left] at (9.2,-1.6) {U1, U2 and U3 run from the Pi's 5\,V rail; decouple each with 100\,nF.\\
+The Si5351 board's 3.3\,V output drives the HCT inputs directly.\\
+Transformer sets only: on an AC/DC set the chassis can be live.};
+\end{circuitikz}
+\end{document}

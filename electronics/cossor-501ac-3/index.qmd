@@ -1,0 +1,668 @@
+---
+title: "Inside a 1950 Cossor Melody Maker 501AC, Part 3"
+subtitle: "Retuning the dial: putting the 1950 BBC programmes back on long and medium wave with a home-built three-channel AM modulator"
+description: "Long wave went silent on 27 June 2026 and medium wave is emptying. This part builds a three-channel AM modulator from a Si5351 clock generator, analogue switches and a Raspberry Pi, and feeds it into the Cossor's aerial socket so the Light, Third and Home programmes come back where the 1950 dial expects them. The maths covers how deep the 501AC's detector lets you modulate, the Fourier series of a switching modulator, why the duty cycle has to be exactly 50 %, Butterworth filters, where every harmonic and image lands on the dial, the level budget and the law."
+author: "Paul Milne"
+date: "2026-12-05"
+categories: [electronics, radio, valves, modulation, restoration, raspberry-pi, crystal-set-to-superhet]
+image: modulator.svg
+bibliography: references.bib
+resources:
+  - spectrum.csv
+  - spurs.csv
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+publish: true
+series: cossor-501ac
+---
+
+[Part 1](../cossor-501ac/index.qmd) read the Cossor 501AC from its service
+sheet, and [Part 2](../cossor-501ac-2/index.qmd) modelled it and set out
+how to test every component. This part is about what the set can listen to
+now. A good deal of its dial has nothing on it any more, so the plan is to
+put programmes back: a small modulator, built from a clock generator, a few
+logic chips and a Raspberry Pi, connected to the aerial socket by a cable.
+Nothing in the set is changed.
+[Part 4](../cossor-501ac-4/index.qmd) goes inside the cabinet, and
+[Part 5](../cossor-501ac-5/index.qmd) makes the set report on itself.
+
+<!-- Space for my own story: why this matters to me, and the 27 June date. -->
+
+## What the dial has lost
+
+The long-wave scale went quiet this summer. The BBC took Radio 4 off
+198 kHz on 27 June 2026, saying that the transmitters were too old to be
+worth upgrading [@radiotoday-lw], and the long-wave platform itself closed
+three days later [@worlddab-lw]. That was the last long-wave service in the
+UK.
+
+Medium wave is following. Radio 4 left the band in April 2024
+[@radiotoday-r4mw], and in 2026 the BBC began closing Radio 5 Live's
+medium-wave transmitters: Redruth and Folkestone on 31 July
+[@radiotoday-5l-1], and Exeter and Brighton on 30 September
+[@radiotoday-5l-2]. The Droitwich site stopped carrying Absolute Radio on
+1215 kHz in January 2023 [@wiki-droitwich]. Among the stations still on
+the band are 5 Live on 693 and 909 kHz and talkSPORT on 1053 kHz
+[@wiki-droitwich; @radiotoday-5l-2], and Radio Caroline on 648 kHz
+[@wiki-orfordness].
+
+## The dial in 1950
+
+The 501AC came out in June 1950 [@brtr-r95], three months after Europe's
+broadcasters moved to the Copenhagen frequency plan on 15 March 1950
+[@wiki-1950]. So its dial was printed for the new plan, and the BBC then
+had three national programmes:
+
+| 1950 programme | Wavelength | Frequency | Successor in 1967 |
+|---|---|---|---|
+| Light Programme | 1,500 m (long wave) | 200 kc/s | Radio 2 |
+| Third Programme | 464 m | 647 kc/s | Radio 3 |
+| Home Service, London | 330 m | 908 kc/s | Radio 4 |
+
+: The three BBC programmes on the 1950 dial. Wavelengths from @hansard-1950, @televault-1951 and @radiorewind; frequencies from the UK's Copenhagen-plan assignments [@hansard-1970; @wiki-third]; successors from @sussex-1967. {#tbl-1950}
+
+The Light Programme was mainly a long-wave service on 1,500 m, with
+low-power medium-wave relays on 247 m to fill gaps in its coverage
+[@televault-1951; @radiorewind]. The Third Programme moved to 464 m in
+1950 [@hansard-1950], and in London the Home Service was on 330 m
+[@radiorewind]. On 30 September 1967 the Light became Radio 2 (with
+Radio 1 taking the medium-wave relays), the Third became Radio 3 and the
+Home Service became Radio 4 [@sussex-1967; @radiorewind].
+
+The plan, then, is three channels: Radio 2 on 200 kHz, Radio 3 on 647 kHz
+and Radio 4 on 908 kHz. These are the 1950 frequencies, not the later
+ones. Droitwich moved from 200 to 198 kHz on 1 February 1988
+[@wiki-droitwich]; 200 is not a multiple of 9, and the 1975 Geneva plan
+puts long- and medium-wave carriers on multiples of 9 kHz [@itu-ge75]. In a
+cable to one radio, 9 kHz channelling doesn't matter, and 200 kHz is where
+a 1950 dial expects the Light Programme.
+
+<!-- Check which station names and wavelengths are printed on my dial glass, and adjust the three frequencies to match. -->
+
+## The design
+
+![The modulator. One channel is drawn in full; the other two differ only in their filter values, which are in the table on the drawing. All component values are mine, not from any published design.](modulator.svg){#fig-schematic width=100%}
+
+Each channel has six stages (@fig-schematic):
+
+1. **Audio and bias.** A USB audio adapter supplies the programme. An
+   op-amp adds it to a fixed bias $V_0 = 1.25$ V.
+2. **Carrier.** A Si5351A clock generator runs at twice the carrier
+   frequency, and a D flip-flop divides it by two.
+3. **Switch.** One section of a 74HCT4053 analogue switch connects its
+   output alternately to the biased audio and to ground, at the carrier
+   frequency. This is the modulator.
+4. **Filter.** A 7-pole low-pass filter removes the harmonics the
+   switching creates.
+5. **Combiner.** A resistive star adds the three channels together.
+6. **Level.** A fixed attenuator and a level control bring the signal down
+   to the millivolts the set expects, and a screened cable carries it to
+   the A and E sockets.
+
+The rest of this post works through the numbers behind each stage.
+
+## How deep to modulate
+
+### AM in one line
+
+An AM signal with carrier amplitude $A$, modulated by audio $a(t)$ scaled
+to peak at 1, is
+
+$$
+s(t) = A\,\bigl[1 + m\,a(t)\bigr]\cos\omega_c t ,
+$$
+
+where $m$ is the modulation depth. For a single tone, $a(t) = \cos\omega_m t$,
+the product splits into a carrier and two sidebands,
+
+$$
+s(t) = A\cos\omega_c t + \frac{mA}{2}\cos(\omega_c-\omega_m)t + \frac{mA}{2}\cos(\omega_c+\omega_m)t ,
+$$
+
+so the total power is $P_c\,(1 + m^2/2)$. At $m = 0.75$ the sidebands, which
+carry all the programme, hold only 22 % of it. Above $m = 1$ the envelope
+crosses zero and a diode detector can no longer follow it. That is the
+textbook limit. The 501AC sets a lower one.
+
+### The limit set by the 501AC's detector
+
+The 7C6's diodes charge C21 to the peak of the IF signal. The DC load is
+R8 and the volume control in series:
+
+$$
+R_{\text{dc}} = R_8 + R_9 = 47\text{k} + 500\text{k} = 547\ \text{k}\Omega .
+$$
+
+At audio frequencies, though, two more paths hang across the volume
+control. R6 (2.2 MΩ) goes to the AGC line, which C17 holds at AC ground, and
+at full volume the 4.7 MΩ grid leak R10 sits across the whole track through
+C24. So the AC load is smaller:
+
+$$
+R_{\text{ac}} = R_8 + \bigl(R_9 \parallel R_6 \parallel R_{10}\bigr) = 47\text{k} + 375\text{k} = 422\ \text{k}\Omega .
+$$
+
+When the envelope falls, the capacitor's voltage can only follow it as far
+as the DC operating point allows. The audio can swing down by at most
+$R_{\text{ac}}/R_{\text{dc}}$ of the mean before the diode stops
+conducting and the troughs are clipped flat [@wiki-envelope]:
+
+$$
+m_{\max} = \frac{R_{\text{ac}}}{R_{\text{dc}}} = \frac{422}{547} = 0.77 .
+$$
+
+At minimum volume R10 drops out and the limit rises to 0.83.
+
+### The limit on high audio frequencies
+
+The second limit is time. Between carrier peaks the detector's capacitance
+discharges through the AC load, with a time constant of about
+
+$$
+\tau \approx (C_{21} + C_{22})\,R_{\text{ac}} = 200\ \text{pF}\times 422\ \text{k}\Omega = 84\ \mu\text{s},
+$$
+
+treating the two 100 pF capacitors as one, which is close enough at audio
+frequencies. If the envelope falls faster than that discharge, the output
+cuts across the troughs in a straight line. This is *diagonal clipping*.
+Requiring the discharge slope to be at least the steepest fall of the
+envelope gives [@stanford-peak]
+
+$$
+\omega_m \tau \le \frac{\sqrt{1-m^2}}{m} .
+$$
+
+| Depth $m$ | Highest clean audio frequency |
+|---|---|
+| 0.30 | 6.0 kHz |
+| 0.50 | 3.3 kHz |
+| 0.75 | 1.7 kHz |
+
+: Diagonal-clipping limits for the 501AC's detector, with τ = 84 µs. {#tbl-diag}
+
+So full depth is only clean at low audio frequencies. Real programme is
+mostly fine with this, because in music and speech most of the energy, and
+so most of the peak modulation, sits below a couple of kilohertz. But it
+sets three rules for the audio chain:
+
+- Limit the peaks to $m = 0.75$, just inside the detector's 0.77.
+- Cut the audio off at 4.5 kHz. That keeps the signal inside a 9 kHz
+  channel and away from the frequencies the detector handles worst.
+- Don't boost the treble. The AMT3000 kit, for example, has a treble-boost
+  option [@vr-amt3000], and on this set it would push the high frequencies
+  straight into diagonal clipping.
+
+Try it below. The carrier is drawn much slower than it really is, so you
+can see it, but the detector is simulated at the true 470 kc/s IF.
+
+```{ojs}
+viewof m1 = Inputs.range([0, 1.2], {value: 0.75, step: 0.01, label: "modulation depth m"})
+viewof fm1 = Inputs.range([100, 5000], {value: 1000, step: 50, label: "audio frequency (Hz)"})
+viewof tau1 = Inputs.range([10, 200], {value: 84, step: 1, label: "detector time constant τ (µs)"})
+```
+
+```{ojs}
+det = {
+  const ratio = 0.771;              // R_ac / R_dc at full volume
+  const fIF = 470e3;
+  const T = 2 / fm1;
+  const tau = tau1 * 1e-6;
+  const env = t => Math.max(0, 1 + m1 * Math.cos(2 * Math.PI * fm1 * t));
+  // detector: charged to each IF peak, decays between peaks
+  const nPeaks = Math.floor(T * fIF);
+  const keep = Math.max(1, Math.floor(nPeaks / 1500));
+  const decay = Math.exp(-1 / (fIF * tau));
+  const out = [];
+  let v = env(0);
+  for (let n = 0; n <= nPeaks; n++) {
+    const t = n / fIF;
+    v = Math.max(env(t), v * decay);
+    if (n % keep === 0) out.push({t: t * 1e3, v: Math.max(v, 1 - ratio), e: env(t)});
+  }
+  // the wave as drawn, with a slowed-down carrier
+  const fDraw = 30 * fm1, wave = [];
+  for (let i = 0; i <= 3000; i++) {
+    const t = i * T / 3000;
+    wave.push({t: t * 1e3, s: env(t) * Math.cos(2 * Math.PI * fDraw * t)});
+  }
+  const diag = 2 * Math.PI * fm1 * tau > Math.sqrt(Math.max(0, 1 - m1 * m1)) / Math.max(m1, 1e-9);
+  return {out, wave, ratio, diag};
+}
+```
+
+```{ojs}
+//| label: fig-detector
+//| fig-cap: "An AM signal (grey, carrier slowed for drawing), its true envelope (dashed) and the 501AC detector's output (blue). Push m past 0.77 to see the troughs clipped flat; raise the audio frequency or τ to see diagonal clipping."
+Plot.plot({
+  width: 760, height: 300, marginLeft: 40,
+  x: {label: "time (ms)"}, y: {label: "relative amplitude", domain: [-2.3, 2.3], grid: true},
+  marks: [
+    Plot.line(det.wave, {x: "t", y: "s", stroke: "#bbb", strokeWidth: 0.7}),
+    Plot.line(det.out, {x: "t", y: "e", stroke: "#555", strokeDasharray: "4,3"}),
+    Plot.line(det.out, {x: "t", y: "v", stroke: "#1d4e89", strokeWidth: 2}),
+    Plot.ruleY([1 - det.ratio], {stroke: "#c1121f", strokeDasharray: "2,3"})
+  ]
+})
+```
+
+```{ojs}
+md`${m1 > 1 ? "**Over-modulated:** the envelope crosses zero. " : ""}${m1 > det.ratio ? `**Trough clipping:** m is above R_ac/R_dc = ${det.ratio.toFixed(2)}, so the detector output stops at the red line. ` : ""}${det.diag ? "**Diagonal clipping:** the capacitor can't discharge as fast as the envelope falls. " : ""}${m1 <= det.ratio && !det.diag ? "Clean: the detector follows the envelope." : ""}`
+```
+
+## Making AM with a switch
+
+### The Fourier series of a switch
+
+The modulator is the simplest circuit that multiplies two signals. The
+switch passes $V_0 + v_a(t)$ when its control input is high and connects the
+output to ground when it is low. If $g(t)$ is a square wave that is 1 for a
+fraction $D$ of each carrier period and 0 for the rest, the output is
+
+$$
+y(t) = \bigl[V_0 + v_a(t)\bigr]\,g(t), \qquad
+g(t) = D + \sum_{k=1}^{\infty} c_k \cos k\omega_c t, \qquad
+c_k = \frac{2\sin(k\pi D)}{k\pi}.
+$$
+
+The $k = 1$ term is
+
+$$
+\frac{2 V_0}{\pi}\left[1 + \frac{v_a(t)}{V_0}\right]\cos\omega_c t ,
+$$
+
+which is AM with $m = v_a/V_0$ and a carrier of $2V_0/\pi$. With
+$V_0 = 1.25$ V the carrier is 0.80 V peak, and $m = 0.75$ needs the audio
+to swing ±0.94 V around the bias. Everything else in $y(t)$ is unwanted:
+
+- **The baseband term** $D\,v_a(t)$, which is audio. It can't get through
+  the series capacitor at the aerial socket in any useful amount, and the
+  aerial coil doesn't respond to it.
+- **Copies at the harmonics** $k f_c$, each a complete AM signal with
+  amplitude $c_k$. With $D = 0.5$, $c_k = 2/k\pi$ for odd $k$ and zero for
+  even $k$, so the third harmonic is 9.5 dB below the wanted carrier, the
+  fifth 14 dB, and so on.
+
+### Why the duty cycle must be 50 %
+
+The even harmonics vanish only when $D$ is exactly one half. The ratio of
+the second harmonic to the fundamental is
+
+$$
+\frac{c_2}{c_1} = \frac{\sin 2\pi D}{2\sin\pi D} = \cos\pi D ,
+$$
+
+which is zero at $D = 0.5$ and grows quickly either side. Silicon Labs
+specifies its clock generators' duty cycle as 45–55 % [@si5350-ds]. At
+45 % the second harmonic is only 16 dB down, and for the Third Programme
+channel it lands at 1,294 kHz, inside the medium-wave band. Even after the
+filter it would be 26 dB below the wanted signal, which you would hear as a
+second Radio 3 near the top of the dial.
+
+The fix is the flip-flop. Run the Si5351 at $2f_c$ and divide by two: a D
+flip-flop with $\bar Q$ fed back to D toggles on every rising edge, so its
+high and low times are each exactly one input period, whatever the input's
+duty cycle. Only the small difference between the flip-flop's rise and
+fall delays remains.
+
+### Programming the Si5351
+
+The Si5351 makes any frequency from 2.5 kHz to 200 MHz by dividing a PLL
+with a fractional divider [@si5351-ds]. With the breakout board's 25 MHz
+crystal and the PLL at 25 MHz × 32 = 800 MHz, the three outputs need these
+dividers:
+
+| Channel | Si5351 output | Divider $a + b/c$ | Carrier |
+|---|---|---|---|
+| Light (Radio 2) | 400 kHz | 2000 | 200.000 kHz |
+| Third (Radio 3) | 1,294 kHz | 618 + 154/647 | 647.000 kHz |
+| Home (Radio 4) | 1,816 kHz | 440 + 120/227 | 908.000 kHz |
+
+: Si5351 settings. Every division is exact, so the carriers are as accurate as the crystal. {#tbl-si5351}
+
+The fractions are exact, so the only frequency error is the crystal's own,
+a few tens of parts per million. That is tens of hertz at most, invisible
+on the dial. The Adafruit library sets these registers from Python
+[@adafruit-si5351].
+
+### The switch itself
+
+The 74HCT4053 contains three single-pole, double-throw switches, one for
+each channel. Each has a typical on-resistance of 80 Ω at 4.5 V
+[@nexperia-4053]. That resistance varies slightly with the signal voltage,
+which would distort the modulation if it were a large part of the circuit
+impedance. So the switch feeds the filter through 910 Ω (R3), which makes
+the source about 1 kΩ, with the on-resistance a small part of it. The HCT
+version has TTL-level inputs [@nexperia-4053], so the flip-flop and the
+Si5351's 3.3 V outputs drive it directly.
+
+## Filtering, and where the leftovers land
+
+### The filters
+
+Each channel has a 7-pole Butterworth low-pass filter, designed for 1 kΩ at
+both ends. For a ladder that starts with a shunt capacitor, the normalised
+element values are [@wiki-butterworth]
+
+$$
+g_k = 2\sin\frac{(2k-1)\pi}{2n}, \qquad
+C_k = \frac{g_k}{2\pi f_c R_0}, \quad L_k = \frac{g_k R_0}{2\pi f_c},
+$$
+
+and the response is $|H| = 1/\sqrt{1 + (f/f_c)^{2n}}$.
+
+| | C3 | L1 | C4 | L2 | C5 | L3 | C6 |
+|---|---|---|---|---|---|---|---|
+| **LW**, $f_c$ = 250 kHz, exact | 283 pF | 794 µH | 1147 pF | 1273 µH | 1147 pF | 794 µH | 283 pF |
+| E12 | 270 pF | 820 µH | 1200 pF | 1.2 mH | 1200 pF | 820 µH | 270 pF |
+| **MW**, $f_c$ = 1.1 MHz, exact | 64 pF | 180 µH | 261 pF | 289 µH | 261 pF | 180 µH | 64 pF |
+| E12 | 68 pF | 180 µH | 270 pF | 270 µH | 270 pF | 180 µH | 68 pF |
+
+: Filter values. With E12 parts the responses move by less than 1 dB anywhere that matters. {#tbl-filters}
+
+The cut-off frequencies follow from where the harmonics would land:
+
+- **Long wave.** The Light Programme's odd harmonics, at 600, 1,000 and
+  1,400 kHz, all fall in the medium-wave band. The 250 kHz filter loses
+  0.2 dB at 200 kHz and is 53 dB down at 600 kHz. With the third
+  harmonic's own 9.5 dB, that puts it 63 dB below the wanted carrier.
+- **Medium wave.** The Third Programme's third harmonic, at 1,941 kHz, is
+  above the band, but it is also exactly 940 kHz above 1,001 kHz. That
+  makes it an image: with the set tuned to 1,001 kHz, its oscillator sits
+  at 1,471 kHz, and 1,941 kHz mixes down to the 470 kc/s IF just as well as
+  1,001 kHz does. The aerial circuit gives some protection (Part 1 worked
+  out how much), but it is better not to rely on it. A cut-off of 1.1 MHz
+  passes 908 kHz with 0.3 dB loss and takes 35 dB off 1,941 kHz.
+
+@fig-spectrum shows every line the modulator puts out, with and without
+the flip-flop.
+
+```{ojs}
+spec = FileAttachment("spectrum.csv").csv({typed: true})
+specShown = spec.filter(d => d.level_db >= -140)
+cases = ["divide-by-two, 50 % duty", "Si5351 direct, 45 % duty"]
+bandRects = [
+  {b: "LW", x1: 146.2, x2: 318.9}, {b: "MW", x1: 521.4, x2: 1603.2}, {b: "SW", x1: 5844, x2: 18974}
+]
+```
+
+```{ojs}
+//| label: fig-spectrum
+//| fig-cap: "Carrier and harmonic lines at the modulator output, relative to each channel's own carrier, after the filters. Shaded areas are the set's three wavebands. Top: with the divide-by-two flip-flop, even harmonics vanish. Bottom: driving the switch straight from a Si5351 output with 45 % duty cycle puts the Third Programme's second harmonic at 1,294 kHz, 26 dB down."
+Plot.plot({
+  width: 760, height: 440, marginLeft: 50, marginRight: 10,
+  x: {type: "log", domain: [120, 16000], label: "frequency (kHz)"},
+  y: {domain: [-140, 5], label: "level (dB)", grid: true},
+  fy: {domain: cases, axis: null},
+  color: {legend: true, domain: ["Light (Radio 2)", "Third (Radio 3)", "Home (Radio 4)"], range: ["#1d4e89", "#2a7a2a", "#c1121f"]},
+  marks: [
+    Plot.rectX(bandRects, {x1: "x1", x2: "x2", y1: -140, y2: 5, fill: "#eee"}),
+    Plot.text(bandRects, {x: d => Math.sqrt(d.x1 * d.x2), y: -132, text: "b", fill: "#888"}),
+    Plot.text(cases, {fy: d => d, text: d => d, frameAnchor: "top-right", dx: -6, dy: 4, fontWeight: "bold"}),
+    Plot.ruleX(specShown, {x: "f_khz", y1: -140, y2: "level_db", stroke: "channel", fy: "case", strokeWidth: 1.5}),
+    Plot.dot(specShown, {x: "f_khz", y: "level_db", fill: "channel", fy: "case", r: 2.5,
+      title: d => `${d.channel}, harmonic ${d.k}: ${d.f_khz} kHz, ${d.level_db.toFixed(1)} dB`})
+  ]
+})
+```
+
+With the flip-flop, the strongest unwanted response anywhere on the dial
+is the Light Programme's third harmonic at 600 kHz, 63 dB below the
+wanted signal. Next comes the Third Programme's third-harmonic image at
+1,001 kHz, about 85 dB down once the aerial circuit's image rejection is
+counted, assuming the same Q of 80 as Part 1.
+
+### Plan your own channels
+
+The planner below does the same calculation for any three frequencies.
+For each channel it finds every harmonic, works out where it appears on
+the dial (directly, or as an image 940 kHz above the dial setting) and
+gives its level relative to that channel's carrier. It also checks each
+channel against the stations you can already hear. A carrier 1 kHz from a
+real station gives a steady 1 kHz whistle, so keep at least two channels
+(18 kHz) clear of anything strong. Carriers below 400 kHz use the
+long-wave filter and the rest use the medium-wave one.
+
+```{ojs}
+viewof plan = Inputs.form({
+  f1: Inputs.number({value: 200, label: "channel 1 (kHz)", step: 1}),
+  f2: Inputs.number({value: 647, label: "channel 2 (kHz)", step: 1}),
+  f3: Inputs.number({value: 908, label: "channel 3 (kHz)", step: 1})
+})
+viewof duty = Inputs.range([0.40, 0.60], {value: 0.50, step: 0.005, label: "switching duty cycle (0.50 with the flip-flop)"})
+viewof fcLW = Inputs.range([150, 400], {value: 250, step: 5, label: "LW filter cut-off (kHz)"})
+viewof fcMW = Inputs.range([600, 2000], {value: 1100, step: 10, label: "MW filter cut-off (kHz)"})
+viewof order = Inputs.select([5, 7, 9], {value: 7, label: "filter poles"})
+viewof qAer = Inputs.range([20, 150], {value: 80, step: 5, label: "aerial circuit Q"})
+viewof live = Inputs.text({value: "648, 693, 909, 1053, 1089", label: "stations you can hear (kHz)", width: 300})
+```
+
+```{ojs}
+planner = {
+  const bands = {LW: [146.2, 318.9], MW: [521.4, 1603.2], SW: [5844, 18974]};
+  const bandOf = f => (Object.entries(bands).find(([, [lo, hi]]) => f >= lo && f <= hi) || [null])[0];
+  const ck = k => Math.abs(2 * Math.sin(k * Math.PI * duty) / (k * Math.PI));
+  const H = (f, fc) => 1 / Math.sqrt(1 + Math.pow(f / fc, 2 * order));
+  const db = x => 20 * Math.log10(Math.max(x, 1e-30));
+  const chans = [plan.f1, plan.f2, plan.f3].filter(f => f > 0);
+  const rows = [], warn = [];
+  chans.forEach((fc0, i) => {
+    const name = `ch ${i + 1} (${fc0} kHz)`;
+    const fcut = fc0 < 400 ? fcLW : fcMW;
+    const ref = ck(1) * H(fc0, fcut);
+    if (!bandOf(fc0)) warn.push(`${name} is not on any of the set's wavebands.`);
+    for (let k = 1; k <= 25; k++) {
+      const a = ck(k);
+      if (a < 1e-9) continue;
+      const f = k * fc0, level = db(a * H(f, fcut) / ref);
+      const b = bandOf(f);
+      if (b) rows.push({channel: name, k, f, dial: f, band: b, how: k === 1 ? "wanted" : "harmonic", level});
+      const fd = f - 940, b2 = fd > 0 ? bandOf(fd) : null;
+      if (b2) {
+        const rej = db(Math.sqrt(1 + qAer * qAer * Math.pow(f / fd - fd / f, 2)));
+        rows.push({channel: name, k, f, dial: fd, band: b2, how: "image", level: level - rej});
+      }
+      if (Math.abs(f - 470) < 10) warn.push(`${name}: harmonic ${k} at ${f} kHz is close to the 470 kc/s IF.`);
+    }
+  });
+  const heard = live.split(/[,\s]+/).map(Number).filter(x => x > 0);
+  chans.forEach((f, i) => {
+    heard.forEach(h => {
+      const d = Math.abs(f - h);
+      if (d === 0) warn.push(`ch ${i + 1} (${f} kHz) is on the same frequency as a station you can hear: both programmes will come through together.`);
+      else if (d < 18) warn.push(`ch ${i + 1} (${f} kHz) is ${d} kHz from ${h} kHz: expect a ${d} kHz whistle wherever ${h} kHz is strong.`);
+    });
+    chans.forEach((g, j) => { if (j > i && Math.abs(f - g) < 18) warn.push(`ch ${i + 1} and ch ${j + 1} are only ${Math.abs(f - g)} kHz apart.`); });
+  });
+  rows.filter(r => r.how !== "wanted" && r.level > -70).forEach(r =>
+    warn.push(`${r.channel}: ${r.how === "image" ? `the image of harmonic ${r.k} (${r.f.toFixed(0)} kHz)` : `harmonic ${r.k}`} appears at ${r.dial.toFixed(0)} kHz on the dial, ${Math.abs(r.level).toFixed(0)} dB down.`));
+  return {rows, warn, heard, bands};
+}
+```
+
+```{ojs}
+md`${planner.warn.length ? planner.warn.map(w => "- " + w).join("\n") : "No conflicts: every unwanted response is more than 70 dB down and every channel is clear of the stations listed."}`
+```
+
+```{ojs}
+//| label: fig-planner
+//| fig-cap: "Where each channel and its leftovers appear on the dial. Bar height is level relative to the channel's own carrier; red dashed lines are the stations you can hear. Hover for details."
+html`${["LW", "MW", "SW"].map(b => html`<div style="margin-top:0.6em"><strong>${b === "SW" ? "Short wave" : b === "MW" ? "Medium wave" : "Long wave"}</strong>${Plot.plot({
+  width: 760, height: 170, marginLeft: 50,
+  x: {domain: planner.bands[b], label: `dial (kHz)   ·   ${Math.round(299792 / planner.bands[b][1])}–${Math.round(299792 / planner.bands[b][0])} m`},
+  y: {domain: [-130, 5], label: "dB", grid: true},
+  color: {domain: ["wanted", "harmonic", "image"], range: ["#1d4e89", "#b07d00", "#c1121f"], legend: b === "LW"},
+  marks: [
+    Plot.ruleX(planner.heard.filter(h => h >= planner.bands[b][0] && h <= planner.bands[b][1]), {stroke: "#c1121f", strokeDasharray: "3,3", strokeOpacity: 0.6}),
+    Plot.ruleX(planner.rows.filter(r => r.band === b && r.level >= -130), {x: "dial", y1: -130, y2: "level", stroke: "how", strokeWidth: 2}),
+    Plot.dot(planner.rows.filter(r => r.band === b && r.level >= -130), {x: "dial", y: "level", fill: "how", r: 3,
+      title: r => `${r.channel}, harmonic ${r.k} (${r.f.toFixed(0)} kHz), ${r.how}\ndial ${r.dial.toFixed(0)} kHz = ${(299792 / r.dial).toFixed(0)} m\n${r.level.toFixed(1)} dB`})
+  ]
+})}</div>`)}`
+```
+
+The default list of stations is an example, not a survey, but it shows
+that two of the 1950 frequencies have neighbours. Radio Caroline has broadcast on 648 kHz from Orford Ness in
+Suffolk since 2017 [@wiki-orfordness], with 1 kW [@arrl-caroline], and 5
+Live still uses 909 kHz from Brookmans Park [@radiotoday-5l-2]. Either
+would beat with its 1950 neighbour at 1 kHz. Tune across the dial in the
+evening, when distant stations come in, and put what you hear into the
+box. If one of the period frequencies is spoilt where you live, move that
+channel two or three channels away. A 1950 dial isn't accurate enough for
+anyone to notice.
+
+## Getting the level right
+
+### The combiner
+
+The three filter outputs meet in a resistive star (R4–R7). If each of the
+$P$ ports has an arm resistor $R$ and is terminated in $R_0$, a port looks
+into its own arm plus the other $P-1$ arms and terminations in parallel.
+For that to equal $R_0$,
+
+$$
+R + \frac{R + R_0}{P-1} = R_0 \quad\Longrightarrow\quad R = R_0\,\frac{P-2}{P},
+$$
+
+which for four ports and 1 kΩ gives 500 Ω. Half of a port's voltage reaches
+the star point, and two-thirds of that reaches the next port: a loss of
+one third, or 9.5 dB, between any two ports. Every filter therefore sees
+the 1 kΩ load it was designed for.
+
+### The level budget
+
+| Point | Carrier, peak |
+|---|---|
+| Switch output, $2V_0/\pi$ | 0.80 V |
+| Filter output (source and load both 1 kΩ, so half) | 0.40 V |
+| After the combiner (one third) | 133 mV |
+| After R9 (22 kΩ) into RV2 (470 Ω), level at maximum | 2.8 mV |
+
+: Signal level per carrier, from the switch to the cable. {#tbl-level}
+
+A few millivolts at the aerial socket is the level of a strong local
+station, so RV2 has range to spare. The 200 pF capacitor at the radio end
+stands in for the capacitance of a short wire aerial. It also blocks DC
+and the baseband audio.
+
+### Setting it by the AGC
+
+The best reference for the level is a real station. Tune the set to the
+strongest one you can hear, measure the AGC line (at C17), and note the
+reading. Then connect the modulator, tune to one of its channels, and set
+RV2 for the same AGC voltage. The meter's resistance doesn't matter for
+this, because the line is fed through 2.2 MΩ: a 10 MΩ meter reads about
+82 % of the true value, but it reads 82 % in both cases. Part 2 made the
+same point about high-resistance anodes.
+
+Two further checks:
+
+- **The frame aerial.** If connecting a wire to the A socket doesn't
+  disconnect the frame aerial, local stations still arrive through it, and
+  the modulator has to be well above them. The AGC method takes care of
+  that automatically.
+- **Transformer sets only.** The 501AC has a mains transformer, so its
+  chassis is isolated from the mains and the E socket can go straight to
+  the modulator's ground. The AC/DC 501U is a different matter: there, the
+  chassis can be connected to the mains, and the modulator would need
+  isolating capacitors rated for the purpose.
+
+## The software
+
+The Pi does three jobs:
+
+1. It programs the Si5351 over I²C at start-up.
+2. It plays each programme stream through a USB audio adapter. One
+   stereo adapter carries two channels, so two adapters are needed for
+   three.
+3. It shapes the audio to suit the detector.
+
+The shaping is one ffmpeg filter chain per programme [@ffmpeg-filters]:
+
+```text
+aresample=48000, aformat=channel_layouts=stereo, pan=mono|c0=0.5*c0+0.5*c1,
+highpass=f=80, lowpass=f=4500, lowpass=f=4500,
+acompressor=threshold=0.125:ratio=4:attack=10:release=300:makeup=2,
+alimiter=limit=0.891:level=0
+```
+
+Each stage has a job:
+
+- **Mono.** The chain folds stereo to mono first.
+- **High-pass at 80 Hz.** The 8-inch speaker can't reproduce anything
+  lower, and deep bass would use up modulation depth.
+- **Low-pass at 4.5 kHz.** Two second-order sections give 24 dB per
+  octave, which keeps each channel inside 9 kHz.
+- **Compressor.** It raises the quiet passages so that a strong station
+  doesn't sound thin.
+- **Limiter.** It stops the peaks at −1 dBFS.
+
+`modulator.py` reads the three channels from a small configuration file,
+programs the clock, starts one ffmpeg process per adapter and restarts
+any feed that drops.
+
+Calibrating each channel takes one step. Play a 1 kHz tone through the same
+limiter, so that it sits at −1 dBFS, and set RV1 for 0.66 V rms
+(±0.94 V peak) at U1's output. That makes the limiter's ceiling equal to
+$m = 0.75$.
+
+```text
+ffmpeg -f lavfi -i "sine=frequency=1000" -af "volume=20dB,alimiter=limit=0.891:level=0" \
+       -ac 2 -f alsa plughw:CARD=Device,DEV=0
+```
+
+## Parts
+
+| Part | Notes |
+|---|---|
+| Raspberry Pi with two USB ports | Any model since the Pi 3 |
+| Si5351A breakout, 25 MHz crystal | Three outputs, I²C |
+| 74HCT74 ×2 | Dual D flip-flops; one section per channel |
+| 74HCT4053 | Three switches, one per channel |
+| MCP6002 ×2 | Dual rail-to-rail op-amps; one section per channel |
+| USB audio adapters ×2 | Two channels each |
+| Filter inductors and capacitors | Radial chokes; C0G/NP0 capacitors, 5 % |
+| Screened cable, 200 pF, two 4 mm plugs | To the A and E sockets |
+
+: Main parts. Resistor and decoupling values are on the schematic. {#tbl-parts}
+
+<!-- Space for the build: photos, the AGC readings, and what the three channels sound like on the set. -->
+
+## Is this legal?
+
+UK law makes it unlawful to install or use radio transmitting apparatus
+without a licence from Ofcom or an exemption [@wta-s8]. The Wireless
+Telegraphy Act defines "wireless telegraphy" as emitting or receiving
+energy over paths that are not provided by any material substance
+constructed or arranged for the purpose [@wta-s116]. A screened cable from
+the modulator to the aerial socket is exactly such a material path. With
+no aerial on the modulator and a few millivolts on a screened cable, the
+design is meant to stay on the cable side of that definition.
+
+Small hobby AM transmitters are a different matter. One UK reviewer of a
+popular American kit says it cannot be legally used in the UK as a
+transmitter [@vr-amt3000]. One respondent to an Ofcom consultation claimed
+Ofcom has told hobbyists it isn't concerned if the signal stays within
+your property [@ofcom-response], but that is one person's account, not
+Ofcom policy. So the modulator here gets no aerial of any kind, and the
+cable stays screened and short. This is my reading of the Act, not legal
+advice.
+
+## Reproducing this
+
+- **Schematic:** `src/cossor_501ac/modulator/modulator.tex`; `build.sh`
+  compiles it and copies the SVG into this post.
+- **Numbers:** `analysis.py` computes the detector limits, the Si5351
+  dividers, the filter values (exact and E12), the combiner and level
+  budget, and every harmonic and image on the dial. It writes
+  `spectrum.csv` and `spurs.csv` for the figures, and `design.txt` holds
+  its printed output.
+- **Software:** `modulator.py` and `channels.toml` run on the Pi.
+
+## References
+
+::: {#refs}
+:::

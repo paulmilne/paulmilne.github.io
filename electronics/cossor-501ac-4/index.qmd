@@ -1,0 +1,371 @@
+---
+title: "Inside a 1950 Cossor Melody Maker 501AC, Part 4"
+subtitle: "Hidden modernisation: streaming through the gram sockets, a digital magic eye, LED dial lamps and a thermal fuse, all reversible"
+description: "Four additions to the Cossor 501AC that leave the original circuit untouched: a Raspberry Pi and DAC playing AirPlay and Spotify through the gram sockets, an ESP32 drawing an EM34-style magic eye from the AGC voltage, LED dial lamps that take half an amp off the heater winding, and a mains fuse and thermal cut-off for the scorched mains transformer. With the arithmetic for each: signal levels and the detector diode's distortion, the AGC buffer's loading, the heater budget, the LED supply and how to choose a thermal fuse."
+author: "Paul Milne"
+date: "2026-12-06"
+categories: [electronics, radio, valves, restoration, raspberry-pi, esp32, crystal-set-to-superhet]
+image: additions.svg
+bibliography: references.bib
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+publish: true
+series: cossor-501ac
+---
+
+[Part 3](../cossor-501ac-3/index.qmd) gave the dial something to tune
+by feeding the aerial socket from outside the cabinet. This part goes
+inside. It adds four things the set never had, under one rule: nothing in
+the original circuit is cut, drilled or replaced. Every addition connects
+at a point the set already has (the mains lead, the gram sockets, the AGC
+line, the dial-lamp holders), and every one can be removed in an evening,
+leaving the set as Cossor built it.
+
+![The four additions. Dashed outlines are existing parts of the set. All values are mine.](additions.svg){#fig-additions width=100%}
+
+<!-- Space for my own notes: what I fitted first, and where each module ended up inside the cabinet. -->
+
+## The ground rules
+
+| Addition | Connects to | To undo it |
+|---|---|---|
+| Mains fuse and 5 V supply | Mains lead, inside the cabinet | Remove the box, rejoin the lead |
+| Thermal cut-off | In series with T2's primary | Unclip it, rejoin the primary lead |
+| Streamer | Gram sockets | Unplug it |
+| Magic eye | AGC line at C17, one wire | Unsolder one wire |
+| LED dial lamps | Existing lamp holders | Put the old lamps back |
+
+: What each addition touches. {#tbl-rules}
+
+Three more rules come from Part 2's warning about this set:
+
+- **The 5 V electronics need an isolated supply.** The 501AC's chassis is
+  isolated from the mains by T2, so low-voltage electronics can share its
+  chassis as ground. That is only true because the supply that feeds them
+  is isolated as well.
+- **Heat is the enemy.** A closed Bakelite cabinet with a rectifier, an
+  output valve and a transformer gets warm. Everything new goes low in the
+  cabinet and away from the 7Y4 and 7C5. Part 5 measures how warm it
+  actually gets.
+- **Nothing new loads the heater winding.** T2's wrapping is already
+  scorched (Part 1). The only change on the heater winding is the LED
+  lamps, which take load off it.
+
+## 1. Mains: a fuse, a thermal cut-off and 5 V
+
+### The fuse
+
+Part 2 noted that the AC version of this set has no fuse at all
+[@brtr-r95]. A 3 A fuse in the plug protects the lead, but not the set: T2
+could overheat for hours below 3 A. The set draws about 40 W, which at
+the 240 V tapping is
+
+$$
+I = \frac{40\ \text{W}}{240\ \text{V}} \approx 0.17\ \text{A},
+$$
+
+so F1 is a 500 mA time-lag fuse. That is three times the running
+current, enough to ride out the switch-on surge, but low enough to blow
+on a shorted winding or a failed rectifier.
+
+### The thermal cut-off
+
+A fuse responds to current. A transformer with breaking-down insulation
+can overheat at normal current, so the second line of defence is a
+thermal cut-off (TCO). This is a one-shot fuse that opens permanently at
+its *rated functioning temperature* $T_f$ [@digikey-tco]. Its *holding
+temperature* $T_h$ is the highest temperature it can sit at for 168 hours
+without opening [@microtemp-cat].
+
+Choosing $T_f$ is a squeeze between two limits:
+
+- **Too low**, and the cut-off opens on a hot day with the set working
+  normally. Its $T_h$ must be above the highest temperature the winding
+  surface reaches in normal use.
+- **Too high**, and it opens only after the insulation has cooked. T2 is
+  1950s paper and cotton, Class A insulation, rated for a hot-spot
+  temperature of 105 °C [@wiki-insulation]. The cut-off sits on the
+  outside of the winding, which runs cooler than the hottest point inside.
+  For motors the gap is typically 20–30 °C [@toshiba-rise], so a cut-off
+  at 105 °C on the surface would trip far too late.
+
+That points to the lowest standard rating whose holding temperature
+clears normal running. One example: a 98 °C Microtemp part has a holding
+temperature of 83 °C [@microtemp]. A 115 °C part, by comparison, holds
+only to 90 °C [@rs-tco115]. If Part 5 shows the winding surface stays
+below about 75 °C in normal use, the 98 °C part fits with a margin. If the
+surface runs hotter than that, the cut-off is the least of T2's problems,
+and it is time to call the rewinder from Part 2.
+
+Tie the cut-off to the outside of the winding, under the outer wrap, with
+glass-fibre tape or lacing cord. Crimp its leads rather than soldering
+close to the body, because soldering heat can open it.
+
+### The 5 V supply
+
+The streamer and the magic eye need about 1.5 A at 5 V at most: a Pi Zero
+2 W draws about 280 mA idle and 580 mA flat out [@toms-pizero2]. The
+supply is a Mean Well IRM-10-5. It is a 5 V, 2 A encapsulated module that
+accepts 85–264 V AC and is rated for −30 to 70 °C [@rs-irm10], with
+Class II isolation [@meanwell-cat]. It connects across the mains after
+the set's own switch, so everything turns on and off with the set, and it
+sits in a small insulated box with F1.
+
+A switch-mode supply inside a medium-wave receiver can hiss. Before
+closing the box, tune across medium wave with the supply connected and
+disconnected. If the difference is audible, move the module away from
+the frame aerial and add a ferrite on its output lead.
+
+## 2. Streaming through the gram sockets
+
+### What the gram input wants
+
+The gram sockets connect to the top of the volume control, at the same
+point as the detector output (Part 1's schematic). Part 2's simulation
+gave a gain of 4.0 from the volume wiper to the speaker, and full output
+is 2.5 W into 3 Ω:
+
+$$
+V_{\text{spk}} = \sqrt{2.5 \times 3} = 2.74\ \text{V rms}, \qquad
+V_{\text{gram}} = \frac{2.74}{4.0} = 0.68\ \text{V rms}.
+$$
+
+A PCM5102A DAC gives 2.1 V rms at full scale and drives loads down to
+1 kΩ [@ti-pcm5102a]. RA and RB (1.5 k and 1 k) bring that down to 0.84 V
+rms, 1.8 dB above what the set needs for full output, with a source
+resistance of 600 Ω. C1 blocks DC. Into the gram socket's 407 kΩ it sets
+a bass corner of 0.4 Hz.
+
+### Why the source must be low-impedance
+
+There is a catch in feeding audio into a detector's load. The 7C6's
+detector diode is still connected through R8 (47 kΩ). On positive
+half-cycles it conducts, and the gram source suddenly sees an extra 47 kΩ
+load. On negative half-cycles it doesn't. Unequal gain on the two halves
+of a waveform is second-harmonic distortion:
+
+| Source resistance | Second harmonic |
+|---|---|
+| 100 Ω | 0.05 % |
+| **600 Ω (this design)** | **0.27 %** |
+| 2.2 kΩ | 0.97 % |
+| 10 kΩ | 4.0 % |
+| 47 kΩ | 13 % |
+
+: Second harmonic from the detector diode loading positive half-cycles, computed in `part4.py`. {#tbl-diode}
+
+A typical consumer "line in" design with 10 kΩ or more in series would
+measurably distort here. 600 Ω keeps it well below anything the output
+stage adds by itself (Part 2 found 3.6 % at 1 W). The rectified audio
+also puts a small negative voltage on the AGC line through R6. That turns
+the RF gain down a little, which is harmless in gram use.
+
+There is no gram position on the wavechange switch, so the radio keeps
+running underneath the gram signal. Tune to an empty part of the dial.
+Since this summer, the long-wave band is the obvious place.
+
+### The software
+
+The streamer is a Raspberry Pi Zero 2 W with a PCM5102A board on its I²S
+pins. Two pieces of open-source software turn it into a receiver:
+
+- **Shairport Sync** is an AirPlay player [@shairport].
+- **Raspotify** is a Spotify Connect client that needs a Premium account.
+  Its authors note that using the library underneath it to connect to
+  Spotify's API "is probably forbidden by them" [@raspotify].
+
+The Pi is rated to 70 °C [@adafruit-pizero2], which is one more reason
+to keep it low in the cabinet.
+
+## 3. A digital magic eye
+
+### What a magic eye does
+
+A magic eye is a tiny cathode-ray tube with a built-in triode, used in
+radios from about 1936 to 1980 as a tuning indicator [@wiki-magiceye].
+Its grid is fed from the AGC line. With no signal the grid sits at
+cathode potential and the dark shadow on the green target is widest. As a
+station tunes in, the AGC voltage goes negative and the shadow narrows
+[@rtype-eye]. The EM34, the commonest European type, has two shadows of
+different sensitivity, each opening to 90°. The sensitive one closes on
+moderate signals and the other only on strong ones [@rm-6af6g]. It needs
+−16 V on its grid for full effect [@rm-6e5s].
+
+The 501AC never had one. Fitting a real EM34 would mean a new valve
+holder, HT and heater wiring, and a hole in the cabinet, which breaks
+the rules. A round display drawn to look like one breaks none of them.
+
+### Reading the AGC line
+
+The AGC voltage is negative and sits behind 2.2 MΩ (R6). Any meter or
+buffer on the line loads it, as Part 3's AGC method showed. U1 is an
+inverting amplifier with 47 MΩ in and 4.7 MΩ of feedback:
+
+$$
+V_{\text{out}} = -\frac{R_2}{R_1}\,V_{\text{AGC}}\,\frac{R_1}{R_1 + R_6}
+= -0.1 \times 0.955\,V_{\text{AGC}} .
+$$
+
+Three things make this the right circuit:
+
+- **It turns a negative input into a positive output**, so a single-supply
+  op-amp and the ESP32's ADC can both handle it.
+- **It loads the AGC line by only 4.5 %**, and the ESPHome filter scales
+  the reading back up to correct for that.
+- **It stays in range.** At −16 V on the AGC line, the EM34's full-scale
+  point, the output is 1.5 V. Even at −30 V the output stays below 3 V,
+  inside the range ESPHome's documentation gives for the ESP32's ADC
+  [@esphome-adc].
+
+R3 and C2 filter the output and protect the ADC pin.
+
+### Drawing the eye
+
+The display is a 1.28-inch round GC9A01A panel, which ESPHome's MIPI
+SPI driver supports at 240 × 240 [@esphome-mipi]. Drawing from a lambda
+needs a frame buffer. With PSRAM the driver buffers the whole frame
+[@esphome-mipi], which is why the design uses an ESP32-S3 board with
+8 MB of PSRAM. The lambda fills the target, then cuts two shadow sectors
+from it using ESPHome's `filled_triangle` [@esphome-display]. Each shadow
+closes in proportion to the AGC voltage: the top one at 5 V, the bottom
+one at the EM34's 16 V. Both thresholds can be changed from Home
+Assistant.
+
+Try it below. "Signal strength" sets the AGC voltage when the set is
+tuned exactly onto a station. Detuning then reduces it through the IF
+selectivity, which I've modelled as a fourth-order curve 9 kHz wide at
+−6 dB. That bandwidth is my assumption, not a measurement.
+
+```{ojs}
+viewof agc0 = Inputs.range([0, 30], {value: 12, step: 0.5, label: "signal strength (AGC volts when tuned)"})
+viewof detune = Inputs.range([-15, 15], {value: 0, step: 0.5, label: "detuning (kHz)"})
+viewof vSens = Inputs.range([1, 20], {value: 5, step: 0.5, label: "sensitive shadow closes at (V)"})
+viewof vFull = Inputs.range([2, 40], {value: 16, step: 0.5, label: "second shadow closes at (V)"})
+```
+
+```{ojs}
+eyeState = {
+  const b = 4.5;                        // kHz: 1/(1+(d/b)^4) is 0.5 (-6 dB) at 4.5 kHz either side
+  const resp = 1 / (1 + Math.pow(Math.abs(detune) / b, 4));
+  const v = agc0 * resp;
+  const closed = (v, vc) => Math.max(0, Math.min(1, v / vc));
+  return {v, h1: 45 * (1 - closed(v, vSens)), h2: 45 * (1 - closed(v, vFull))};
+}
+```
+
+```{ojs}
+//| label: fig-eye
+//| fig-cap: "The digital magic eye, drawn the same way as the ESPHome lambda: a green target, two shadows that close as the AGC voltage rises, and a dark cap in the centre."
+{
+  const R = 110, c = 120;
+  const sector = (axis, half) => {
+    if (half < 0.5) return "";
+    const a0 = (axis - half) * Math.PI / 180, a1 = (axis + half) * Math.PI / 180;
+    const x0 = c + R * Math.sin(a0), y0 = c - R * Math.cos(a0);
+    const x1 = c + R * Math.sin(a1), y1 = c - R * Math.cos(a1);
+    return `M${c},${c} L${x0},${y0} A${R},${R} 0 0 1 ${x1},${y1} Z`;
+  };
+  return html`<div style="display:flex; gap:2em; align-items:center; flex-wrap:wrap">
+  ${svg`<svg width="240" height="240" viewBox="0 0 240 240">
+    <defs><radialGradient id="glow"><stop offset="0%" stop-color="#7dffa8"/><stop offset="70%" stop-color="#2fd66b"/><stop offset="100%" stop-color="#145c30"/></radialGradient></defs>
+    <rect width="240" height="240" fill="#000"/>
+    <circle cx="120" cy="120" r="110" fill="url(#glow)"/>
+    <path d="${sector(0, eyeState.h1)}" fill="#06200e"/>
+    <path d="${sector(180, eyeState.h2)}" fill="#06200e"/>
+    <circle cx="120" cy="120" r="34" fill="#141414"/>
+  </svg>`}
+  <div style="font-size:0.95em">AGC line: <b>${(-eyeState.v).toFixed(1)} V</b><br>
+  top shadow: ${(2 * eyeState.h1).toFixed(0)}°<br>bottom shadow: ${(2 * eyeState.h2).toFixed(0)}°</div>
+  </div>`;
+}
+```
+
+Tuning across a station narrows the shadows to a minimum and opens them
+again. That is the whole point of a magic eye: tuning by eye finds the
+centre of the IF passband more reliably than tuning by ear. The ESPHome
+configuration also sends the AGC voltage to Home Assistant every two
+seconds, which Part 5 puts to use.
+
+Where the display goes is the one decision that affects the look. A
+1.28-inch module fits behind an unused corner of the dial glass, or it can
+sit in a small Bakelite-coloured housing on the back panel.
+
+<!-- Space: where I mounted the eye, with a photo. -->
+
+## 4. LED dial lamps
+
+### The heater budget
+
+The heater winding supplies about 2.2 A [@brtr-r95]. The five valves'
+datasheet heater currents add up to 1.55 A:
+
+| Valve | 7S7 | 7B7 | 7C6 | 7C5 | 7Y4 |
+|---|---|---|---|---|---|
+| Heater current (A) | 0.30 | 0.15 | 0.15 | 0.45 | 0.50 |
+
+: Heater currents at 6.3 V [@rm-7s7; @philco-loctal; @rm-7c6; @dl7avf-pent; @rtype-7y4]. {#tbl-heaters}
+
+That leaves about 0.65 A for the dial lighting, which suggests two 6.3 V
+0.3 A lamps. Count yours before ordering anything. At 1.9 W each, two
+lamps put almost 4 W into the cabinet and 0.6 A through the oldest
+winding in the set.
+
+### The LED replacement
+
+Each LED lamp is a Schottky bridge, a reservoir capacitor, a resistor and
+two warm-white LEDs, built on the base of a dead lamp so it screws into
+the original holder:
+
+$$
+\begin{aligned}
+V_{\text{pk}} &= 6.3\sqrt{2} - 2(0.35) = 8.21\ \text{V},\\
+\Delta V &= \frac{I}{2fC} = \frac{0.020}{2 \times 50 \times 470\ \mu\text{F}} = 0.43\ \text{V},\\
+R &= \frac{\bar V - 2V_{\text{LED}}}{I} = \frac{8.00 - 5.8}{0.020} = 110\ \Omega .
+\end{aligned}
+$$
+
+The nearest E12 value, 120 Ω, gives 18 mA. The 100 Hz ripple on the LED
+current is 3.5 mA peak to peak, too fast to see. Each lamp now takes about
+0.15 W instead of 1.9 W, so the pair takes about 3.5 W out of the cabinet
+and roughly 0.55 A off the heater winding. With less load, the heater
+voltage will rise slightly. Measure it before and after: it should stay
+close to 6.3 V.
+
+The colour is a matter of taste. A filament lamp running on a 1950 dial
+looks distinctly orange, so choose the warmest white you can find,
+2,200 K or lower, and judge it against an original lamp before fitting
+both.
+
+## Parts
+
+| Part | Notes |
+|---|---|
+| F1, 500 mA time-lag, 20 mm, with in-line holder | In the mains lead |
+| Thermal cut-off, 98 °C | Rated for 250 V AC and at least 0.5 A |
+| Mean Well IRM-10-5 and an insulated enclosure | Switched mains in, 5 V out |
+| Raspberry Pi Zero 2 W and PCM5102A board | Streamer |
+| ESP32-S3 board with 8 MB PSRAM (e.g. N8R8) | Magic eye, and Part 5's telemetry |
+| GC9A01A 1.28-inch round display | 240 × 240, SPI |
+| MCP6001, 47 MΩ, 4.7 MΩ, 1 kΩ, 100 nF | AGC buffer |
+| Per lamp: 4 × BAT54, 470 µF 16 V, 120 Ω, 2 warm-white LEDs | On the base of a dead lamp |
+
+: Main parts for Part 4. {#tbl-parts4}
+
+## Reproducing this
+
+- **Schematic:** `src/cossor_501ac/modern/additions.tex`. `build.sh`
+  compiles it and copies the SVG here.
+- **Numbers:** `part4.py` prints every figure in this post, including the
+  distortion table. Its output is in `part4.txt`.
+- **Firmware:** `src/cossor_501ac/esphome/cossor.yaml` holds the magic
+  eye and Part 5's sensors. It validates against ESPHome 2026.11, and the
+  eye's lambda compiles cleanly as C++.
+
+## References
+
+::: {#refs}
+:::

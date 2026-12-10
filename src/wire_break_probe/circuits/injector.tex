@@ -1,0 +1,61 @@
+\documentclass[border=6pt]{standalone}
+\usepackage[siunitx,american]{circuitikz}
+\usetikzlibrary{calc}
+\begin{document}
+\begin{circuitikz}[line width=0.6pt, font=\small]
+  \ctikzset{logic ports=ieee, logic ports/scale=0.8}
+  % ---------------- power supply ----------------
+  \draw (0,0) to[battery1, l={$B_1$\\ PP3 \SI{9}{V}}, align=center, invert] (0,3);
+  \draw (0,3) to[switch, l={$S_1$}] (2,3) to[D*, l={$D_1$\\ 1N5817}, align=center] (4,3) coordinate (VIN);
+  \draw (VIN) to[C, l_={$C_1$\\ \SI{1}{\micro F}}, align=center] (4,0);
+  \draw (VIN) -- (4.8,3);
+  \draw (4.8,2.2) rectangle (6.8,3.8);
+  \node[align=center, font=\footnotesize] at (5.8,3.25) {$U_3$\\[-2pt]LP2950CZ-5.0};
+  \node[font=\scriptsize, anchor=west] at (4.85,2.4) {IN};
+  \node[font=\scriptsize, anchor=east] at (6.75,2.4) {OUT};
+  \draw (5.8,2.2) -- (5.8,0);
+  \node[font=\scriptsize, right] at (5.8,1.9) {GND};
+  \draw (6.8,3) -- (7.8,3) coordinate (V5) to[C, l={$C_2$\\ \SI{2.2}{\micro F}}, align=center] (7.8,0);
+  \draw (V5) -- (9.2,3) node[circ]{} node[above]{$+5$\,V};
+  \draw (9.2,3) to[R, l={$R_1$\\ \SI{47}{\ohm}}, align=center] (11.4,3) coordinate (VR)
+        to[C, l={$C_3$\\ \SI{100}{\micro F}}, align=center] (11.4,0);
+  \draw (VR) -- (12.4,3) node[circ]{} node[right, align=left]{$+5$\,V$_\mathrm{R}$\\ (receiver)};
+  \draw (0,0) -- (11.4,0);
+  \draw (5.8,0) node[circ]{} (4,0) node[circ]{} (7.8,0) node[circ]{};
+  \draw (11.4,0) -- (12.4,0) node[circ]{} node[right]{0\,V};
+
+  % ---------------- 455 kHz injector ----------------
+  \begin{scope}[shift={(0,-6.6)}]
+    % U1a Pierce oscillator
+    \node[not port] (A) at (2.2,2.6) {};
+    \node[font=\scriptsize, above] at (A.north) {$U_{1a}$};
+    \draw (A.in 1) -- ++(-0.6,0) coordinate (IN);
+    \draw (A.out) -- ++(0.6,0) coordinate (OUT);
+    \draw (IN) node[circ]{} -- ++(0,1.3) to[R, l={$R_2$ \SI{1}{M\ohm}}] ($(OUT)+(0,1.3)$) -- (OUT) node[circ]{};
+    \draw (IN) -- (IN |- 0,1.0) coordinate (XL);
+    \draw (OUT) to[R, l={$R_3$ \SI{5.6}{k\ohm}}] (OUT |- 0,1.0) coordinate (XR0);
+    \draw (XL) node[circ]{} to[piezoelectric] (XR0) node[circ]{};
+    \draw (XL) to[C, l_={$C_4$\\ \SI{100}{pF}}, align=center] (XL |- 0,-0.8);
+    \draw (XR0) to[C, l={$C_5$\\ \SI{100}{pF}}, align=center] (XR0 |- 0,-0.8);
+    \draw (XL |- 0,-0.8) -- (XR0 |- 0,-0.8) node[ground]{};
+    \node[font=\scriptsize, align=center] at ($(XL)!0.5!(XR0)+(0,-0.75)$) {$X_1$\\ ZTB455E};
+    % U1b buffer
+    \node[not port] (B) at (5.0,2.6) {};
+    \node[font=\scriptsize, above] at (B.north) {$U_{1b}$};
+    \draw (OUT) -- (B.in 1);
+    % U1c driver
+    \node[not port] (C) at (7.4,2.6) {};
+    \node[font=\scriptsize, above] at (C.north) {$U_{1c}$};
+    \draw (B.out) -- (C.in 1);
+    \draw (C.out) -- ++(0.3,0)
+          to[R, l={$R_4$\\ \SI{220}{\ohm}}, align=center] ++(2.0,0)
+          to[C, l={$C_6$\\ \SI{100}{nF} \SI{100}{V}}, align=center] ++(2.0,0) coordinate (RED);
+    \draw (RED) node[ocirc]{} node[right, align=left]{red clip\\ to the conductor\\ under test};
+    \draw (RED |- 0,0.6) node[ocirc]{} node[right, align=left]{black clip (0\,V)\\ to the other cores}
+          -- ++(-0.6,0) node[ground]{};
+    \node[font=\footnotesize, align=left, anchor=north west] at (-0.4,-1.9)
+      {$U_1$ = CD4069UB, pin 14 to $+5$\,V, pin 7 to 0\,V, \SI{100}{nF} decoupling ($C_{18}$).\\
+       $U_{1e}$ drives the sounder (indicator schematic); $U_{1d}$ and $U_{1f}$ inputs (pins 9, 13) to 0\,V.};
+  \end{scope}
+\end{circuitikz}
+\end{document}

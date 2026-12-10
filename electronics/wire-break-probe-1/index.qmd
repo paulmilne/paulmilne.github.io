@@ -1,0 +1,572 @@
+---
+title: "A Wire-Break Probe, Part 1: Physics, Design and Simulation"
+subtitle: "Finding the break in a dead cable with a 455 kHz signal, a JFET probe pen and a tone that goes quiet just past the fault"
+description: "A 9 V battery instrument that locates breaks in unpowered wires. Why a broken conductor behaves as a capacitive divider, why the other cores must be tied to 0 V, the choice of 455 kHz, a CD4069UB injector, a JFET probe, two tuned BC549C stages, a voltage-doubler detector, a comparator and a 74HC4046A tone whose pitch follows the signal. Every stage is modelled in ngspice, and an in-browser model lets you move the probe across a break."
+author: "Paul Milne"
+date: "2026-12-06"
+categories: [electronics, rf, instrumentation, spice, simulation]
+image: block.png
+bibliography: references.bib
+resources:
+  - spice_cable.csv
+  - spice_rbreak.csv
+  - spice_rx_ac.csv
+  - spice_det.csv
+  - spice_scan.csv
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+publish: true
+series: wire-break-probe
+---
+
+```{=html}
+<style>
+span.math.display { display: block; overflow-x: auto; max-width: 100%; }
+.wbp-led { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 6px; vertical-align: -2px; border: 1px solid #555; }
+.wbp-readout { font-family: var(--bs-font-monospace, monospace); font-size: 0.92em; }
+</style>
+```
+
+A multimeter tells you that a conductor is broken. It does not tell you where. For a strand of fairy lights, a headphone lead, a trailer harness or a length of twin flex that went open somewhere inside its sheath, *where* is the whole problem. The usual fix is to cut the cable in half, test both halves, and repeat, which ruins the cable.
+
+This two-part series designs and builds a small instrument that finds the break without cutting anything. A clip puts a low-level 455 kHz signal onto one end of the dead conductor. A pen-shaped probe picks the signal up through the insulation, and a tone sounds while the probe is over the live part of the wire. Slide the probe along the cable and the tone falls in pitch and then stops a few millimetres past the break.
+
+Part 1 covers the physics, the specification and the design of every stage, with ngspice simulations [@ngspice] and an in-browser model you can drive yourself. [Part 2](../wire-break-probe-2/index.qmd) covers the complete schematic, the parts list, a checked stripboard layout, the build and the test procedure.
+
+::: {.callout-warning}
+## Dead wiring only
+This instrument is for conductors that are disconnected from any supply. The injector's output capacitor and resistor protect it from a mistaken connection to low-voltage DC, but not from mains. Never clip it to wiring that is, or might be, live.
+:::
+
+## How a broken wire behaves
+
+### A capacitive divider
+
+Clip the injector to one end of a conductor and the copper up to the break sits at the injector's voltage. Beyond the break the copper is no longer connected, but it is not isolated either. Two capacitances decide what voltage it floats at:
+
+- $C_g$, across the gap. Two wire ends a fraction of a millimetre to a millimetre apart, inside the insulation, give only a few hundredths of a picofarad from their end faces. Stray strands and fringing fields push the real value up, so I take $C_g \approx 0.1$ pF as a working figure and treat the range 0.02 to 1 pF as plausible.
+- $C_d$, from the dead section to everything else. Most of this is to the other cores in the same sheath. Two-core cables of the sizes used for loudspeaker and audio wiring have 22 to 27 pF/ft between the conductors [@belden8461; @belden5300], or 72 to 89 pF/m. A single wire also has capacitance to its surroundings. For a wire above a conducting plane it is $2\pi\varepsilon_0 / \cosh^{-1}(2h/d)$ per metre [@burke2002], which for a 1 mm wire 50 mm above a bench works out at about 10 pF/m.
+
+I use $c_m = 70$ pF/m between cores and $c_e = 10$ pF/m to the surroundings. If the dead section has length $b$, and the other cores are tied to 0 V, the dead copper is a capacitive divider:
+
+$$
+\frac{V_\text{dead}}{V_\text{live}} = \frac{C_g}{C_g + b\,(c_m + c_e)}.
+$$
+
+With a 5 m cable broken at 2.5 m, $b(c_m + c_e) = 200$ pF and the ratio is $0.1/200.1$, which is −66 dB. The probe sees the full signal on one side of the break and less than a thousandth of it on the other. The ratio depends only on capacitances, so to first order it does not depend on frequency.
+
+### Why the other cores must be grounded
+
+That figure relies on the other cores being held at 0 V by the injector's black clip. Leave them floating and they become the problem. A floating neighbour runs the full length of the cable, so it couples to the live section along length $a$ and to the dead section along length $b$. It settles at a voltage set by those two capacitances, and then drags the dead section up with it. Writing $V_D$ for the dead section and $V_N$ for the neighbour, with $V_\text{live} = 1$, charge conservation at the two floating nodes gives
+
+$$
+\begin{aligned}
+C_g(V_D - 1) + c_m b\,(V_D - V_N) + c_e b\,V_D &= 0, \\
+c_m a\,(V_N - 1) + c_m b\,(V_N - V_D) + c_e (a+b)\,V_N &= 0.
+\end{aligned}
+$$
+
+For the same 5 m cable the dead section then sits only 4 dB below the live one, and the break is close to invisible. @fig-cable shows the three cases. The lines come from the equations above, and the dots from an ngspice model of the cable as 100 RC segments with the break as a 0.1 pF capacitor [@ngspice]. They agree to within 0.1 dB.
+
+```{ojs}
+cableSpice = FileAttachment("spice_cable.csv").csv({typed: true})
+modeName = ({grounded: "other cores tied to 0 V", none: "single conductor", floating: "other cores floating"})
+cableModel = {
+  const cm = 70e-12, ce = 10e-12;
+  function solve(L, xb, Cg, mode) {
+    const a = xb, b = L - xb;
+    if (mode === "grounded") return {VD: Cg / (Cg + b * (cm + ce)), VN: 0};
+    if (mode === "none") return {VD: Cg / (Cg + b * ce), VN: 0};
+    // floating neighbour: 2x2 linear system
+    const A11 = Cg + cm * b + ce * b, A12 = -cm * b, A21 = -cm * b, A22 = cm * a + cm * b + ce * L;
+    const r1 = Cg, r2 = cm * a, det = A11 * A22 - A12 * A21;
+    return {VD: (r1 * A22 - A12 * r2) / det, VN: (A11 * r2 - A21 * r1) / det};
+  }
+  // load capacitance seen by the injector (charge per volt on the live section)
+  function load(L, xb, Cg, mode) {
+    const s = solve(L, xb, Cg, mode), a = xb;
+    if (mode === "grounded") return a * (cm + ce) + Cg * (1 - s.VD);
+    if (mode === "none") return a * ce + Cg * (1 - s.VD);
+    return a * ce + cm * a * (1 - s.VN) + Cg * (1 - s.VD);
+  }
+  return {solve, load, cm, ce};
+}
+cableLines = {
+  const out = [];
+  for (const mode of ["grounded", "none", "floating"]) {
+    const r = cableModel.solve(5, 2.5, 0.1e-12, mode).VD;
+    for (const x of d3.range(0, 5.0001, 0.01)) out.push({x, db: x <= 2.5 ? 0 : 20 * Math.log10(r), mode: modeName[mode]});
+  }
+  return out;
+}
+```
+
+```{ojs}
+//| label: fig-cable
+//| fig-cap: "Signal along a 5 m two-core cable broken at 2.5 m, relative to the live section, with a 0.1 pF gap capacitance. Lines: the capacitive-divider equations. Dots: an ngspice ladder of 100 RC segments. With the other cores at 0 V the dead section is 66 dB down. With them floating it is only 4 dB down."
+Plot.plot({
+  width: 720, height: 300, marginLeft: 50,
+  x: {label: "Position along the cable (m) →", domain: [0, 5]},
+  y: {label: "↑ Signal relative to the live section (dB)", domain: [-75, 5], grid: true},
+  color: {legend: true, domain: Object.values(modeName), range: ["#1f77b4", "#2ca02c", "#d62728"]},
+  marks: [
+    Plot.ruleX([2.5], {stroke: "#999", strokeDasharray: "4,3"}),
+    Plot.text([{x: 2.5, y: 2}], {x: "x", y: "y", text: () => "break", dx: 4, textAnchor: "start", fill: "#666"}),
+    Plot.line(cableLines, {x: "x", y: "db", stroke: "mode", strokeWidth: 1.8}),
+    Plot.dot(cableSpice.filter(d => d.xb === 2.5 && d.x !== 2.5), {x: "x", y: "db", stroke: d => modeName[d.mode], r: 3})
+  ]
+})
+```
+
+The table gives the ngspice result for three break positions. The closer the break is to the far end, the shorter the dead section and the smaller $C_d$, so the contrast falls. Even a break 4 m along a 5 m cable is still 58 dB down when the other cores are grounded.
+
+| Break position | Other cores at 0 V | Single conductor | Other cores floating |
+|---|---|---|---|
+| 1.0 m | −70.1 dB | −52.1 dB | −8.1 dB |
+| 2.5 m | −66.0 dB | −48.0 dB | −4.1 dB |
+| 4.0 m | −58.1 dB | −40.1 dB | −2.8 dB |
+
+: Signal on the dead section relative to the live section, 5 m cable, $C_g$ = 0.1 pF, from ngspice. {#tbl-contrast}
+
+### Partial breaks
+
+Not every fault is a clean gap. A corroded joint or a few surviving strands leave a resistance $R_b$ across the break. That resistance and $C_d$ form a low-pass filter, with its corner where $R_b = 1/(2\pi f C_d)$. For a 2.5 m dead section of 200 pF at 455 kHz that is about 1.7 kΩ. @fig-rbreak shows the result. A joint of a few hundred ohms is invisible to this instrument (a meter finds it easily anyway). By 100 kΩ the dead section is 34 dB down, and above about 10 MΩ the gap capacitance takes over again.
+
+```{ojs}
+rbreak = FileAttachment("spice_rbreak.csv").csv({typed: true})
+```
+
+```{ojs}
+//| label: fig-rbreak
+//| fig-cap: "Signal on the dead section of the same cable when the break is a resistance R_b (with 0.1 pF across it) rather than a clean gap, from ngspice at 455 kHz. Below about 2 kΩ the probe cannot tell the two sides apart."
+Plot.plot({
+  width: 720, height: 260, marginLeft: 50,
+  x: {type: "log", label: "Resistance across the break R_b (Ω) →", grid: true},
+  y: {label: "↑ Dead section relative to live (dB)", domain: [-70, 2], grid: true},
+  marks: [
+    Plot.line(rbreak, {x: "rb", y: "db", stroke: "#1f77b4", strokeWidth: 2}),
+    Plot.dot(rbreak, {x: "rb", y: "db", fill: "#1f77b4", r: 2.5})
+  ]
+})
+```
+
+An intermittent fault, the kind that comes and goes as the cable moves, will often read as a good connection while it is lying still. Flexing the cable while probing is part of the method (Part 2).
+
+### Choosing the frequency
+
+If the contrast does not depend on frequency, what does? Four things:
+
+- **Pickup.** The probe tip couples to the wire through a fraction of a picofarad. At 455 kHz, 1 pF has a reactance of 350 kΩ. At 50 kHz it would be 3.2 MΩ, and the probe's own input capacitance and leakage would swamp it.
+- **Mains hum.** Anything near mains wiring picks up 50 Hz and its harmonics through the user's body. A tuned receiver at 455 kHz rejects 50 Hz by more than 150 dB.
+- **The cable stays short.** At 455 kHz the wavelength in free space is 660 m, and still hundreds of metres in a cable. Any cable this instrument is likely to meet is a small fraction of a wavelength, so the lumped capacitive model holds and there are no standing waves to confuse the reading.
+- **Parts.** 455 kHz is the standard AM intermediate frequency, so stable ceramic resonators are cheap. The tuned stages are the same idea as the IF strip in my [superheterodyne post](../radio-4-superhet/index.qmd).
+
+There is one catch. 455 kHz falls in the 415 to 526.5 kHz band, which is allocated to maritime mobile and aeronautical radionavigation in all three ITU regions [@itum2203]. The injector drives a few volts into a few metres of wire, a very inefficient antenna, so what it radiates is tiny. It would be unwise to scale the output up or to drive long outdoor runs.
+
+## Specification
+
+| Item | Target |
+|---|---|
+| Supply | One PP3 9 V battery, regulated to 5 V; works down to about 5.4 V |
+| Current | About 4 mA searching, about 7.5 mA with the LED and tone on (estimates, to measure in Part 2) |
+| Injector | 455 kHz ±2 kHz square wave, 5 V peak to peak, 220 Ω plus the CMOS output resistance, DC-blocked |
+| Receiver | Two tuned stages centred near 460 kHz, −3 dB from 407 to 537 kHz, 42.6 dB gain from gate to detector at 455 kHz |
+| Sensitivity | 1.3 to 12 mV at the JFET gate, set by a threshold trimmer; a front-panel control scales the gain |
+| Indication | LED, plus a tone rising from about 600 Hz at threshold to about 1.8 kHz at full signal |
+| Location | The tone stops 3 to 5 mm past a clean break with the tip on 1 mm insulation |
+| Works on | Unscreened, unpowered conductors with the other cores grounded; a clean break, or one above about 100 kΩ, silences it, and from about 10 kΩ a break shows as a drop in pitch |
+
+: Design targets. {#tbl-spec}
+
+## The architecture
+
+@fig-block shows the signal path. The injector and the receiver share one battery, one regulator and one 0 V. That matters: the probe measures the wire's voltage against the same 0 V that the injector drives it from, through the black clip. A separate battery-powered receiver would have to rely on the user's body for its return path.
+
+![Block diagram. The oscillator drives the conductor under test through the red clip, with the other cores tied to 0 V by the black clip. The probe pen's JFET buffers the capacitive pickup, two tuned stages amplify it, and a detector turns it into a DC level that lights the LED and sets the pitch of the tone.](block.svg){#fig-block width=100%}
+
+## The injector
+
+@fig-injector shows the supply and the injector. One CD4069UB hex inverter does all the work [@cd4069ub]. Because the CD4069UB is unbuffered, each gate behaves as a simple CMOS amplifier when biased into its linear region, which is what makes it a good crystal or resonator oscillator.
+
+![Supply and injector. U3 regulates the battery to 5 V. R1 and C3 make a separately filtered rail for the receiver, to keep the injector's switching currents off it. U1a is a Pierce oscillator with a 455 kHz ceramic resonator; U1b squares the output, and U1c drives the cable through R4 and the DC-blocking capacitor C6.](injector.svg){#fig-injector width=95%}
+
+- **Oscillator.** U1a, biased by R2 (1 MΩ, the usual value with ceramic resonators [@murataman]), with the ZTB455E resonator X1 and two 100 pF capacitors. The capacitors match the resonator's specified 100 pF load, and its tolerance is ±2 kHz [@ztb455]. R3 is the damping resistor that isolates the inverter's output from the resonator; 5.6 kΩ is the value in Murata's standard test circuit for this frequency range, using one gate of a CD4069UBE at 5 V [@muratap16].
+- **Buffer and driver.** U1b squares the waveform, and U1c drives the line. The output is a 5 V peak-to-peak square wave. Its fundamental has a peak of $(4/\pi)\times 2.5 = 3.18$ V.
+- **Output network.** R4 (220 Ω) and the CMOS output resistance, a few hundred ohms, drive the cable's capacitance. Five metres of twin with the other core grounded is about 400 pF, a reactance of 875 Ω at 455 kHz, so the live core carries about 2.7 V peak at the fundamental. Twenty metres drops that to about 1.2 V. C6 (100 nF, 100 V) blocks DC.
+
+The unused inverters' inputs go to 0 V. One of the spare gates, U1e, drives the sounder later.
+
+## The probe and the tuned receiver
+
+@fig-receiver shows the signal path from the probe tip to the detector.
+
+![Probe pen, receiver and detector. The JFET source follower Q1 sits in the pen, right behind the tip. Two common-emitter stages, Q2 and Q3, each have a parallel-tuned collector load. VR1 sets the gain between them. D4 and D5 form a voltage-doubling detector.](receiver.svg){#fig-receiver .column-page width=100%}
+
+### The probe pen
+
+The tip couples to the wire through $C_p$, about 0.1 pF for a blunt tip resting on 1 mm of insulation; the exact value depends on the tip's shape and pressure. With the JFET's input capacitance $C_\text{in}$, that makes a second capacitive divider, $C_p/(C_p + C_\text{in})$. Every picofarad of $C_\text{in}$ costs signal, which decides three things:
+
+- **The JFET is in the pen, not in the box.** A metre of screened lead adds about 100 pF. At the gate, that would cut the signal by a factor of ten.
+- **A source follower.** The gate-source capacitance is bootstrapped by the follower's gain, so only a fraction of it loads the gate. ngspice puts the effective input capacitance at about 11 pF, including the clamp diodes and 2 pF of strays. With $C_p$ = 0.1 pF the gate sees 1/113 of the wire's voltage, or −41 dB.
+- **The J113.** Its pinch-off voltage $V_{GS(\text{off})}$ is between −0.5 and −3 V and its $I_{DSS}$ at least 2 mA [@j113]. A self-biased follower's source can never rise above $|V_{GS(\text{off})}|$, so with the drain on 5 V the J113 always has at least 2 V across it and stays in saturation, whatever the sample. A JFET with a larger pinch-off voltage could run out of headroom on 5 V.
+
+R6 (10 MΩ) sets the gate's DC level. R5 (10 kΩ) and the two 1N4148 diodes protect the gate from static on the cable. With R7 = 1 kΩ, a mid-spread J113 runs at about 1.1 mA with a gain of 0.74.
+
+### Two tuned stages
+
+Each stage is a BC549C at 0.48 mA, biased by 33 kΩ and 10 kΩ, with 47 Ω of unbypassed emitter resistance to steady the gain. The collector load is a 220 µH radial inductor, 470 pF and 1.8 kΩ in parallel. The inductor's datasheet gives a minimum Q of 20 and a self-resonant frequency of 2.4 MHz [@rlb0914], which implies about 20 pF of self-capacitance, so the model includes it.
+
+The 1.8 kΩ damping resistor is a deliberate choice. It sets the loaded Q at about 3, wide enough that the parts' tolerances (±10 % on the inductor, ±5 % on the capacitor) cannot detune the receiver from the injector. A high-Q tank would give more gain and selectivity, but would need adjusting for each build. @tbl-tolerance shows that the worst corner costs 1.4 dB.
+
+| Inductor | Capacitor | Peak frequency | Gain at 455 kHz |
+|---|---|---|---|
+| nominal | nominal | 462 kHz | 42.6 dB |
+| −10 % | −5 % | 501 kHz | 41.2 dB |
+| −10 % | +5 % | 479 kHz | 42.0 dB |
+| +10 % | −5 % | 452 kHz | 42.9 dB |
+| +10 % | +5 % | 432 kHz | 42.3 dB |
+
+: Gain from the JFET gate to the second collector at the tolerance corners, both stages changed together, from ngspice. {#tbl-tolerance}
+
+@fig-ac shows the response. The two stages give 42.6 dB at 455 kHz, with the −3 dB points at 407 and 537 kHz. At 100 kHz, where switch-mode chargers and LED drivers are noisy, the gain is 39 dB lower. At 50 Hz the stages have essentially no gain at all.
+
+```{ojs}
+rxac = FileAttachment("spice_rx_ac.csv").csv({typed: true})
+```
+
+```{ojs}
+//| label: fig-ac
+//| fig-cap: "Gain from the JFET gate to the second collector, from an ngspice AC analysis with the sensitivity control at maximum. The dashed line marks 455 kHz."
+Plot.plot({
+  width: 720, height: 280, marginLeft: 50,
+  x: {type: "log", label: "Frequency (Hz) →", domain: [1e3, 1e7], grid: true},
+  y: {label: "↑ Gain, gate to second collector (dB)", domain: [-60, 50], grid: true},
+  marks: [
+    Plot.ruleX([455e3], {stroke: "#d62728", strokeDasharray: "4,3"}),
+    Plot.line(rxac.filter(d => d.f >= 1e3), {x: "f", y: "c2_g_db", stroke: "#1f77b4", strokeWidth: 2, clip: true})
+  ]
+})
+```
+
+VR1, a 10 kΩ logarithmic potentiometer between the stages, is the front-panel sensitivity control. It scales the gain without moving the comparator's threshold, which is useful when the wire is buried deeper in insulation or a bundle.
+
+## Detector, comparator and tone
+
+@fig-indicator shows the rest of the circuit.
+
+![Comparator, buffer and VCO. R19 and D6 limit the detector voltage. U2a compares it with the threshold from VR2 and, when the signal is above threshold, pulls its output low, which lights the LED and enables the VCO. U2b buffers the detector voltage, and R24 to R26 shift it into the VCO's input range. U4's VCO drives the piezo sounder, with U1e inverting a second copy of the drive so the sounder sees twice the swing.](indicator.svg){#fig-indicator .column-page width=100%}
+
+### The detector
+
+D4 and D5 are BAT85 Schottky diodes [@bat85] in a voltage doubler. C16 holds the result and R18 discharges it with a 10 ms time constant, fast enough to follow a probe moved at walking-finger speed. @fig-det shows the transfer from gate amplitude to detector voltage. Above a few millivolts the response is compressed, close to logarithmic, because the transistor stages leave their small-signal region. That compression is welcome: it spreads two decades of signal across the range of the tone.
+
+### The comparator
+
+U2 is an MCP6002 dual op amp: rail-to-rail inputs and outputs, 1.8 to 6 V supply, 100 µA per amplifier [@mcp6002]. U2a is the comparator. The threshold divider (R20, VR2, R21) covers 0.19 to 2.1 V, which corresponds to 1.3 to 12 mV at the gate. R22 (1 MΩ) adds 50 to 300 mV of hysteresis, depending on the trimmer setting, so the LED does not flicker at the edge. The detector reaches U2 through R19 (10 kΩ), with D6 clamping it to the 5 V rail, because the doubler can exceed the supply when the tip touches bare metal.
+
+When the signal crosses the threshold, U2a's output goes low. That sinks about 3 mA through the LED and R23, and pulls the 74HC4046A's INH pin low, which enables its VCO [@hc4046].
+
+### The tone
+
+The 74HC4046A's VCO is only specified for control voltages from 1.1 V to $V_{CC} - 0.9$ V [@hc4046]. U2b buffers the detector so the divider R24, R25 and R26 does not load it, and maps it as
+
+$$
+V_\text{VCOIN} = 0.993 + 0.437\,V_\text{det},
+$$
+
+which takes the threshold to the bottom of the VCO's range and a 7 V detector output to 4.05 V. With R2 open, TI's application report gives the VCO frequency as the sum of the mirror currents divided by the charge on the timing capacitor [@scha003]:
+
+$$
+f \approx \frac{M_1\,V_\text{VCOIN}/R_1}{2\,C_1\,V_\text{ramp}},
+$$
+
+where $M_1 \approx 6.2$ is the input current mirror's ratio and $V_\text{ramp} \approx 1.8$ V at 5 V. With $R_1$ = 68 kΩ (R27) and $C_1$ = 47 nF (C17), that is 539 Hz per volt. The tone starts at about 600 Hz at threshold, reaches about 1.2 kHz with the tip on the live wire, and tops out near 1.8 kHz. $M_1$ varies from part to part, so expect the pitches to be within about 15 % of these figures.
+
+```{ojs}
+det = FileAttachment("spice_det.csv").csv({typed: true})
+detModel = {
+  const xs = det.map(d => Math.log10(d.vg_meas_mv)), ys = det.map(d => d.vdet);
+  function vdet(vgmv) {               // gate amplitude (mV) -> detector volts
+    if (vgmv <= det[0].vg_meas_mv) return ys[0] * (vgmv / det[0].vg_meas_mv) ** 2;
+    const x = Math.log10(vgmv);
+    if (x >= xs[xs.length - 1]) return ys[ys.length - 1] + 3.0 * (x - xs[xs.length - 1]);
+    const i = d3.bisectRight(xs, x) - 1, t = (x - xs[i]) / (xs[i + 1] - xs[i]);
+    return ys[i] + t * (ys[i + 1] - ys[i]);
+  }
+  function vgAt(v) {                  // detector volts -> gate amplitude (mV)
+    if (v <= ys[0]) return det[0].vg_meas_mv * Math.sqrt(v / ys[0]);
+    const i = d3.bisectRight(ys, v) - 1;
+    if (i >= ys.length - 1) return 10 ** (xs[xs.length - 1] + (v - ys[ys.length - 1]) / 3.0);
+    const t = (v - ys[i]) / (ys[i + 1] - ys[i]);
+    return 10 ** (xs[i] + t * (xs[i + 1] - xs[i]));
+  }
+  const clampV = 5.25;
+  function vin(vd) { return Math.min(0.993 + 0.437 * Math.min(vd, clampV), 4.1); }
+  function pitch(vd) { return 539 * vin(vd); }
+  return {vdet, vgAt, vin, pitch, clampV};
+}
+```
+
+```{ojs}
+//| label: fig-det
+//| fig-cap: "Left: detector output against the signal amplitude at the JFET gate, from a sweep of ngspice transient runs. The shaded band is the range of the threshold trimmer. Right: the resulting tone frequency, from the VCO equation, which only sounds above the threshold (0.25 V here)."
+{
+  const w = Math.min(width, 760);
+  const left = Plot.plot({
+    width: w / 2 - 10, height: 280, marginLeft: 46,
+    x: {type: "log", label: "Gate amplitude (mV) →", domain: [0.05, 100], grid: true},
+    y: {label: "↑ Detector output (V)", domain: [0, 6], grid: true},
+    marks: [
+      Plot.rectY([{y1: 0.19, y2: 2.1}], {x1: 0.05, x2: 100, y1: "y1", y2: "y2", fill: "#f4c542", fillOpacity: 0.18}),
+      Plot.line(det, {x: "vg_meas_mv", y: "vdet", stroke: "#1f77b4", strokeWidth: 2}),
+      Plot.dot(det, {x: "vg_meas_mv", y: "vdet", fill: "#1f77b4", r: 2.5})
+    ]
+  });
+  const curve = d3.range(-1.3, 2.001, 0.01).map(e => {
+    const vg = 10 ** e, vd = detModel.vdet(vg);
+    return {vg, f: vd > 0.25 ? detModel.pitch(vd) : NaN};
+  });
+  const right = Plot.plot({
+    width: w / 2 - 10, height: 280, marginLeft: 50,
+    x: {type: "log", label: "Gate amplitude (mV) →", domain: [0.05, 100], grid: true},
+    y: {label: "↑ Tone (Hz)", domain: [0, 2000], grid: true},
+    marks: [Plot.line(curve, {x: "vg", y: "f", stroke: "#2ca02c", strokeWidth: 2})]
+  });
+  return html`<div style="display:flex; gap:20px; flex-wrap:wrap">${left}${right}</div>`;
+}
+```
+
+The sounder sits between the VCO output and an inverted copy of it from U1e, a spare gate of the injector's CD4069UB. Driving it from both ends doubles the swing to 10 V peak to peak without a transistor.
+
+## How precisely does it find the break?
+
+The probe tip does not see a single point on the wire. It sees a short stretch either side, weighted by distance. When the other cores are grounded and close by, the field from each element of the wire falls off like a dipole's, and I model the tip's coupling to a wire element at axial distance $z$ as proportional to $h^2 / (h^2 + z^2)^{3/2}$. Here $h$ is the distance from the tip to the conductor's axis, about 2 mm for a tip on 1 mm insulation. This is a simple model of my own rather than a field solution. The fraction of the coupling that comes from the live side, with the tip a distance $d$ before the break, is then
+
+$$
+F(d) = \tfrac{1}{2}\left(1 + \frac{d}{\sqrt{h^2 + d^2}}\right),
+$$
+
+and the gate voltage is $V_g = V_\text{touch}\,[F + r\,(1 - F)]$, where $r$ is the dead-to-live ratio from @tbl-contrast. Past the break ($d < 0$) the live contribution falls as $h^2/4d^2$, so the signal drops by a factor of four for every doubling of the distance.
+
+With a 0.25 V threshold, 24 dB below the touching level and the default in the model below, the signal crosses it 1.8 h past the break: 3.6 mm. @fig-scan is the same thing in ngspice. The probe moves across the break at 10 cm/s, the gate drive follows $V_g(d)$, and the whole receiver runs as a transient simulation. The detector output crosses 0.25 V at 3.8 mm; at that speed the 10 ms decay of the detector adds only a fraction of a millimetre.
+
+```{ojs}
+scan = FileAttachment("spice_scan.csv").csv({typed: true})
+```
+
+```{ojs}
+//| label: fig-scan
+//| fig-cap: "Transient ngspice run with the probe moving at 10 cm/s across a clean break at x = 0 (live for x < 0), with C_p = 0.1 pF and h = 2 mm. Blue: detector output. Lower panel: the gate amplitude driving the model, on a logarithmic scale. The dashed line is a 0.25 V threshold."
+{
+  const w = Math.min(width, 760);
+  const p1 = Plot.plot({
+    width: w, height: 240, marginLeft: 50,
+    x: {label: "Probe position relative to the break (mm) →", domain: [-15, 15]},
+    y: {label: "↑ Detector (V)", domain: [0, 3.2], grid: true},
+    marks: [
+      Plot.ruleX([0], {stroke: "#999", strokeDasharray: "4,3"}),
+      Plot.ruleY([0.25], {stroke: "#d62728", strokeDasharray: "5,3"}),
+      Plot.line(scan.filter(d => d.t_ms > 5), {x: "x_mm", y: "vdet", stroke: "#1f77b4", strokeWidth: 2})
+    ]
+  });
+  const p2 = Plot.plot({
+    width: w, height: 160, marginLeft: 50,
+    x: {label: null, domain: [-15, 15]},
+    y: {type: "log", label: "↑ Gate (mV)", domain: [0.1, 40], grid: true},
+    marks: [
+      Plot.ruleX([0], {stroke: "#999", strokeDasharray: "4,3"}),
+      Plot.line(scan, {x: "x_mm", y: "vg_mv", stroke: "#888", strokeWidth: 1.6})
+    ]
+  });
+  return html`<div>${p1}${p2}</div>`;
+}
+```
+
+So the useful precision is a few millimetres, set mainly by how close the tip can get to the copper. Raising the threshold (or turning the sensitivity down) moves the cut-off closer to the break, at the cost of a shorter usable reach from the wire.
+
+## Try it
+
+The model below puts the pieces together: the cable equations, the injector's source resistance, the tip's capacitive divider, the dipole kernel and the ngspice detector curve. Move the probe across the break and listen to the tone. Then set the other cores to floating and try again.
+
+```{ojs}
+viewof L = Inputs.range([1, 20], {value: 5, step: 0.5, label: "Cable length (m)"})
+viewof xbFrac = Inputs.range([0.05, 0.95], {value: 0.5, step: 0.01, label: "Break position (fraction of length)"})
+viewof mode = Inputs.radio(new Map([["Other cores tied to 0 V", "grounded"], ["Single conductor", "none"], ["Other cores floating", "floating"]]), {value: "grounded", label: "Other cores"})
+viewof Cg = Inputs.range([0.02, 1], {value: 0.1, step: 0.01, label: "Gap capacitance (pF)"})
+viewof Cp = Inputs.range([0.02, 1], {value: 0.1, step: 0.01, label: "Tip coupling Cp (pF)"})
+viewof hmm = Inputs.range([1, 8], {value: 2, step: 0.5, label: "Tip to conductor h (mm)"})
+viewof thr = Inputs.range([0.19, 2.1], {value: 0.25, step: 0.01, label: "Threshold (V)"})
+viewof probe = Inputs.range([-30, 30], {value: -10, step: 0.5, label: "Probe position from break (mm)"})
+viewof listen = Inputs.toggle({label: "Listen", value: false})
+```
+
+```{ojs}
+sim = {
+  const Cin = 11.24e-12, Rsrc = 520, f0 = 455e3;
+  const xb = L * xbFrac;
+  const s = cableModel.solve(L, xb, Cg * 1e-12, mode);
+  const Cload = cableModel.load(L, xb, Cg * 1e-12, mode);
+  const Xc = 1 / (2 * Math.PI * f0 * Cload);
+  const vwire = 3.183 * Xc / Math.hypot(Rsrc, Xc);           // V peak, fundamental
+  const gw = (Cp * 1e-12) / (Cp * 1e-12 + Cin);
+  const vtouch = vwire * gw * 1e3;                              // mV at the gate, tip on the live core
+  const h = hmm / 1000;
+  const F = dmm => { const d = -dmm / 1000; return 0.5 * (1 + d / Math.sqrt(h * h + d * d)); };
+  const vg = dmm => vtouch * (F(dmm) + s.VD * (1 - F(dmm)));
+  const vgThr = detModel.vgAt(thr);
+  const pts = d3.range(-30, 30.001, 0.25).map(dmm => ({dmm, vg: vg(dmm), on: detModel.vdet(vg(dmm)) > thr}));
+  const vnow = vg(probe), dnow = detModel.vdet(vnow), on = dnow > thr;
+  return {xb, VD: s.VD, vwire, vtouch, vgThr, pts, vnow, dnow, on, f: detModel.pitch(dnow)};
+}
+```
+
+```{ojs}
+//| label: fig-widget
+//| fig-cap: "Gate amplitude as the probe passes the break, from the cable, pickup and kernel models, with the detector and pitch from the ngspice curves. Green: the LED is lit and the tone sounds. The vertical line is the probe."
+{
+  const w = Math.min(width, 760);
+  const plot = Plot.plot({
+    width: w, height: 300, marginLeft: 52,
+    x: {label: "Probe position relative to the break (mm) →", domain: [-30, 30]},
+    y: {type: "log", label: "↑ Gate amplitude (mV)", domain: [Math.max(1e-4, d3.min(sim.pts, d => d.vg) / 2), sim.vtouch * 2], grid: true},
+    marks: [
+      Plot.rectY(sim.pts.filter(d => d.on), {x1: d => d.dmm - 0.125, x2: d => d.dmm + 0.125, y1: Math.max(1e-4, d3.min(sim.pts, d => d.vg) / 2), y2: sim.vtouch * 2, fill: "#2ca02c", fillOpacity: 0.10}),
+      Plot.ruleX([0], {stroke: "#999", strokeDasharray: "4,3"}),
+      Plot.ruleY([sim.vgThr], {stroke: "#d62728", strokeDasharray: "5,3"}),
+      Plot.line(sim.pts, {x: "dmm", y: "vg", stroke: "#1f77b4", strokeWidth: 2}),
+      Plot.ruleX([probe], {stroke: "#333", strokeWidth: 1.5}),
+      Plot.dot([{x: probe, y: sim.vnow}], {x: "x", y: "y", fill: sim.on ? "#2ca02c" : "#888", r: 5})
+    ]
+  });
+  const led = html`<span class="wbp-led" style="background:${sim.on ? "#ff3b30" : "#3a0a08"}"></span>`;
+  const info = html`<div class="wbp-readout">${led}LED ${sim.on ? "on" : "off"} ·
+    tone ${sim.on ? Math.round(sim.f) + " Hz" : "silent"} ·
+    detector ${sim.dnow.toFixed(2)} V ·
+    gate ${sim.vnow < 0.1 ? (sim.vnow * 1000).toFixed(1) + " µV" : sim.vnow.toFixed(2) + " mV"}<br>
+    live core ${sim.vwire.toFixed(2)} V peak · tip on live core ${sim.vtouch.toFixed(1)} mV ·
+    dead section ${(20 * Math.log10(sim.VD)).toFixed(1)} dB · break at ${sim.xb.toFixed(2)} m</div>`;
+  return html`<div>${plot}${info}</div>`;
+}
+```
+
+```{ojs}
+audio = {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const ctx = new AC();
+  const osc = ctx.createOscillator(); osc.type = "square";
+  const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 4000;
+  const g = ctx.createGain(); g.gain.value = 0;
+  osc.connect(lp).connect(g).connect(ctx.destination); osc.start();
+  invalidation.then(() => ctx.close());
+  return {ctx, osc, g};
+}
+```
+
+```{ojs}
+toneControl = {
+  if (listen && audio.ctx.state !== "running") await audio.ctx.resume();
+  const t = audio.ctx.currentTime;
+  audio.osc.frequency.setTargetAtTime(sim.f, t, 0.02);
+  audio.g.gain.setTargetAtTime(listen && sim.on ? 0.05 : 0, t, 0.02);
+  return html`<span></span>`;
+}
+```
+
+The tone uses the Web Audio API [@webaudio]. A few things to try:
+
+- With the other cores floating, the dead section is only a few decibels down, the LED stays lit past the break, and only a small step in pitch marks it.
+- Move the break close to the far end of the cable. The dead section gets short, its capacitance small, and the contrast drops, but with grounded cores it remains tens of decibels.
+- Lower $C_p$, as if the tip were lifted off the insulation. The signal falls, the margin above threshold shrinks, and the cut-off moves closer to the break.
+
+## Power
+
+| Load | Current at 5 V |
+|---|---|
+| LP2950 quiescent current [@lp2950micrel] | 0.08 mA |
+| CD4069UB oscillator, buffer and line driver | about 1.5 mA (estimate) |
+| J113 follower | 1.1 mA (0.3 to 2 mA across the spread) |
+| Two BC549C stages with their bias dividers | 1.2 mA |
+| MCP6002 [@mcp6002] | 0.2 mA |
+| **Searching, no signal** | **about 4 mA** |
+| LED | 3.1 mA |
+| VCO and sounder | about 0.5 mA (estimate) |
+| **Signal present** | **about 7.5 mA** |
+
+: Estimated current budget. The receiver figures come from the ngspice operating point; the CMOS figures are estimates to check in Part 2. {#tbl-power}
+
+The LP2950-5.0 drops about 40 mV at these currents [@lp2950micrel], and the 1N5817 reverse-polarity diode a few hundred millivolts more, so the regulator holds 5 V until the battery falls to about 5.4 V. Energizer rates its 522 alkaline PP3 at 625 mAh at 25 mA to 4.8 V [@energizer522]. Stopping at 5.4 V and drawing 4 to 8 mA, roughly 70 to 140 hours of searching is a fair estimate.
+
+## The SPICE model
+
+The receiver netlist, with the probe tip driven by a 1 V source through $C_p$:
+
+```text
+* Wire-break probe receiver: probe tip to detector
+.include models.lib
+VR vr 0 DC 5
+VW wire 0 DC 0 AC 1          ; the conductor under test
+CP   wire tip 0.3p           ; tip coupling (0.1 pF in the scan run)
+RSER tip g 10k               ; R5
+RG   g 0 10Meg               ; R6
+DCL1 g 0 D1N4148             ; D2
+DCL2 0 g D1N4148             ; D3
+CSTR g 0 2p                  ; strays at the gate
+J1   vr g s J113             ; Q1
+RS   s 0 1k                  ; R7
+CLEAD s 0 100p               ; 1 m of screened lead
+CC1  s b1 10n                ; C8
+RB1a vr b1 33k               ; R8
+RB1b b1 0 10k                ; R9
+Q1   c1 b1 e1 BC549C         ; Q2
+RE1a e1 e1b 47               ; R10
+RE1b e1b 0 1k                ; R11
+CE1  e1b 0 100n              ; C9
+L1   vr l1 220u              ; L1 ...
+RL1  l1 c1 25                ; ... with its loss (Q about 25)
+CS1  vr c1 20p               ; ... and self-capacitance (SRF 2.4 MHz)
+CT1  vr c1 470p              ; C10
+RD1  vr c1 1.8k              ; R12
+CC2  c1 pt 10n               ; C11
+RPTa pt wp 1                 ; VR1, wiper at the top
+RPTb wp 0 10k
+CC3  wp b2 10n               ; C12
+*    stage 2 repeats stage 1 (R13-R17, C13, C14, L2, Q3)
+CD1  c2 da 10n               ; C15
+DD1  0 da BAT85              ; D4
+DD2  da det BAT85            ; D5
+CD2  det 0 10n               ; C16
+RDET det 0 1Meg              ; R18
+```
+
+Some modelling choices matter:
+
+- **The device models are generic.** The J113 model has a pinch-off of −1.8 V and an $I_{DSS}$ of 8 mA, mid-spread for the part [@j113], with zero-bias capacitances chosen to match its typical 22 pF input capacitance. The BC549C model has a current gain of 520, mid-range for the C group. The receiver's gain depends on the transistors only weakly, through the 47 Ω emitter resistors.
+- **The inductor's loss and self-capacitance matter.** Without them the tanks peak about 20 kHz higher, with more gain than a real build would get.
+- **The detector sweep uses transient runs**, 3 ms each with a 0.1 µs maximum step, and averages the last 0.5 ms. An AC analysis cannot show the stages compressing.
+- **The scan run** drives the tip with a 455 kHz sine whose envelope follows $V_g(d)$ as a piecewise-linear table, for 300 ms of simulated time.
+
+## Reproducing this post
+
+The netlists, scripts and schematic sources are in [`src/wire_break_probe`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/wire_break_probe).
+
+| File | Role |
+|---|---|
+| [`spice/run.sh`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/spice/run.sh) | Runs every simulation and writes the CSV files used by the figures. |
+| [`spice/rx.cir.tpl`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/spice/rx.cir.tpl) | The receiver netlist, with placeholders for the tip coupling and the wire's signal. |
+| [`spice/models.lib`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/spice/models.lib) | J113, BC549C, BAT85 and 1N4148 models. |
+| [`spice/mkladder.py`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/spice/mkladder.py) | Writes the cable as an RC ladder, with a capacitive or resistive break and a grounded, floating or absent neighbour. |
+| [`spice/ac.py`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/spice/ac.py), [`det.py`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/spice/det.py), [`scan.py`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/spice/scan.py) | AC response and tolerance corners, the detector sweep, and the moving-probe transient. |
+| [`circuits/build.sh`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/circuits/build.sh) | Compiles the `circuitikz` schematics and the block diagram to SVG and PNG. |
+
+## Next
+
+[Part 2](../wire-break-probe-2/index.qmd) puts the three schematics on one stripboard, checks the layout against the netlist with a script, and covers building the probe pen, setting up, and testing on a deliberately broken cable.
+
+## References
+
+::: {#refs}
+:::

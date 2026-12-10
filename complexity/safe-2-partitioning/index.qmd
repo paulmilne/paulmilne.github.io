@@ -1,0 +1,153 @@
+---
+title: "Scaled Agile, Formally 2: Designing the Train Is Graph Partitioning"
+subtitle: "Organising around value means drawing team and train boundaries across a dependency graph so that few dependencies cross them. That is balanced graph partitioning, which is NP-hard and cannot even be approximated. Local search on a model of 48 capabilities cuts cross-team dependencies by nearly two thirds and lifts on-time delivery from 74% to 89%"
+description: "SAFe's 'Organize Around Value' step decides which capabilities each Agile Release Train and team owns. Formally it is balanced graph partitioning: split the dependency graph into equal parts with as few edges between parts as possible. The problem is NP-complete, has no finite approximation ratio when the parts must be exactly equal, and has about 10^25 candidate answers for 48 capabilities in four teams. The post builds a model with planted value streams and an independent technical layer, shows on design structure matrices that teams organised by layer cut 95 of 122 dependencies, no better than random, while local search cuts 35, and estimates the effect on delivery: features needing more than one team fall from 94% to 50%. Cross-team dependencies are also the precedence constraints that cause trouble in scheduling, which links this post to part 3."
+image: fig_dsm.png
+author: "Paul Milne"
+date: "2026-12-04"
+categories: [complexity, computer science, agile, architecture, programme delivery, networks]
+format:
+  html:
+    toc: true
+publish: true
+series: safe
+---
+
+[Part 1](../safe-1-knapsack/index.qmd) treated an Agile Release Train as a fixed thing and asked what it should commit to. This post
+steps back to the decision that comes first: what each train and each team owns. SAFe calls the step **Organize Around Value**;
+it was called *Identify ARTs and Value Streams* before SAFe 6.0 ([SAFe](https://scaledagileframework.com/whats-new-in-safe-6-0)).
+The aim is that a train, and within it a team, can deliver value with as few hand-offs to others as possible.
+
+That aim has a precise form, and it is one of the problems the [architecture post](../architecture-np-hard/index.qmd) listed:
+**balanced graph partitioning**.
+
+## The problem
+
+Draw the system as a graph. The nodes are capabilities: services, components, data products, whatever unit a team can own. An edge joins
+two capabilities when a change to one regularly needs a change to the other. A team structure assigns every node to one of $k$ teams of
+roughly equal size, and every edge that joins nodes in different teams is a dependency that crosses a team boundary: a hand-off, a
+shared change, a red string on the ART planning board. The problem is
+
+$$
+\min_{\pi : V \to \{1,\dots,k\}} \big|\{(u,v) \in E : \pi(u) \neq \pi(v)\}\big| \quad \text{subject to} \quad |\pi^{-1}(t)| = n/k \text{ for every team } t.
+$$
+
+The number of crossing edges is the **cut**. Three facts make the problem hard:
+
+- **It is NP-complete**, already for two equal parts (minimum bisection), as Garey, Johnson and Stockmeyer showed in 1976.
+- **It cannot be approximated.** Andreev and Räcke proved that, unless P = NP, no polynomial-time algorithm can guarantee a cut within *any*
+  finite factor of the optimum when there are three or more parts and they must be exactly equal. Allowing some imbalance makes approximation possible, at a price.
+- **The search space is vast.** For 48 capabilities in four teams of twelve there are $48!/\left((12!)^4\, 4!\right) \approx 9.8 \times 10^{24}$
+  different team structures.
+
+Conway's law says that systems come to mirror the communication structure of the organisations that build them. MacCormack, Rusnak and
+Baldwin found evidence for this in software: loosely coupled organisations produce more modular code. Read as an optimisation problem,
+Conway's law says the partition is solved twice, once for the software and once for the teams, and that the two solutions drift together.
+Choosing team boundaries is therefore also choosing, over time, the architecture.
+
+## A model with known structure
+
+To see what different choices do, I built a graph where the right answer is known. There are 48 capabilities in four **value streams** of
+twelve. Two capabilities in the same stream depend on each other with probability 0.30, and two in different streams with probability
+0.04, which gave 122 dependencies. Separately, each capability belongs to one of four **technical layers** (user interface, services,
+data, integration), assigned independently of its value stream. Then I compared four ways of forming four teams of twelve:
+
+- **by technical layer**, the traditional component-team structure;
+- **at random**, as a baseline;
+- **by local search**: start from a random balanced assignment and keep swapping pairs of capabilities between teams while a swap reduces
+  the cut, in the manner of Kernighan and Lin's 1970 heuristic, taking the best of 30 starts;
+- **by the planted value streams**, which a real organisation would not know exactly.
+
+The result is clearest as a **design structure matrix**: the adjacency matrix with rows and columns ordered by team. Dependencies inside a
+team fall in the blocks on the diagonal; everything outside the blocks crosses a team boundary.
+
+![The same 48 capabilities and 122 dependencies, ordered by team. Left: teams organised by technical layer. The dependencies are spread evenly and 95 of them cross a boundary. Right: teams found by local search. The dependencies concentrate in the diagonal blocks and 35 cross.](fig_dsm.png)
+
+| team structure | dependencies crossing teams | share of all dependencies |
+|---|---|---|
+| by technical layer | 95 | 78% |
+| random (mean of 2,000) | 93 | 77% |
+| local search | 35 | 29% |
+| planted value streams | 36 | 30% |
+
+Three points stand out.
+
+- **Organising by layer is no better than random** when the layer is unrelated to how changes flow. Here that is true by construction; in
+  real systems it is often roughly true, because most features cut through every layer.
+- **Local search finds the structure.** It placed 44 of the 48 capabilities in the same groups as the planted streams, in a fraction of a
+  second, despite the problem's hardness. The graph has strong structure, and structure is what makes typical instances easy, as the
+  architecture post found for stack selection.
+- **The minimum cut is not the value stream.** Local search found a partition with one fewer crossing dependency than the planted streams.
+  The graph knows about coupling, not about value. A partition chosen purely to minimise the cut can split a value stream for a small gain
+  in coupling, which is why SAFe starts from value streams and uses dependencies to check them, rather than the other way round.
+
+## What crossing dependencies cost
+
+To turn cut size into something a release train engineer would recognise, I generated 2,000 features, each touching three connected
+capabilities, and counted how many teams each feature needed. Then I made one simple assumption: each additional team a feature depends on
+is a hand-off that slips past the end of the PI with probability 0.2. A feature that needs $t$ teams is then delivered on time with
+probability $0.8^{\,t-1}$.
+
+![Left: dependencies crossing team boundaries for each structure. Right: the share of features delivered on time under the hand-off model.](fig_ontime.png)
+
+| team structure | teams per feature | features needing more than one team | delivered on time (model) |
+|---|---|---|---|
+| by technical layer | 2.38 | 94% | 74% |
+| random | 2.32 | 93% | 75% |
+| local search | 1.56 | 50% | 89% |
+| planted value streams | 1.55 | 49% | 89% |
+
+The model is crude, but the direction is robust: predictability falls geometrically with the number of teams a feature touches, so the cut
+size of the team structure sets a ceiling on how predictable an ART can be. No amount of planning discipline lifts the layer-organised
+train above that ceiling.
+
+## The bridge to scheduling
+
+Every dependency that crosses a team boundary becomes, at PI planning, a **precedence constraint** between two teams' backlogs: team B cannot
+start its part until team A has finished its own. Those constraints are exactly what turns WSJF ordering from Smith's optimal rule into
+greedy list scheduling, with all of Graham's anomalies. [Part 3](../safe-3-scheduling/index.qmd) shows the anomalies in detail. The
+connection is the main practical result of the series: **a better partition means fewer precedence constraints, which means a plan
+less exposed to scheduling anomalies.** Architecture decomposition and PI predictability are the same lever.
+
+## Where the argument is weak
+
+- **The graph is not known.** Real dependency graphs are partly hidden, change over time and depend on the features in the backlog. A
+  partition that is good for this year's roadmap may be poor for next year's.
+- **Edges are not equal.** Some dependencies are a shared library upgrade once a year; others are a daily coordination. A weighted graph
+  helps, if the weights can be estimated.
+- **Teams are not interchangeable.** Skills, locations and existing ownership constrain the partition, and the cost of moving a capability
+  between teams is real. Small moves from the current structure are usually better than an optimal structure from scratch.
+- **Balance is soft.** Teams need not be exactly equal, which makes the problem approximable and the hardness result less sharp.
+
+## What follows for practice
+
+- Draw the design structure matrix of your capabilities. Most trackers record links between work items ("blocks", "depends on"); a year
+  of those links, aggregated by capability, is a usable dependency graph.
+- Track the cut as a metric: the number of dependencies on the ART planning board that cross teams, PI by PI. It is a measure of the
+  architecture and of the organisation at once.
+- Use local search to propose moves, and judge them against value streams. The algorithm finds coupling; people judge value.
+- Treat a reorganisation that reduces the cut as a scheduling improvement, not only an organisational one. It removes precedence
+  constraints before they reach the plan.
+
+## Summary
+
+- Organising around value is balanced graph partitioning: NP-complete, inapproximable with exact balance, and with about $10^{25}$
+  candidate structures for 48 capabilities in four teams.
+- In a model with planted structure, teams organised by technical layer cut 78% of dependencies, no better than random. Local search cut
+  29% and recovered the planted value streams almost exactly.
+- Features needing more than one team fell from 94% to 50%, and modelled on-time delivery rose from 74% to 89%.
+- Crossing dependencies become the precedence constraints that make scheduling hard, which is the subject of
+  [part 3](../safe-3-scheduling/index.qmd).
+
+*Code: [`src/safe_complexity`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/safe_complexity): `partition.py` (the
+model, local search and delivery model) and `figs.py`.*
+
+## References
+
+- Scaled Agile, Inc., "What's new in SAFe 6.0", [scaledagileframework.com/whats-new-in-safe-6-0](https://scaledagileframework.com/whats-new-in-safe-6-0).
+- M. R. Garey, D. S. Johnson and L. Stockmeyer, "Some simplified NP-complete graph problems", *Theoretical Computer Science* 1, 237 (1976), [doi:10.1016/0304-3975(76)90059-1](https://doi.org/10.1016/0304-3975(76)90059-1).
+- K. Andreev and H. Räcke, "Balanced graph partitioning", *Theory of Computing Systems* 39, 929 (2006), [doi:10.1007/s00224-006-1350-7](https://doi.org/10.1007/s00224-006-1350-7).
+- B. W. Kernighan and S. Lin, "An efficient heuristic procedure for partitioning graphs", *Bell System Technical Journal* 49, 291 (1970), [doi:10.1002/j.1538-7305.1970.tb01770.x](https://doi.org/10.1002/j.1538-7305.1970.tb01770.x).
+- M. E. Conway, "How do committees invent?", *Datamation* 14(4), 28 (1968), discussed by A. Colyer, [The Morning Paper](https://blog.acolyer.org/2019/12/13/how-do-committees-invent/).
+- A. MacCormack, C. Baldwin and J. Rusnak, "Exploring the duality between product and organizational architectures: a test of the 'mirroring' hypothesis", *Research Policy* 41, 1309 (2012), [doi:10.1016/j.respol.2012.04.011](https://doi.org/10.1016/j.respol.2012.04.011).
+- P. Milne, "Is architecture NP-hard?" (2026), [paulmilne.github.io/complexity/architecture-np-hard](https://paulmilne.github.io/complexity/architecture-np-hard/).

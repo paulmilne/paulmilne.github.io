@@ -1,0 +1,471 @@
+---
+title: "Inside a 1950 Cossor Melody Maker 501AC, Part 5"
+subtitle: "Telemetry: making the set report its own HT, heater voltage, temperatures and signal strength, and what the numbers say about the transformer's life"
+description: "The last part of the Cossor 501AC series wires the ESP32 from Part 4 to measure the raw HT, the heater voltage, the mains transformer's winding temperature, the cabinet air, the output valve's glass and the AGC line, and logs them in Home Assistant. Each measurement answers a question the earlier parts left open: is there a switch-on surge on the reservoir capacitor, how hot does the scorched transformer run, how fast is its insulation ageing, did the LED lamps change the heater voltage, and how does medium-wave reception change from day to night. With a switch-on model, a two-node thermal model and its eigenvalues, a fitting method checked on synthetic data, and Montsinger's ageing rule."
+author: "Paul Milne"
+date: "2026-12-06"
+categories: [electronics, radio, valves, restoration, esp32, home-assistant, thermal-modelling, crystal-set-to-superhet]
+image: sensors.svg
+bibliography: references.bib
+resources:
+  - fit_demo.csv
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+publish: true
+series: cossor-501ac
+---
+
+The first four parts of this series left several questions that only
+measurement can settle. [Part 2](../cossor-501ac-2/index.qmd) chose 450 V
+capacitors without knowing what C31 sees at switch-on.
+[Part 4](../cossor-501ac-4/index.qmd) chose a thermal cut-off on the
+assumption that the transformer's winding surface stays below about
+75 °C. The LED lamps should have raised the heater voltage, but by how
+much? And the scorched wrapping on T2 raises the question every owner of
+an old set asks: how long has it got?
+
+This part turns the ESP32 from Part 4 into a data logger. It adds five
+measurements to the AGC voltage the magic eye already reads, sends
+everything to Home Assistant over Wi-Fi, and sets out a model for each
+experiment, so the logs have something to be tested against.
+
+::: {.callout-note}
+The hardware in this part isn't built yet. The models use assumed
+parameters, which are stated wherever they appear. The fitting method is
+demonstrated on synthetic data, generated from those assumptions and
+clearly labelled as such. The measured results will replace them.
+:::
+
+<!-- Space for the build, and the first real warm-up log. -->
+
+## What to measure
+
+| Quantity | Sensor | Where | Question it answers |
+|---|---|---|---|
+| Raw HT | Divider into ADC | C31 | Is there a switch-on surge? |
+| Heater voltage | Divider into ADC, RMS in firmware | Heater winding | What did the LED lamps change? |
+| T2 winding surface | DS18B20 | Under T2's outer wrap | How hot, how fast ageing, right cut-off? |
+| Cabinet air | DS18B20 | Top of the cabinet | Is the cabinet safe for the Pi and supply? |
+| Room | DS18B20 | Outside the back | The reference for every temperature rise |
+| 7C5 glass | K thermocouple, MAX31855 | Output valve envelope | How hot is the hottest valve? |
+| AGC | Part 4's buffer | C17 | Signal strength, day and night |
+| Mains power | Power-metering plug | Mains lead | Total heat input |
+
+: The measurements. {#tbl-measure}
+
+The DS18B20 reads from −55 to +125 °C, to ±0.5 °C between −10 and
++85 °C [@ds18b20]. That range covers the transformer, the air and the
+room. A valve envelope can run hotter than 125 °C, so the 7C5 gets a
+K-type thermocouple and a MAX31855 converter, which resolves 0.25 °C and
+is accurate to ±2 °C over the range that matters here [@max31855].
+ESPHome supports both [@esphome-dallas; @esphome-max31855]. The three
+DS18B20s share one 1-Wire bus with a 4.7 kΩ pull-up [@esphome-onewire].
+
+![Sensor connections. The ESP32-S3 is the one from Part 4. All values are mine.](sensors.svg){#fig-sensors width=100%}
+
+## Measuring safely
+
+The ESP32's ground is the chassis, and on this set the chassis is the HT
+negative: the HT winding's centre tap is connected to it. So the HT can be
+measured with a plain resistive divider, with no isolation amplifier. The
+isolation that matters is already in place. T2 separates the chassis from
+the mains, the IRM-10-5 from Part 4 separates the 5 V rail, and the data
+leaves the cabinet by Wi-Fi. No wire carries a measurement out of the set.
+
+### The HT divider
+
+Three 1 MΩ resistors in series feed 16 kΩ to the chassis:
+
+$$
+\frac{V_{\text{HT}}}{V_{\text{ADC}}} = \frac{3\,\text{M}\Omega + 16\,\text{k}\Omega}{16\,\text{k}\Omega} = 188.5 .
+$$
+
+That puts 280 V at 1.49 V on the pin, and the full scale is about 580 V.
+Three details make it safe:
+
+- **Low load.** The divider draws 93 µA, which is nothing to the HT.
+- **Shared voltage.** Splitting the top into three resistors keeps each
+  one under 100 V, well inside an ordinary resistor's voltage rating.
+- **Protection.** R9 and the BAT54S clamp the pin between ground and
+  3.3 V if anything fails. C4 averages the 100 Hz ripple with a 16 ms time
+  constant, which is fast enough for a surge lasting seconds.
+
+### The heater voltage
+
+The heater winding carries 6.3 V AC, and the ADC measures relative to the
+chassis. If neither end of the winding is connected to the chassis (the redrawn
+schematic shows no connection), R10 and R11 make an
+artificial centre tap. Each end of the winding then sits 3.15 V rms from
+the chassis. The two 100 Ω resistors dissipate 0.1 W each.
+
+R12–R14 scale one end by 0.25 and centre it on 1.24 V, so the pin swings
+±1.11 V around that point. ESPHome's `ct_clamp` sensor turns those samples
+into an AC reading over a set sample window [@esphome-ctclamp], and
+multiplying by 8 gives the whole winding. ESP32 ADC readings are
+calibrated in firmware, but the usable range varies from chip to chip
+[@esphome-adc]. So check every voltage channel once against a meter,
+using a true-RMS meter for the heater, and trim the multiplier.
+
+## Logging
+
+ESPHome sends every sensor to Home Assistant. The HT is sampled every
+100 ms and averaged over one second, which is enough to see a surge that
+lasts seconds. The temperatures update every 10 s. Home Assistant's
+history can be exported as CSV, and `thermal.py` reads that export
+directly.
+
+## Experiment 1: the switch-on surge
+
+### Why there might be one
+
+When the set is switched on, the valve heaters take several seconds to
+bring their cathodes up to emitting temperature. All five valves here are
+indirectly heated, but they don't warm at the same rate. If the 7Y4
+starts conducting before the other valves draw current, C31 charges
+towards the peak of the HT winding with almost no load. Part 2's mains
+model puts that peak at 392 V, against 280 V in normal running. If the
+loads come up first, there is no surge.
+
+### A model
+
+Let $e_r(t)$ and $e_l(t)$ be the emission of the rectifier and of the
+other valves, each rising smoothly from 0 to 1. A logistic curve with
+onset $t_0$ and width $w$ is enough:
+
+$$
+e(t) = \frac{1}{1 + e^{-(t-t_0)/w}} .
+$$
+
+Treat the rectifier as a conductance $g_r e_r$ charging C31 towards the
+peak, and the set as a load $G_l e_l$:
+
+$$
+C_{31}\frac{dV}{dt} = g_r\,e_r(t)\,\bigl(V_{\text{pk}} - V\bigr)^{+} - G_l\,e_l(t)\,V .
+$$
+
+In the steady state $V = V_{\text{pk}}/(1 + G_l/g_r)$. The service sheet's
+58 mA at 280 V fixes $G_l$, and $G_l/g_r = 0.4$ makes the steady state
+392/1.4 = 280 V, matching the sheet. Only the two onset times are unknown,
+and the logger will measure them.
+
+```{ojs}
+viewof tRect = Inputs.range([2, 30], {value: 12, step: 0.5, label: "7Y4 emission onset (s)"})
+viewof tLoad = Inputs.range([2, 30], {value: 15, step: 0.5, label: "other valves' onset (s)"})
+viewof wOn = Inputs.range([0.5, 6], {value: 2, step: 0.5, label: "onset width (s)"})
+```
+
+```{ojs}
+surge = {
+  const VPK = 392, C = 16e-6, GL = 0.058 / 280, GR = GL / 0.4, dt = 0.002;
+  let v = 0, peak = 0, tPeak = 0;
+  const pts = [];
+  for (let i = 0; i <= 60 / dt; i++) {
+    const t = i * dt;
+    const er = 1 / (1 + Math.exp(-(t - tRect) / wOn));
+    const el = 1 / (1 + Math.exp(-(t - tLoad) / wOn));
+    v += dt * (GR * er * Math.max(VPK - v, 0) - GL * el * v) / C;
+    if (v > peak) { peak = v; tPeak = t; }
+    if (i % 50 === 0) pts.push({t, v});
+  }
+  return {pts, peak, tPeak};
+}
+```
+
+```{ojs}
+//| label: fig-surge
+//| fig-cap: "Modelled raw HT on C31 after switch-on. When the rectifier starts conducting before the other valves, C31 overshoots towards the 392 V peak of the HT winding. The onset times are guesses; the logger measures them."
+Plot.plot({
+  width: 760, height: 280, marginLeft: 45,
+  x: {label: "time after switch-on (s)"}, y: {label: "volts on C31", domain: [0, 420], grid: true},
+  marks: [
+    Plot.ruleY([280], {stroke: "#888", strokeDasharray: "4,3"}),
+    Plot.ruleY([392], {stroke: "#c1121f", strokeDasharray: "2,3"}),
+    Plot.line(surge.pts, {x: "t", y: "v", stroke: "#1d4e89", strokeWidth: 2}),
+    Plot.text([`peak ${surge.peak.toFixed(0)} V at ${surge.tPeak.toFixed(1)} s`], {frameAnchor: "top-right", dx: -8, dy: 8})
+  ]
+})
+```
+
+With the defaults, a 3 s lead for the rectifier gives a peak of 358 V.
+An 8 s lead takes it to 389 V, and equal onsets give no overshoot at all.
+Part 2's 450 V reservoir capacitors cover even the worst case, so this
+experiment is about knowing rather than worrying. But it is a clean
+measurement of something that is otherwise hard to see.
+
+<!-- Space: the measured switch-on curve, and the fitted onset times. -->
+
+## Experiment 2: how hot the transformer runs
+
+### A two-node model
+
+Lump the set into two heat stores: the transformer (winding surface
+temperature $T_t$, heat capacity $C_t$) and the cabinet air with
+everything in it ($T_a$, $C_a$). The transformer's losses $P_t$ heat it,
+and it passes heat to the air through $R_t$. The rest of the electrical
+input, $P_a = P - P_t$, heats the air directly, and the air loses heat to
+the room through $R_a$:
+
+$$
+\begin{aligned}
+C_t\,\dot T_t &= P_t - \frac{T_t - T_a}{R_t},\\
+C_a\,\dot T_a &= P_a + \frac{T_t - T_a}{R_t} - \frac{T_a - T_r}{R_a}.
+\end{aligned}
+$$
+
+Setting the derivatives to zero gives the steady state:
+
+$$
+T_a = T_r + P R_a, \qquad T_t = T_a + P_t R_t .
+$$
+
+The cabinet air rises with the total power, and the transformer rises
+above the air with its own losses only. Subtracting the steady state
+leaves a linear system $\dot{\mathbf x} = A\mathbf x$ with
+
+$$
+A = \begin{pmatrix} -\dfrac{1}{R_tC_t} & \dfrac{1}{R_tC_t}\\[2ex] \dfrac{1}{R_tC_a} & -\dfrac{1}{R_tC_a}-\dfrac{1}{R_aC_a}\end{pmatrix}.
+$$
+
+The warm-up is a sum of two exponentials, and their time constants are
+$-1/\lambda$ for the two eigenvalues of $A$. They are not the products
+$R_tC_t$ and $R_aC_a$, because the two stores are coupled. The
+eigenvectors say how each mode is shared between the transformer and the
+air.
+
+| Parameter | Assumed | Basis |
+|---|---|---|
+| $P$ | 40 W | Service sheet consumption [@brtr-r95] |
+| $P_t$ | 5 W | Guess: an eighth of the input lost in T2 |
+| $R_t$ | 8 K/W | Guess |
+| $C_t$ | 600 J/K | Guess: about a kilogram of iron and copper |
+| $R_a$ | 0.35 K/W | Guess |
+| $C_a$ | 3000 J/K | Guess: chassis, valves and cabinet |
+
+: Assumed parameters. Every one of them is for the logger to replace. {#tbl-assumed}
+
+With these values, the steady state is 34 °C in the cabinet and 74 °C on
+the winding surface in a 20 °C room. The eigenvalues give time constants
+of 17 and 84 minutes. The simple products give 18 minutes for the air
+and 80 for the transformer. The coupling shortens the fast mode and
+stretches the slow one.
+
+```{ojs}
+viewof Ptot = Inputs.range([20, 50], {value: 40, step: 1, label: "total input P (W)"})
+viewof Pt = Inputs.range([1, 15], {value: 5, step: 0.5, label: "transformer losses P_t (W)"})
+viewof Rt = Inputs.range([2, 20], {value: 8, step: 0.5, label: "R_t, winding to air (K/W)"})
+viewof Ct = Inputs.range([100, 2000], {value: 600, step: 50, label: "C_t (J/K)"})
+viewof Ra = Inputs.range([0.1, 1], {value: 0.35, step: 0.01, label: "R_a, air to room (K/W)"})
+viewof Ca = Inputs.range([500, 10000], {value: 3000, step: 100, label: "C_a (J/K)"})
+viewof Troom = Inputs.range([10, 35], {value: 20, step: 1, label: "room temperature (°C)"})
+```
+
+```{ojs}
+thermal = {
+  const a = 1 / (Rt * Ct), b = 1 / (Rt * Ca), c = 1 / (Ra * Ca);
+  const tr = -(a + b + c), det = a * c;
+  const disc = Math.sqrt(tr * tr - 4 * det);
+  const tau = [-2 / (tr - disc), -2 / (tr + disc)].map(x => x / 60).sort((p, q) => p - q);
+  const dt = 10, tOn = 4 * 3600, tEnd = 6 * 3600;
+  let Tt = Troom, Ta = Troom;
+  const pts = [];
+  for (let t = 0; t <= tEnd; t += dt) {
+    const on = t < tOn ? 1 : 0;
+    const q = (Tt - Ta) / Rt;
+    const dTt = (Pt * on - q) / Ct;
+    const dTa = ((Ptot - Pt) * on + q - (Ta - Troom) / Ra) / Ca;
+    if (t % 60 === 0) pts.push({t: t / 60, T: Tt, s: "winding surface"}, {t: t / 60, T: Ta, s: "cabinet air"});
+    Tt += dt * dTt; Ta += dt * dTa;
+  }
+  const TaSS = Troom + Ptot * Ra, TtSS = TaSS + Pt * Rt;
+  return {pts, tau, TaSS, TtSS};
+}
+```
+
+```{ojs}
+//| label: fig-thermal
+//| fig-cap: "Four hours on, two hours off, with the parameters above. The dashed lines are the 98 °C cut-off's 83 °C holding temperature and the 105 °C hot-spot limit of Class A insulation."
+Plot.plot({
+  width: 760, height: 320, marginLeft: 45,
+  x: {label: "time (minutes)"}, y: {label: "°C", grid: true, domain: [Math.min(10, Troom - 2), Math.max(110, thermal.TtSS + 5)]},
+  color: {legend: true, domain: ["winding surface", "cabinet air"], range: ["#c1121f", "#1d4e89"]},
+  marks: [
+    Plot.ruleY([83], {stroke: "#b07d00", strokeDasharray: "4,3"}),
+    Plot.ruleY([105], {stroke: "#c1121f", strokeDasharray: "2,3"}),
+    Plot.line(thermal.pts, {x: "t", y: "T", stroke: "s", strokeWidth: 2})
+  ]
+})
+```
+
+```{ojs}
+md`Steady state: winding surface **${thermal.TtSS.toFixed(1)} °C**, cabinet air **${thermal.TaSS.toFixed(1)} °C**. Time constants from the eigenvalues: **${thermal.tau[0].toFixed(1)}** and **${thermal.tau[1].toFixed(1)} minutes**.`
+```
+
+### Fitting it to a log, and what the data can and can't tell you
+
+`thermal.py` fits all five parameters to a logged warm-up and cool-down
+by least squares, simulating the model for each trial set of values. To
+check the method, I generated six hours of synthetic data from the
+assumed parameters. I added 0.1 °C of noise and rounded to the DS18B20's
+0.0625 °C steps, then fitted it starting from deliberately wrong values.
+
+```{ojs}
+fitDemo = FileAttachment("fit_demo.csv").csv({typed: true})
+```
+
+```{ojs}
+//| label: fig-fit
+//| fig-cap: "SYNTHETIC DATA, not a measurement: generated from the assumed parameters with sensor-like noise (dots), and the fitted model (lines). Four hours on, two off."
+Plot.plot({
+  width: 760, height: 300, marginLeft: 45,
+  x: {label: "time (minutes)"}, y: {label: "°C", grid: true},
+  color: {legend: true, domain: ["winding surface", "cabinet air"], range: ["#c1121f", "#1d4e89"]},
+  marks: [
+    Plot.dot(fitDemo.filter(d => d.kind === "synthetic data"), {x: "t_min", y: "T", fill: "series", r: 1.2, fillOpacity: 0.5}),
+    Plot.line(fitDemo.filter(d => d.kind === "fit"), {x: "t_min", y: "T", stroke: "series", strokeWidth: 1.8})
+  ]
+})
+```
+
+| | Assumed | Fitted |
+|---|---|---|
+| $P_tR_t$ (winding rise over the air) | 40.0 K | 40.0 K |
+| $R_tC_t$ | 80.0 min | 80.1 min |
+| $PR_a$ (air rise over the room) | 14.0 K | 14.0 K |
+| $P_t$ | 5.0 W | 4.9 W |
+| $R_t$ | 8.0 K/W | 8.1 K/W |
+| $C_t$ | 600 J/K | 591 J/K |
+
+: Fit to the synthetic data. The residual is 0.10 °C rms, the noise that was put in. {#tbl-fit}
+
+The fit recovers everything, but the top half of the table matters more
+than the bottom. The fitted $P_t$, $R_t$ and $C_t$ are almost perfectly
+correlated: a correlation of −1.00 between $P_t$ and $R_t$. Temperatures
+alone pin down the products $P_tR_t$ and $R_tC_t$, the winding's rise and
+its time constant. They can't separate the transformer's losses from its
+thermal resistance, because more loss through a better heat path looks
+exactly like less loss through a worse one. With real noise and a less
+tidy set, the individual values will wander. Separating them needs one
+more independent measurement of $P_t$: for example, the mains input from
+the plug minus the power delivered to the HT and heater circuits.
+
+For the thermal cut-off in Part 4, though, the product is all that's
+needed. The highest surface temperature is $T_r + PR_a + P_tR_t$, and the
+fit delivers each term directly. Raise the room temperature in the
+widget to 30 °C, a hot summer day, and the assumed set's winding surface
+reaches 84 °C. That is just above the 98 °C cut-off's holding
+temperature. If the real logs show this, a slightly higher-rated cut-off,
+or better ventilation behind the set, is the answer.
+
+<!-- Space: the real warm-up and cool-down, the fitted values, and the decision on the cut-off rating. -->
+
+## Experiment 3: how fast the insulation is ageing
+
+T2's insulation is paper and cotton, Class A, rated for a hot-spot
+temperature of 105 °C [@wiki-insulation]. Insulation doesn't fail at a
+threshold: it ages faster the hotter it runs. Montsinger's rule, from his
+work on paper-insulated transformers, is that the life halves for every
+8–10 °C rise. Equivalently, it doubles for every 8–10 °C fall
+[@montsinger]. Taking 105 °C as the reference, the rate at which the
+insulation uses up its life is
+
+$$
+F(T) = 2^{(T_{\text{hs}} - 105)/\theta}, \qquad \theta \in [8, 10]\ \text{K},
+$$
+
+and a log gives the life used as an equivalent time at 105 °C:
+
+$$
+t_{\text{eq}} = \int F\bigl(T_{\text{hs}}(t)\bigr)\,dt .
+$$
+
+The sensor reads the winding surface, not the hot spot. In motors the
+surface typically runs 20–30 °C cooler than the windings
+[@toshiba-rise]. I've used that gap for T2 too, which is an assumption a
+small transformer may beat.
+
+```{ojs}
+viewof tSurf = Inputs.range([30, 110], {value: 74, step: 1, label: "winding surface (°C)"})
+viewof gap = Inputs.range([5, 35], {value: 20, step: 1, label: "hot spot above surface (K)"})
+viewof theta = Inputs.select([8, 10], {value: 10, label: "halving interval θ (K)"})
+viewof hoursDay = Inputs.range([0, 16], {value: 3, step: 0.5, label: "hours of use per day"})
+```
+
+```{ojs}
+ageing = {
+  const F = Math.pow(2, (tSurf + gap - 105) / theta);
+  return {F, eqYear: F * hoursDay * 365};
+}
+```
+
+```{ojs}
+md`Hot spot **${(tSurf + gap).toFixed(0)} °C**: the insulation ages at **${ageing.F.toFixed(2)}×** the rate it would at 105 °C. At ${hoursDay} hours a day that is **${ageing.eqYear.toFixed(0)} equivalent hours at 105 °C per year**.`
+```
+
+On the assumed numbers (74 °C surface, a 20 K gap, θ = 10 K) the hot spot
+is 94 °C, and T2 ages at about half the rate its insulation class allows.
+That is comfortable. Every 10 °C more halves the margin: a surface at
+85 °C puts it at exactly the Class A rate, and 95 °C doubles it. This is
+the strongest argument for logging. An insulation tester (Part 2) says
+whether T2 is good today. The temperature log says how quickly it is
+getting worse.
+
+## Experiment 4: what the LED lamps changed
+
+This one is simple. Log the heater voltage for a session with the
+original lamps, fit the LED lamps from Part 4, and log another. Removing
+about half an amp should raise the voltage slightly. The size of the rise
+measures the winding's effective source resistance:
+
+$$
+R_{\text{heater}} \approx \frac{\Delta V}{\Delta I} .
+$$
+
+That one number says how stiff the oldest winding in the set still is.
+
+## Experiment 5: the radio as a propagation logger
+
+The AGC voltage is a measure of signal strength, so the magic eye's
+sensor doubles as a field-strength logger. Medium wave changes completely
+between day and night. In daytime the ionosphere's D layer absorbs
+medium-wave signals, and only the ground wave gets through. At night the
+D layer disappears and stations come in from much further away
+[@poole-absorption]. The D layer is also the part of the ionosphere most
+sensitive to the loss of sunlight [@eclipse-radio]. Tune the set to a
+distant station, leave it for 24 hours, and the AGC log should show the
+evening rise and the morning fall.
+
+To turn AGC volts into decibels, calibrate it with the modulator from
+[Part 3](../cossor-501ac-3/index.qmd). Inject a carrier on a clear channel,
+step its level with a switched attenuator in place of RV2, and record the
+AGC voltage at each step. The curve is the set's own AGC characteristic.
+
+<!-- Space: a 24-hour AGC log of a distant station, and the AGC calibration curve. -->
+
+## What the series has built
+
+Over five parts the Cossor has been read from its service sheet,
+simulated, tested, given stations to tune, quietly modernised, and now
+instrumented. After all that, the set itself is still as it left the
+factory in 1950. Everything added can come out again, and the only
+permanent change is that its owner now knows how hot its transformer
+runs.
+
+## Reproducing this
+
+- **Schematic:** `src/cossor_501ac/telemetry/sensors.tex`. `build.sh`
+  compiles it and runs both models.
+- **Switch-on model:** `surge.py`, the same equations as the widget.
+- **Thermal model and fit:** `thermal.py`. With no arguments, it runs the
+  synthetic demonstration and writes `fit_demo.csv`. Given a Home
+  Assistant CSV export, it fits the real data.
+- **Firmware:** `src/cossor_501ac/esphome/cossor.yaml`, shared with
+  Part 4.
+
+## References
+
+::: {#refs}
+:::

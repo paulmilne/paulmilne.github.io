@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.7.29">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Paul Milne">
+<meta name="dcterms.date" content="2026-12-06">
+<meta name="description" content="Four additions to the Cossor 501AC that leave the original circuit untouched: a Raspberry Pi and DAC playing AirPlay and Spotify through the gram sockets, an ESP32 drawing an EM34-style magic eye from the AGC voltage, LED dial lamps that take half an amp off the heater winding, and a mains fuse and thermal cut-off for the scorched mains transformer. With the arithmetic for each: signal levels and the detector diode’s distortion, the AGC buffer’s loading, the heater budget, the LED supply and how to choose a thermal fuse.">
+
+<title>Inside a 1950 Cossor Melody Maker 501AC, Part 4 – math-blog</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+/* CSS for citations */
+div.csl-bib-body { }
+div.csl-entry {
+  clear: both;
+  margin-bottom: 0em;
+}
+.hanging-indent div.csl-entry {
+  margin-left:2em;
+  text-indent:-2em;
+}
+div.csl-left-margin {
+  min-width:2em;
+  float:left;
+}
+div.csl-right-inline {
+  margin-left:2em;
+  padding-left:1em;
+}
+div.csl-indent {
+  margin-left: 2em;
+}</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-0815c480559380816a4d1ea211a47e91.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-c1fac2584b48ed01fb6e278e36375074.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script type="module" src="../../site_libs/quarto-ojs/quarto-ojs-runtime.js"></script>
+<link href="../../site_libs/quarto-ojs/quarto-ojs.css" rel="stylesheet">
+<script data-goatcounter="https://pmilne.goatcounter.com/count" async="" src="//gc.zgo.at/count.js"></script>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN") {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content="Inside a 1950 Cossor Melody Maker 501AC, Part 4 – math-blog">
+<meta property="og:description" content="Four additions to the Cossor 501AC that leave the original circuit untouched: a Raspberry Pi and DAC playing AirPlay and Spotify through the gram sockets, an ESP32 drawing an EM34-style magic eye from the AGC voltage, LED dial lamps that take half an amp off the heater winding, and a mains fuse and thermal cut-off for the scorched mains transformer. With the arithmetic for each: signal levels and the detector diode’s distortion, the AGC buffer’s loading, the heater budget, the LED supply and how to choose a thermal fuse.">
+<meta property="og:image" content="https://paulmilne.github.io/electronics/cossor-501ac-4/additions.svg">
+<meta property="og:site_name" content="math-blog">
+<meta name="twitter:title" content="Inside a 1950 Cossor Melody Maker 501AC, Part 4 – math-blog">
+<meta name="twitter:description" content="Four additions to the Cossor 501AC that leave the original circuit untouched: a Raspberry Pi and DAC playing AirPlay and Spotify through the gram sockets, an ESP32 drawing an EM34-style magic eye from the AGC voltage, LED dial lamps that take half an amp off the heater winding, and a mains fuse and thermal cut-off for the scorched mains transformer. With the arithmetic for each: signal levels and the detector diode’s distortion, the AGC buffer’s loading, the heater budget, the LED supply and how to choose a thermal fuse.">
+<meta name="twitter:image" content="https://paulmilne.github.io/electronics/cossor-501ac-4/additions.svg">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+
+<body class="nav-fixed quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top quarto-banner">
+    <nav class="navbar navbar-expand-xl " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">math-blog</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../index.html"> 
+<span class="menu-text">Posts</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../explainers/index.html"> 
+<span class="menu-text">Explainers</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../papers/index.html"> 
+<span class="menu-text">Papers</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-maths" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Maths</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-maths">    
+        <li>
+    <a class="dropdown-item" href="../../maths/index.html">
+ <span class="dropdown-text">Group Theory</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../probability/index.html">
+ <span class="dropdown-text">Probability</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../geb/index.html">
+ <span class="dropdown-text">GEB</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../intelligence/index.html">
+ <span class="dropdown-text">Intelligence</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../information/index.html">
+ <span class="dropdown-text">Information</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../complexity/index.html">
+ <span class="dropdown-text">Complexity</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-physics--space" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Physics &amp; Space</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-physics--space">    
+        <li>
+    <a class="dropdown-item" href="../../cosmology/index.html">
+ <span class="dropdown-text">Cosmology</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../astronomy/index.html">
+ <span class="dropdown-text">Astronomy</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../space/index.html">
+ <span class="dropdown-text">Space</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../mechanics/index.html">
+ <span class="dropdown-text">Mechanics</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../sailing/index.html">
+ <span class="dropdown-text">Sailing</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-engineering" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Engineering</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-engineering">    
+        <li>
+    <a class="dropdown-item" href="../../electronics/index.html">
+ <span class="dropdown-text">Electronics</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../ai/index.html">
+ <span class="dropdown-text">AI</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../../economics/index.html"> 
+<span class="menu-text">Economics</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../world/index.html"> 
+<span class="menu-text">World</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../sci-fi/index.html"> 
+<span class="menu-text">Sci-Fi</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../advent/index.html"> 
+<span class="menu-text">Advent</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../about.html"> 
+<span class="menu-text">About</span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://www.linkedin.com/in/paulmilne/"> <i class="bi bi-linkedin" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/paulmilne"> <i class="bi bi-github" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<header id="title-block-header" class="quarto-title-block default page-columns page-full">
+  <div class="quarto-title-banner page-columns page-full">
+    <div class="quarto-title column-body">
+      <h1 class="title">Inside a 1950 Cossor Melody Maker 501AC, Part 4</h1>
+            <p class="subtitle lead">Hidden modernisation: streaming through the gram sockets, a digital magic eye, LED dial lamps and a thermal fuse, all reversible</p>
+                  <div>
+        <div class="description">
+          Four additions to the Cossor 501AC that leave the original circuit untouched: a Raspberry Pi and DAC playing AirPlay and Spotify through the gram sockets, an ESP32 drawing an EM34-style magic eye from the AGC voltage, LED dial lamps that take half an amp off the heater winding, and a mains fuse and thermal cut-off for the scorched mains transformer. With the arithmetic for each: signal levels and the detector diode’s distortion, the AGC buffer’s loading, the heater budget, the LED supply and how to choose a thermal fuse.
+        </div>
+      </div>
+                          <div class="quarto-categories">
+                <div class="quarto-category">electronics</div>
+                <div class="quarto-category">radio</div>
+                <div class="quarto-category">valves</div>
+                <div class="quarto-category">restoration</div>
+                <div class="quarto-category">raspberry-pi</div>
+                <div class="quarto-category">esp32</div>
+                <div class="quarto-category">crystal-set-to-superhet</div>
+              </div>
+                  </div>
+  </div>
+    
+  
+  <div class="quarto-title-meta">
+
+      <div>
+      <div class="quarto-title-meta-heading">Author</div>
+      <div class="quarto-title-meta-contents">
+               <p>Paul Milne </p>
+            </div>
+    </div>
+      
+      <div>
+      <div class="quarto-title-meta-heading">Published</div>
+      <div class="quarto-title-meta-contents">
+        <p class="date">December 6, 2026</p>
+      </div>
+    </div>
+    
+      
+    </div>
+    
+  
+  </header><div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#the-ground-rules" id="toc-the-ground-rules" class="nav-link active" data-scroll-target="#the-ground-rules">The ground rules</a></li>
+  <li><a href="#mains-a-fuse-a-thermal-cut-off-and-5-v" id="toc-mains-a-fuse-a-thermal-cut-off-and-5-v" class="nav-link" data-scroll-target="#mains-a-fuse-a-thermal-cut-off-and-5-v">1. Mains: a fuse, a thermal cut-off and 5 V</a>
+  <ul class="collapse">
+  <li><a href="#the-fuse" id="toc-the-fuse" class="nav-link" data-scroll-target="#the-fuse">The fuse</a></li>
+  <li><a href="#the-thermal-cut-off" id="toc-the-thermal-cut-off" class="nav-link" data-scroll-target="#the-thermal-cut-off">The thermal cut-off</a></li>
+  <li><a href="#the-5-v-supply" id="toc-the-5-v-supply" class="nav-link" data-scroll-target="#the-5-v-supply">The 5 V supply</a></li>
+  </ul></li>
+  <li><a href="#streaming-through-the-gram-sockets" id="toc-streaming-through-the-gram-sockets" class="nav-link" data-scroll-target="#streaming-through-the-gram-sockets">2. Streaming through the gram sockets</a>
+  <ul class="collapse">
+  <li><a href="#what-the-gram-input-wants" id="toc-what-the-gram-input-wants" class="nav-link" data-scroll-target="#what-the-gram-input-wants">What the gram input wants</a></li>
+  <li><a href="#why-the-source-must-be-low-impedance" id="toc-why-the-source-must-be-low-impedance" class="nav-link" data-scroll-target="#why-the-source-must-be-low-impedance">Why the source must be low-impedance</a></li>
+  <li><a href="#the-software" id="toc-the-software" class="nav-link" data-scroll-target="#the-software">The software</a></li>
+  </ul></li>
+  <li><a href="#a-digital-magic-eye" id="toc-a-digital-magic-eye" class="nav-link" data-scroll-target="#a-digital-magic-eye">3. A digital magic eye</a>
+  <ul class="collapse">
+  <li><a href="#what-a-magic-eye-does" id="toc-what-a-magic-eye-does" class="nav-link" data-scroll-target="#what-a-magic-eye-does">What a magic eye does</a></li>
+  <li><a href="#reading-the-agc-line" id="toc-reading-the-agc-line" class="nav-link" data-scroll-target="#reading-the-agc-line">Reading the AGC line</a></li>
+  <li><a href="#drawing-the-eye" id="toc-drawing-the-eye" class="nav-link" data-scroll-target="#drawing-the-eye">Drawing the eye</a></li>
+  </ul></li>
+  <li><a href="#led-dial-lamps" id="toc-led-dial-lamps" class="nav-link" data-scroll-target="#led-dial-lamps">4. LED dial lamps</a>
+  <ul class="collapse">
+  <li><a href="#the-heater-budget" id="toc-the-heater-budget" class="nav-link" data-scroll-target="#the-heater-budget">The heater budget</a></li>
+  <li><a href="#the-led-replacement" id="toc-the-led-replacement" class="nav-link" data-scroll-target="#the-led-replacement">The LED replacement</a></li>
+  </ul></li>
+  <li><a href="#parts" id="toc-parts" class="nav-link" data-scroll-target="#parts">Parts</a></li>
+  <li><a href="#reproducing-this" id="toc-reproducing-this" class="nav-link" data-scroll-target="#reproducing-this">Reproducing this</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content quarto-banner-title-block" id="quarto-document-content">
+
+
+
+
+
+<p><a href="../../electronics/cossor-501ac-3/index.html">Part 3</a> gave the dial something to tune by feeding the aerial socket from outside the cabinet. This part goes inside. It adds four things the set never had, under one rule: nothing in the original circuit is cut, drilled or replaced. Every addition connects at a point the set already has (the mains lead, the gram sockets, the AGC line, the dial-lamp holders), and every one can be removed in an evening, leaving the set as Cossor built it.</p>
+<div id="fig-additions" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-additions-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="additions.svg" class="img-fluid figure-img" style="width:100.0%">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-additions-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;1: The four additions. Dashed outlines are existing parts of the set. All values are mine.
+</figcaption>
+</figure>
+</div>
+<!-- Space for my own notes: what I fitted first, and where each module ended up inside the cabinet. -->
+<section id="the-ground-rules" class="level2">
+<h2 class="anchored" data-anchor-id="the-ground-rules">The ground rules</h2>
+<div id="tbl-rules" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-rules-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;1: What each addition touches.
+</figcaption>
+<div aria-describedby="tbl-rules-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Addition</th>
+<th>Connects to</th>
+<th>To undo it</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Mains fuse and 5 V supply</td>
+<td>Mains lead, inside the cabinet</td>
+<td>Remove the box, rejoin the lead</td>
+</tr>
+<tr class="even">
+<td>Thermal cut-off</td>
+<td>In series with T2’s primary</td>
+<td>Unclip it, rejoin the primary lead</td>
+</tr>
+<tr class="odd">
+<td>Streamer</td>
+<td>Gram sockets</td>
+<td>Unplug it</td>
+</tr>
+<tr class="even">
+<td>Magic eye</td>
+<td>AGC line at C17, one wire</td>
+<td>Unsolder one wire</td>
+</tr>
+<tr class="odd">
+<td>LED dial lamps</td>
+<td>Existing lamp holders</td>
+<td>Put the old lamps back</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p>Three more rules come from Part 2’s warning about this set:</p>
+<ul>
+<li><strong>The 5 V electronics need an isolated supply.</strong> The 501AC’s chassis is isolated from the mains by T2, so low-voltage electronics can share its chassis as ground. That is only true because the supply that feeds them is isolated as well.</li>
+<li><strong>Heat is the enemy.</strong> A closed Bakelite cabinet with a rectifier, an output valve and a transformer gets warm. Everything new goes low in the cabinet and away from the 7Y4 and 7C5. Part 5 measures how warm it actually gets.</li>
+<li><strong>Nothing new loads the heater winding.</strong> T2’s wrapping is already scorched (Part 1). The only change on the heater winding is the LED lamps, which take load off it.</li>
+</ul>
+</section>
+<section id="mains-a-fuse-a-thermal-cut-off-and-5-v" class="level2">
+<h2 class="anchored" data-anchor-id="mains-a-fuse-a-thermal-cut-off-and-5-v">1. Mains: a fuse, a thermal cut-off and 5 V</h2>
+<section id="the-fuse" class="level3">
+<h3 class="anchored" data-anchor-id="the-fuse">The fuse</h3>
+<p>Part 2 noted that the AC version of this set has no fuse at all <span class="citation" data-cites="brtr-r95">(<a href="#ref-brtr-r95" role="doc-biblioref">British Radio &amp; Television Retailers’ Review n.d.</a>)</span>. A 3 A fuse in the plug protects the lead, but not the set: T2 could overheat for hours below 3 A. The set draws about 40 W, which at the 240 V tapping is</p>
+<p><span class="math display">\[
+I = \frac{40\ \text{W}}{240\ \text{V}} \approx 0.17\ \text{A},
+\]</span></p>
+<p>so F1 is a 500 mA time-lag fuse. That is three times the running current, enough to ride out the switch-on surge, but low enough to blow on a shorted winding or a failed rectifier.</p>
+</section>
+<section id="the-thermal-cut-off" class="level3">
+<h3 class="anchored" data-anchor-id="the-thermal-cut-off">The thermal cut-off</h3>
+<p>A fuse responds to current. A transformer with breaking-down insulation can overheat at normal current, so the second line of defence is a thermal cut-off (TCO). This is a one-shot fuse that opens permanently at its <em>rated functioning temperature</em> <span class="math inline">\(T_f\)</span> <span class="citation" data-cites="digikey-tco">(<a href="#ref-digikey-tco" role="doc-biblioref">DigiKey TechForum n.d.</a>)</span>. Its <em>holding temperature</em> <span class="math inline">\(T_h\)</span> is the highest temperature it can sit at for 168 hours without opening <span class="citation" data-cites="microtemp-cat">(<a href="#ref-microtemp-cat" role="doc-biblioref">Therm-O-Disc n.d.a</a>)</span>.</p>
+<p>Choosing <span class="math inline">\(T_f\)</span> is a squeeze between two limits:</p>
+<ul>
+<li><strong>Too low</strong>, and the cut-off opens on a hot day with the set working normally. Its <span class="math inline">\(T_h\)</span> must be above the highest temperature the winding surface reaches in normal use.</li>
+<li><strong>Too high</strong>, and it opens only after the insulation has cooked. T2 is 1950s paper and cotton, Class A insulation, rated for a hot-spot temperature of 105 °C <span class="citation" data-cites="wiki-insulation">(<a href="#ref-wiki-insulation" role="doc-biblioref">Wikipedia n.d.a</a>)</span>. The cut-off sits on the outside of the winding, which runs cooler than the hottest point inside. For motors the gap is typically 20–30 °C <span class="citation" data-cites="toshiba-rise">(<a href="#ref-toshiba-rise" role="doc-biblioref">Toshiba International Corporation n.d.</a>)</span>, so a cut-off at 105 °C on the surface would trip far too late.</li>
+</ul>
+<p>That points to the lowest standard rating whose holding temperature clears normal running. One example: a 98 °C Microtemp part has a holding temperature of 83 °C <span class="citation" data-cites="microtemp">(<a href="#ref-microtemp" role="doc-biblioref">Therm-O-Disc n.d.b</a>)</span>. A 115 °C part, by comparison, holds only to 90 °C <span class="citation" data-cites="rs-tco115">(<a href="#ref-rs-tco115" role="doc-biblioref">RS Components n.d.b</a>)</span>. If Part 5 shows the winding surface stays below about 75 °C in normal use, the 98 °C part fits with a margin. If the surface runs hotter than that, the cut-off is the least of T2’s problems, and it is time to call the rewinder from Part 2.</p>
+<p>Tie the cut-off to the outside of the winding, under the outer wrap, with glass-fibre tape or lacing cord. Crimp its leads rather than soldering close to the body, because soldering heat can open it.</p>
+</section>
+<section id="the-5-v-supply" class="level3">
+<h3 class="anchored" data-anchor-id="the-5-v-supply">The 5 V supply</h3>
+<p>The streamer and the magic eye need about 1.5 A at 5 V at most: a Pi Zero 2 W draws about 280 mA idle and 580 mA flat out <span class="citation" data-cites="toms-pizero2">(<a href="#ref-toms-pizero2" role="doc-biblioref">Tom’s Hardware n.d.</a>)</span>. The supply is a Mean Well IRM-10-5. It is a 5 V, 2 A encapsulated module that accepts 85–264 V AC and is rated for −30 to 70 °C <span class="citation" data-cites="rs-irm10">(<a href="#ref-rs-irm10" role="doc-biblioref">RS Components n.d.a</a>)</span>, with Class II isolation <span class="citation" data-cites="meanwell-cat">(<a href="#ref-meanwell-cat" role="doc-biblioref">Mean Well n.d.</a>)</span>. It connects across the mains after the set’s own switch, so everything turns on and off with the set, and it sits in a small insulated box with F1.</p>
+<p>A switch-mode supply inside a medium-wave receiver can hiss. Before closing the box, tune across medium wave with the supply connected and disconnected. If the difference is audible, move the module away from the frame aerial and add a ferrite on its output lead.</p>
+</section>
+</section>
+<section id="streaming-through-the-gram-sockets" class="level2">
+<h2 class="anchored" data-anchor-id="streaming-through-the-gram-sockets">2. Streaming through the gram sockets</h2>
+<section id="what-the-gram-input-wants" class="level3">
+<h3 class="anchored" data-anchor-id="what-the-gram-input-wants">What the gram input wants</h3>
+<p>The gram sockets connect to the top of the volume control, at the same point as the detector output (Part 1’s schematic). Part 2’s simulation gave a gain of 4.0 from the volume wiper to the speaker, and full output is 2.5 W into 3 Ω:</p>
+<p><span class="math display">\[
+V_{\text{spk}} = \sqrt{2.5 \times 3} = 2.74\ \text{V rms}, \qquad
+V_{\text{gram}} = \frac{2.74}{4.0} = 0.68\ \text{V rms}.
+\]</span></p>
+<p>A PCM5102A DAC gives 2.1 V rms at full scale and drives loads down to 1 kΩ <span class="citation" data-cites="ti-pcm5102a">(<a href="#ref-ti-pcm5102a" role="doc-biblioref">Texas Instruments 2015</a>)</span>. RA and RB (1.5 k and 1 k) bring that down to 0.84 V rms, 1.8 dB above what the set needs for full output, with a source resistance of 600 Ω. C1 blocks DC. Into the gram socket’s 407 kΩ it sets a bass corner of 0.4 Hz.</p>
+</section>
+<section id="why-the-source-must-be-low-impedance" class="level3">
+<h3 class="anchored" data-anchor-id="why-the-source-must-be-low-impedance">Why the source must be low-impedance</h3>
+<p>There is a catch in feeding audio into a detector’s load. The 7C6’s detector diode is still connected through R8 (47 kΩ). On positive half-cycles it conducts, and the gram source suddenly sees an extra 47 kΩ load. On negative half-cycles it doesn’t. Unequal gain on the two halves of a waveform is second-harmonic distortion:</p>
+<div id="tbl-diode" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-diode-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;2: Second harmonic from the detector diode loading positive half-cycles, computed in <code>part4.py</code>.
+</figcaption>
+<div aria-describedby="tbl-diode-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Source resistance</th>
+<th>Second harmonic</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>100 Ω</td>
+<td>0.05 %</td>
+</tr>
+<tr class="even">
+<td><strong>600 Ω (this design)</strong></td>
+<td><strong>0.27 %</strong></td>
+</tr>
+<tr class="odd">
+<td>2.2 kΩ</td>
+<td>0.97 %</td>
+</tr>
+<tr class="even">
+<td>10 kΩ</td>
+<td>4.0 %</td>
+</tr>
+<tr class="odd">
+<td>47 kΩ</td>
+<td>13 %</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p>A typical consumer “line in” design with 10 kΩ or more in series would measurably distort here. 600 Ω keeps it well below anything the output stage adds by itself (Part 2 found 3.6 % at 1 W). The rectified audio also puts a small negative voltage on the AGC line through R6. That turns the RF gain down a little, which is harmless in gram use.</p>
+<p>There is no gram position on the wavechange switch, so the radio keeps running underneath the gram signal. Tune to an empty part of the dial. Since this summer, the long-wave band is the obvious place.</p>
+</section>
+<section id="the-software" class="level3">
+<h3 class="anchored" data-anchor-id="the-software">The software</h3>
+<p>The streamer is a Raspberry Pi Zero 2 W with a PCM5102A board on its I²S pins. Two pieces of open-source software turn it into a receiver:</p>
+<ul>
+<li><strong>Shairport Sync</strong> is an AirPlay player <span class="citation" data-cites="shairport">(<a href="#ref-shairport" role="doc-biblioref">Brady n.d.</a>)</span>.</li>
+<li><strong>Raspotify</strong> is a Spotify Connect client that needs a Premium account. Its authors note that using the library underneath it to connect to Spotify’s API “is probably forbidden by them” <span class="citation" data-cites="raspotify">(<a href="#ref-raspotify" role="doc-biblioref">Cooper n.d.</a>)</span>.</li>
+</ul>
+<p>The Pi is rated to 70 °C <span class="citation" data-cites="adafruit-pizero2">(<a href="#ref-adafruit-pizero2" role="doc-biblioref">Adafruit Industries n.d.</a>)</span>, which is one more reason to keep it low in the cabinet.</p>
+</section>
+</section>
+<section id="a-digital-magic-eye" class="level2">
+<h2 class="anchored" data-anchor-id="a-digital-magic-eye">3. A digital magic eye</h2>
+<section id="what-a-magic-eye-does" class="level3">
+<h3 class="anchored" data-anchor-id="what-a-magic-eye-does">What a magic eye does</h3>
+<p>A magic eye is a tiny cathode-ray tube with a built-in triode, used in radios from about 1936 to 1980 as a tuning indicator <span class="citation" data-cites="wiki-magiceye">(<a href="#ref-wiki-magiceye" role="doc-biblioref">Wikipedia n.d.b</a>)</span>. Its grid is fed from the AGC line. With no signal the grid sits at cathode potential and the dark shadow on the green target is widest. As a station tunes in, the AGC voltage goes negative and the shadow narrows <span class="citation" data-cites="rtype-eye">(<a href="#ref-rtype-eye" role="doc-biblioref">r-type.org n.d.b</a>)</span>. The EM34, the commonest European type, has two shadows of different sensitivity, each opening to 90°. The sensitive one closes on moderate signals and the other only on strong ones <span class="citation" data-cites="rm-6af6g">(<a href="#ref-rm-6af6g" role="doc-biblioref">Radiomuseum.org forum n.d.</a>)</span>. It needs −16 V on its grid for full effect <span class="citation" data-cites="rm-6e5s">(<a href="#ref-rm-6e5s" role="doc-biblioref">Roschy n.d.</a>)</span>.</p>
+<p>The 501AC never had one. Fitting a real EM34 would mean a new valve holder, HT and heater wiring, and a hole in the cabinet, which breaks the rules. A round display drawn to look like one breaks none of them.</p>
+</section>
+<section id="reading-the-agc-line" class="level3">
+<h3 class="anchored" data-anchor-id="reading-the-agc-line">Reading the AGC line</h3>
+<p>The AGC voltage is negative and sits behind 2.2 MΩ (R6). Any meter or buffer on the line loads it, as Part 3’s AGC method showed. U1 is an inverting amplifier with 47 MΩ in and 4.7 MΩ of feedback:</p>
+<p><span class="math display">\[
+V_{\text{out}} = -\frac{R_2}{R_1}\,V_{\text{AGC}}\,\frac{R_1}{R_1 + R_6}
+= -0.1 \times 0.955\,V_{\text{AGC}} .
+\]</span></p>
+<p>Three things make this the right circuit:</p>
+<ul>
+<li><strong>It turns a negative input into a positive output</strong>, so a single-supply op-amp and the ESP32’s ADC can both handle it.</li>
+<li><strong>It loads the AGC line by only 4.5 %</strong>, and the ESPHome filter scales the reading back up to correct for that.</li>
+<li><strong>It stays in range.</strong> At −16 V on the AGC line, the EM34’s full-scale point, the output is 1.5 V. Even at −30 V the output stays below 3 V, inside the range ESPHome’s documentation gives for the ESP32’s ADC <span class="citation" data-cites="esphome-adc">(<a href="#ref-esphome-adc" role="doc-biblioref">ESPHome n.d.a</a>)</span>.</li>
+</ul>
+<p>R3 and C2 filter the output and protect the ADC pin.</p>
+</section>
+<section id="drawing-the-eye" class="level3">
+<h3 class="anchored" data-anchor-id="drawing-the-eye">Drawing the eye</h3>
+<p>The display is a 1.28-inch round GC9A01A panel, which ESPHome’s MIPI SPI driver supports at 240 × 240 <span class="citation" data-cites="esphome-mipi">(<a href="#ref-esphome-mipi" role="doc-biblioref">ESPHome n.d.c</a>)</span>. Drawing from a lambda needs a frame buffer. With PSRAM the driver buffers the whole frame <span class="citation" data-cites="esphome-mipi">(<a href="#ref-esphome-mipi" role="doc-biblioref">ESPHome n.d.c</a>)</span>, which is why the design uses an ESP32-S3 board with 8 MB of PSRAM. The lambda fills the target, then cuts two shadow sectors from it using ESPHome’s <code>filled_triangle</code> <span class="citation" data-cites="esphome-display">(<a href="#ref-esphome-display" role="doc-biblioref">ESPHome n.d.b</a>)</span>. Each shadow closes in proportion to the AGC voltage: the top one at 5 V, the bottom one at the EM34’s 16 V. Both thresholds can be changed from Home Assistant.</p>
+<p>Try it below. “Signal strength” sets the AGC voltage when the set is tuned exactly onto a station. Detuning then reduces it through the IF selectivity, which I’ve modelled as a fourth-order curve 9 kHz wide at −6 dB. That bandwidth is my assumption, not a measurement.</p>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb1" data-startfrom="242" data-source-offset="-0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 241;"><span id="cb1-242"><a href="#cb1-242" aria-hidden="true" tabindex="-1"></a>viewof agc0 <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="dv">0</span><span class="op">,</span> <span class="dv">30</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="dv">12</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="fl">0.5</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"signal strength (AGC volts when tuned)"</span>})</span>
+<span id="cb1-243"><a href="#cb1-243" aria-hidden="true" tabindex="-1"></a>viewof detune <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="op">-</span><span class="dv">15</span><span class="op">,</span> <span class="dv">15</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="dv">0</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="fl">0.5</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"detuning (kHz)"</span>})</span>
+<span id="cb1-244"><a href="#cb1-244" aria-hidden="true" tabindex="-1"></a>viewof vSens <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="dv">1</span><span class="op">,</span> <span class="dv">20</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="dv">5</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="fl">0.5</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"sensitive shadow closes at (V)"</span>})</span>
+<span id="cb1-245"><a href="#cb1-245" aria-hidden="true" tabindex="-1"></a>viewof vFull <span class="op">=</span> Inputs<span class="op">.</span><span class="fu">range</span>([<span class="dv">2</span><span class="op">,</span> <span class="dv">40</span>]<span class="op">,</span> {<span class="dt">value</span><span class="op">:</span> <span class="dv">16</span><span class="op">,</span> <span class="dt">step</span><span class="op">:</span> <span class="fl">0.5</span><span class="op">,</span> <span class="dt">label</span><span class="op">:</span> <span class="st">"second shadow closes at (V)"</span>})</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-1-1" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-1-2" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-1-3" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<div id="ojs-cell-1-4" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb2" data-startfrom="248" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 247;"><span id="cb2-248"><a href="#cb2-248" aria-hidden="true" tabindex="-1"></a>eyeState <span class="op">=</span> {</span>
+<span id="cb2-249"><a href="#cb2-249" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> b <span class="op">=</span> <span class="fl">4.5</span><span class="op">;</span>                        <span class="co">// kHz: 1/(1+(d/b)^4) is 0.5 (-6 dB) at 4.5 kHz either side</span></span>
+<span id="cb2-250"><a href="#cb2-250" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> resp <span class="op">=</span> <span class="dv">1</span> <span class="op">/</span> (<span class="dv">1</span> <span class="op">+</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">pow</span>(<span class="bu">Math</span><span class="op">.</span><span class="fu">abs</span>(detune) <span class="op">/</span> b<span class="op">,</span> <span class="dv">4</span>))<span class="op">;</span></span>
+<span id="cb2-251"><a href="#cb2-251" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> v <span class="op">=</span> agc0 <span class="op">*</span> resp<span class="op">;</span></span>
+<span id="cb2-252"><a href="#cb2-252" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> closed <span class="op">=</span> (v<span class="op">,</span> vc) <span class="kw">=&gt;</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">max</span>(<span class="dv">0</span><span class="op">,</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">min</span>(<span class="dv">1</span><span class="op">,</span> v <span class="op">/</span> vc))<span class="op">;</span></span>
+<span id="cb2-253"><a href="#cb2-253" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> {v<span class="op">,</span> <span class="dt">h1</span><span class="op">:</span> <span class="dv">45</span> <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> <span class="fu">closed</span>(v<span class="op">,</span> vSens))<span class="op">,</span> <span class="dt">h2</span><span class="op">:</span> <span class="dv">45</span> <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> <span class="fu">closed</span>(v<span class="op">,</span> vFull))}<span class="op">;</span></span>
+<span id="cb2-254"><a href="#cb2-254" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div id="ojs-cell-2" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb3" data-startfrom="260" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 259;"><span id="cb3-260"><a href="#cb3-260" aria-hidden="true" tabindex="-1"></a>{</span>
+<span id="cb3-261"><a href="#cb3-261" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> R <span class="op">=</span> <span class="dv">110</span><span class="op">,</span> c <span class="op">=</span> <span class="dv">120</span><span class="op">;</span></span>
+<span id="cb3-262"><a href="#cb3-262" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> sector <span class="op">=</span> (axis<span class="op">,</span> half) <span class="kw">=&gt;</span> {</span>
+<span id="cb3-263"><a href="#cb3-263" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> (half <span class="op">&lt;</span> <span class="fl">0.5</span>) <span class="cf">return</span> <span class="st">""</span><span class="op">;</span></span>
+<span id="cb3-264"><a href="#cb3-264" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> a0 <span class="op">=</span> (axis <span class="op">-</span> half) <span class="op">*</span> <span class="bu">Math</span><span class="op">.</span><span class="cn">PI</span> <span class="op">/</span> <span class="dv">180</span><span class="op">,</span> a1 <span class="op">=</span> (axis <span class="op">+</span> half) <span class="op">*</span> <span class="bu">Math</span><span class="op">.</span><span class="cn">PI</span> <span class="op">/</span> <span class="dv">180</span><span class="op">;</span></span>
+<span id="cb3-265"><a href="#cb3-265" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> x0 <span class="op">=</span> c <span class="op">+</span> R <span class="op">*</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">sin</span>(a0)<span class="op">,</span> y0 <span class="op">=</span> c <span class="op">-</span> R <span class="op">*</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">cos</span>(a0)<span class="op">;</span></span>
+<span id="cb3-266"><a href="#cb3-266" aria-hidden="true" tabindex="-1"></a>    <span class="kw">const</span> x1 <span class="op">=</span> c <span class="op">+</span> R <span class="op">*</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">sin</span>(a1)<span class="op">,</span> y1 <span class="op">=</span> c <span class="op">-</span> R <span class="op">*</span> <span class="bu">Math</span><span class="op">.</span><span class="fu">cos</span>(a1)<span class="op">;</span></span>
+<span id="cb3-267"><a href="#cb3-267" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="vs">`M</span><span class="sc">${</span>c<span class="sc">}</span><span class="vs">,</span><span class="sc">${</span>c<span class="sc">}</span><span class="vs"> L</span><span class="sc">${</span>x0<span class="sc">}</span><span class="vs">,</span><span class="sc">${</span>y0<span class="sc">}</span><span class="vs"> A</span><span class="sc">${</span>R<span class="sc">}</span><span class="vs">,</span><span class="sc">${</span>R<span class="sc">}</span><span class="vs"> 0 0 1 </span><span class="sc">${</span>x1<span class="sc">}</span><span class="vs">,</span><span class="sc">${</span>y1<span class="sc">}</span><span class="vs"> Z`</span><span class="op">;</span></span>
+<span id="cb3-268"><a href="#cb3-268" aria-hidden="true" tabindex="-1"></a>  }<span class="op">;</span></span>
+<span id="cb3-269"><a href="#cb3-269" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> <span class="fu">html</span><span class="vs">`&lt;div style="display:flex; gap:2em; align-items:center; flex-wrap:wrap"&gt;</span></span>
+<span id="cb3-270"><a href="#cb3-270" aria-hidden="true" tabindex="-1"></a><span class="vs">  </span><span class="sc">${</span><span class="fu">svg</span><span class="vs">`&lt;svg width="240" height="240" viewBox="0 0 240 240"&gt;</span></span>
+<span id="cb3-271"><a href="#cb3-271" aria-hidden="true" tabindex="-1"></a><span class="vs">    &lt;defs&gt;&lt;radialGradient id="glow"&gt;&lt;stop offset="0%" stop-color="#7dffa8"/&gt;&lt;stop offset="70%" stop-color="#2fd66b"/&gt;&lt;stop offset="100%" stop-color="#145c30"/&gt;&lt;/radialGradient&gt;&lt;/defs&gt;</span></span>
+<span id="cb3-272"><a href="#cb3-272" aria-hidden="true" tabindex="-1"></a><span class="vs">    &lt;rect width="240" height="240" fill="#000"/&gt;</span></span>
+<span id="cb3-273"><a href="#cb3-273" aria-hidden="true" tabindex="-1"></a><span class="vs">    &lt;circle cx="120" cy="120" r="110" fill="url(#glow)"/&gt;</span></span>
+<span id="cb3-274"><a href="#cb3-274" aria-hidden="true" tabindex="-1"></a><span class="vs">    &lt;path d="</span><span class="sc">${</span><span class="fu">sector</span>(<span class="dv">0</span><span class="op">,</span> eyeState<span class="op">.</span><span class="at">h1</span>)<span class="sc">}</span><span class="vs">" fill="#06200e"/&gt;</span></span>
+<span id="cb3-275"><a href="#cb3-275" aria-hidden="true" tabindex="-1"></a><span class="vs">    &lt;path d="</span><span class="sc">${</span><span class="fu">sector</span>(<span class="dv">180</span><span class="op">,</span> eyeState<span class="op">.</span><span class="at">h2</span>)<span class="sc">}</span><span class="vs">" fill="#06200e"/&gt;</span></span>
+<span id="cb3-276"><a href="#cb3-276" aria-hidden="true" tabindex="-1"></a><span class="vs">    &lt;circle cx="120" cy="120" r="34" fill="#141414"/&gt;</span></span>
+<span id="cb3-277"><a href="#cb3-277" aria-hidden="true" tabindex="-1"></a><span class="vs">  &lt;/svg&gt;`</span><span class="sc">}</span></span>
+<span id="cb3-278"><a href="#cb3-278" aria-hidden="true" tabindex="-1"></a><span class="vs">  &lt;div style="font-size:0.95em"&gt;AGC line: &lt;b&gt;</span><span class="sc">${</span>(<span class="op">-</span>eyeState<span class="op">.</span><span class="at">v</span>)<span class="op">.</span><span class="fu">toFixed</span>(<span class="dv">1</span>)<span class="sc">}</span><span class="vs"> V&lt;/b&gt;&lt;br&gt;</span></span>
+<span id="cb3-279"><a href="#cb3-279" aria-hidden="true" tabindex="-1"></a><span class="vs">  top shadow: </span><span class="sc">${</span>(<span class="dv">2</span> <span class="op">*</span> eyeState<span class="op">.</span><span class="at">h1</span>)<span class="op">.</span><span class="fu">toFixed</span>(<span class="dv">0</span>)<span class="sc">}</span><span class="vs">°&lt;br&gt;bottom shadow: </span><span class="sc">${</span>(<span class="dv">2</span> <span class="op">*</span> eyeState<span class="op">.</span><span class="at">h2</span>)<span class="op">.</span><span class="fu">toFixed</span>(<span class="dv">0</span>)<span class="sc">}</span><span class="vs">°&lt;/div&gt;</span></span>
+<span id="cb3-280"><a href="#cb3-280" aria-hidden="true" tabindex="-1"></a><span class="vs">  &lt;/div&gt;`</span><span class="op">;</span></span>
+<span id="cb3-281"><a href="#cb3-281" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div id="fig-eye" class="cell-output cell-output-display quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-eye-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<div id="ojs-cell-3" data-nodetype="expression">
+
+</div>
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-eye-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;2: The digital magic eye, drawn the same way as the ESPHome lambda: a green target, two shadows that close as the AGC voltage rises, and a dark cap in the centre.
+</figcaption>
+</figure>
+</div>
+</div>
+<p>Tuning across a station narrows the shadows to a minimum and opens them again. That is the whole point of a magic eye: tuning by eye finds the centre of the IF passband more reliably than tuning by ear. The ESPHome configuration also sends the AGC voltage to Home Assistant every two seconds, which Part 5 puts to use.</p>
+<p>Where the display goes is the one decision that affects the look. A 1.28-inch module fits behind an unused corner of the dial glass, or it can sit in a small Bakelite-coloured housing on the back panel.</p>
+<!-- Space: where I mounted the eye, with a photo. -->
+</section>
+</section>
+<section id="led-dial-lamps" class="level2">
+<h2 class="anchored" data-anchor-id="led-dial-lamps">4. LED dial lamps</h2>
+<section id="the-heater-budget" class="level3">
+<h3 class="anchored" data-anchor-id="the-heater-budget">The heater budget</h3>
+<p>The heater winding supplies about 2.2 A <span class="citation" data-cites="brtr-r95">(<a href="#ref-brtr-r95" role="doc-biblioref">British Radio &amp; Television Retailers’ Review n.d.</a>)</span>. The five valves’ datasheet heater currents add up to 1.55 A:</p>
+<div id="tbl-heaters" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-heaters-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;3: Heater currents at 6.3 V <span class="citation" data-cites="rm-7s7 philco-loctal rm-7c6 dl7avf-pent rtype-7y4">(<a href="#ref-rm-7s7" role="doc-biblioref">Radiomuseum.org n.d.b</a>, <a href="#ref-rm-7c6" role="doc-biblioref">n.d.a</a>; <a href="#ref-philco-loctal" role="doc-biblioref">Philco Radio Phorum n.d.</a>; <a href="#ref-dl7avf-pent" role="doc-biblioref">DL7AVF n.d.</a>; <a href="#ref-rtype-7y4" role="doc-biblioref">r-type.org n.d.a</a>)</span>.
+</figcaption>
+<div aria-describedby="tbl-heaters-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Valve</th>
+<th>7S7</th>
+<th>7B7</th>
+<th>7C6</th>
+<th>7C5</th>
+<th>7Y4</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Heater current (A)</td>
+<td>0.30</td>
+<td>0.15</td>
+<td>0.15</td>
+<td>0.45</td>
+<td>0.50</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p>That leaves about 0.65 A for the dial lighting, which suggests two 6.3 V 0.3 A lamps. Count yours before ordering anything. At 1.9 W each, two lamps put almost 4 W into the cabinet and 0.6 A through the oldest winding in the set.</p>
+</section>
+<section id="the-led-replacement" class="level3">
+<h3 class="anchored" data-anchor-id="the-led-replacement">The LED replacement</h3>
+<p>Each LED lamp is a Schottky bridge, a reservoir capacitor, a resistor and two warm-white LEDs, built on the base of a dead lamp so it screws into the original holder:</p>
+<p><span class="math display">\[
+\begin{aligned}
+V_{\text{pk}} &amp;= 6.3\sqrt{2} - 2(0.35) = 8.21\ \text{V},\\
+\Delta V &amp;= \frac{I}{2fC} = \frac{0.020}{2 \times 50 \times 470\ \mu\text{F}} = 0.43\ \text{V},\\
+R &amp;= \frac{\bar V - 2V_{\text{LED}}}{I} = \frac{8.00 - 5.8}{0.020} = 110\ \Omega .
+\end{aligned}
+\]</span></p>
+<p>The nearest E12 value, 120 Ω, gives 18 mA. The 100 Hz ripple on the LED current is 3.5 mA peak to peak, too fast to see. Each lamp now takes about 0.15 W instead of 1.9 W, so the pair takes about 3.5 W out of the cabinet and roughly 0.55 A off the heater winding. With less load, the heater voltage will rise slightly. Measure it before and after: it should stay close to 6.3 V.</p>
+<p>The colour is a matter of taste. A filament lamp running on a 1950 dial looks distinctly orange, so choose the warmest white you can find, 2,200 K or lower, and judge it against an original lamp before fitting both.</p>
+</section>
+</section>
+<section id="parts" class="level2">
+<h2 class="anchored" data-anchor-id="parts">Parts</h2>
+<div id="tbl-parts4" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-parts4-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;4: Main parts for Part 4.
+</figcaption>
+<div aria-describedby="tbl-parts4-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Part</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>F1, 500 mA time-lag, 20 mm, with in-line holder</td>
+<td>In the mains lead</td>
+</tr>
+<tr class="even">
+<td>Thermal cut-off, 98 °C</td>
+<td>Rated for 250 V AC and at least 0.5 A</td>
+</tr>
+<tr class="odd">
+<td>Mean Well IRM-10-5 and an insulated enclosure</td>
+<td>Switched mains in, 5 V out</td>
+</tr>
+<tr class="even">
+<td>Raspberry Pi Zero 2 W and PCM5102A board</td>
+<td>Streamer</td>
+</tr>
+<tr class="odd">
+<td>ESP32-S3 board with 8 MB PSRAM (e.g.&nbsp;N8R8)</td>
+<td>Magic eye, and Part 5’s telemetry</td>
+</tr>
+<tr class="even">
+<td>GC9A01A 1.28-inch round display</td>
+<td>240 × 240, SPI</td>
+</tr>
+<tr class="odd">
+<td>MCP6001, 47 MΩ, 4.7 MΩ, 1 kΩ, 100 nF</td>
+<td>AGC buffer</td>
+</tr>
+<tr class="even">
+<td>Per lamp: 4 × BAT54, 470 µF 16 V, 120 Ω, 2 warm-white LEDs</td>
+<td>On the base of a dead lamp</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+</section>
+<section id="reproducing-this" class="level2">
+<h2 class="anchored" data-anchor-id="reproducing-this">Reproducing this</h2>
+<ul>
+<li><strong>Schematic:</strong> <code>src/cossor_501ac/modern/additions.tex</code>. <code>build.sh</code> compiles it and copies the SVG here.</li>
+<li><strong>Numbers:</strong> <code>part4.py</code> prints every figure in this post, including the distortion table. Its output is in <code>part4.txt</code>.</li>
+<li><strong>Firmware:</strong> <code>src/cossor_501ac/esphome/cossor.yaml</code> holds the magic eye and Part 5’s sensors. It validates against ESPHome 2026.11, and the eye’s lambda compiles cleanly as C++.</li>
+</ul>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<div id="refs" class="references csl-bib-body hanging-indent" data-entry-spacing="0" role="list">
+<div id="ref-adafruit-pizero2" class="csl-entry" role="listitem">
+Adafruit Industries. n.d. <span>“Raspberry Pi Zero 2 w.”</span> Accessed December 6, 2026. <a href="https://www.adafruit.com/product/5291">https://www.adafruit.com/product/5291</a>.
+</div>
+<div id="ref-shairport" class="csl-entry" role="listitem">
+Brady, Mike. n.d. <span>“Shairport Sync: An <span>AirPlay</span> Audio Player.”</span> Accessed December 6, 2026. <a href="https://github.com/mikebrady/shairport-sync">https://github.com/mikebrady/shairport-sync</a>.
+</div>
+<div id="ref-brtr-r95" class="csl-entry" role="listitem">
+British Radio &amp; Television Retailers’ Review. n.d. <span>“Service Data Sheet R95: Cossor 500, 501, 502 &amp; 520 Radio Receivers.”</span> <a href="https://radiomuseum.org/r/cossor_melody_maker_501_ac.html">https://radiomuseum.org/r/cossor_melody_maker_501_ac.html</a>.
+</div>
+<div id="ref-raspotify" class="csl-entry" role="listitem">
+Cooper, David. n.d. <span>“Raspotify: A <span>Spotify</span> Connect Client for the Raspberry Pi.”</span> Accessed December 6, 2026. <a href="https://github.com/dtcooper/raspotify">https://github.com/dtcooper/raspotify</a>.
+</div>
+<div id="ref-digikey-tco" class="csl-entry" role="listitem">
+DigiKey TechForum. n.d. <span>“Holding Temp Vs Functioning Temp in Thermal Cutoffs.”</span> Accessed December 6, 2026. <a href="https://forum.digikey.com/t/holding-temp-vs-functioning-temp-in-thermal-cutoffs/736">https://forum.digikey.com/t/holding-temp-vs-functioning-temp-in-thermal-cutoffs/736</a>.
+</div>
+<div id="ref-dl7avf-pent" class="csl-entry" role="listitem">
+DL7AVF. n.d. <span>“Röhren-Datenbank: Pentoden Und Endröhren.”</span> Accessed December 6, 2026. <a href="https://www.qsl.net/d/dl7avf/roehren/pent7.html">https://www.qsl.net/d/dl7avf/roehren/pent7.html</a>.
+</div>
+<div id="ref-esphome-adc" class="csl-entry" role="listitem">
+ESPHome. n.d.a. <span>“Analog to Digital Sensor.”</span> Accessed December 6, 2026. <a href="https://esphome.io/components/sensor/adc/">https://esphome.io/components/sensor/adc/</a>.
+</div>
+<div id="ref-esphome-display" class="csl-entry" role="listitem">
+———. n.d.b. <span>“Display Component: Drawing.”</span> Accessed December 6, 2026. <a href="https://esphome.io/components/display/">https://esphome.io/components/display/</a>.
+</div>
+<div id="ref-esphome-mipi" class="csl-entry" role="listitem">
+———. n.d.c. <span>“<span>MIPI</span> <span>SPI</span> Display Driver.”</span> Accessed December 6, 2026. <a href="https://esphome.io/components/display/mipi_spi/">https://esphome.io/components/display/mipi_spi/</a>.
+</div>
+<div id="ref-meanwell-cat" class="csl-entry" role="listitem">
+Mean Well. n.d. <span>“Industrial Power Supply Catalogue: <span>IRM</span> Series, 1–20 w Miniature Encapsulated <span>AC/DC</span>.”</span> Accessed December 6, 2026. <a href="https://www.meanwell.com/catalog/product/files/basic-html/page48.html">https://www.meanwell.com/catalog/product/files/basic-html/page48.html</a>.
+</div>
+<div id="ref-philco-loctal" class="csl-entry" role="listitem">
+Philco Radio Phorum. n.d. <span>“Loctal Tube Designations.”</span> Accessed December 6, 2026. <a href="https://www.philcoradio.com/phorum/showthread.php?tid=7681">https://www.philcoradio.com/phorum/showthread.php?tid=7681</a>.
+</div>
+<div id="ref-rm-7c6" class="csl-entry" role="listitem">
+Radiomuseum.org. n.d.a. <span>“7C6.”</span> Accessed December 6, 2026. <a href="https://www.radiomuseum.org/tubes/tube_7c6.html">https://www.radiomuseum.org/tubes/tube_7c6.html</a>.
+</div>
+<div id="ref-rm-7s7" class="csl-entry" role="listitem">
+———. n.d.b. <span>“7S7.”</span> Accessed December 6, 2026. <a href="https://www.radiomuseum.org/tubes/tube_7s7.html">https://www.radiomuseum.org/tubes/tube_7s7.html</a>.
+</div>
+<div id="ref-rm-6af6g" class="csl-entry" role="listitem">
+Radiomuseum.org forum. n.d. <span>“The Optimal Use of the <span>6AF6G</span>.”</span> Accessed December 6, 2026. <a href="https://radiomuseum.org/forum/the_optimal_use_of_the_6af6g.html">https://radiomuseum.org/forum/the_optimal_use_of_the_6af6g.html</a>.
+</div>
+<div id="ref-rm-6e5s" class="csl-entry" role="listitem">
+Roschy, Jacob. n.d. <span>“6E5S: Matching the 6E5C.”</span> Accessed December 6, 2026. <a href="https://radiomuseum.org/tubes/tube_6e5s.html">https://radiomuseum.org/tubes/tube_6e5s.html</a>.
+</div>
+<div id="ref-rs-irm10" class="csl-entry" role="listitem">
+RS Components. n.d.a. <span>“Mean Well <span>IRM-10-5</span> Switching Power Supply, 5 v Dc, 2 a.”</span> Accessed December 6, 2026. <a href="https://uk.rs-online.com/web/p/switching-power-supplies/1358929">https://uk.rs-online.com/web/p/switching-power-supplies/1358929</a>.
+</div>
+<div id="ref-rs-tco115" class="csl-entry" role="listitem">
+———. n.d.b. <span>“Thermal Fuse, 115 °c Functioning, 90 °c Holding, 5 a, 250 v Ac.”</span> Accessed December 6, 2026. <a href="https://uk.rs-online.com/web/p/thermal-fuses/7127288">https://uk.rs-online.com/web/p/thermal-fuses/7127288</a>.
+</div>
+<div id="ref-rtype-7y4" class="csl-entry" role="listitem">
+r-type.org. n.d.a. <span>“7Y4.”</span> Accessed December 6, 2026. <a href="https://r-type.org/exhib/aai0116.htm">https://r-type.org/exhib/aai0116.htm</a>.
+</div>
+<div id="ref-rtype-eye" class="csl-entry" role="listitem">
+———. n.d.b. <span>“The Magic Eye Tuning Indicator.”</span> Accessed December 6, 2026. <a href="https://r-type.org/articles/art-137.htm">https://r-type.org/articles/art-137.htm</a>.
+</div>
+<div id="ref-ti-pcm5102a" class="csl-entry" role="listitem">
+Texas Instruments. 2015. <span>“<span>PCM510xA</span> 2.1 <span>VRMS</span>, 112/106/100 dB Audio Stereo <span>DAC</span> with <span>PLL</span> and 32-Bit, 384 kHz <span>PCM</span> Interface.”</span> <a href="https://www.ti.com/product/PCM5102A">https://www.ti.com/product/PCM5102A</a>.
+</div>
+<div id="ref-microtemp-cat" class="csl-entry" role="listitem">
+Therm-O-Disc. n.d.a. <span>“<span>MICROTEMP</span> Thermal Cutoffs Catalogue.”</span> Accessed December 6, 2026. <a href="https://www.farnell.com/datasheets/3689251.pdf">https://www.farnell.com/datasheets/3689251.pdf</a>.
+</div>
+<div id="ref-microtemp" class="csl-entry" role="listitem">
+———. n.d.b. <span>“<span>MICROTEMP</span> Thermal Fuses.”</span> Accessed December 6, 2026. <a href="https://www.farnell.com/datasheets/3699622.pdf">https://www.farnell.com/datasheets/3699622.pdf</a>.
+</div>
+<div id="ref-toms-pizero2" class="csl-entry" role="listitem">
+Tom’s Hardware. n.d. <span>“Raspberry Pi Zero 2 w Review: The Long Awaited Sequel.”</span> Accessed December 6, 2026. <a href="https://www.tomshardware.com/uk/reviews/raspberry-pi-zero-2-w-review">https://www.tomshardware.com/uk/reviews/raspberry-pi-zero-2-w-review</a>.
+</div>
+<div id="ref-toshiba-rise" class="csl-entry" role="listitem">
+Toshiba International Corporation. n.d. <span>“Temperature Rise.”</span> Accessed December 6, 2026. <a href="https://www.toshiba.com/tic/datafiles/app_notes/Temperature_Rise_1605749858.pdf">https://www.toshiba.com/tic/datafiles/app_notes/Temperature_Rise_1605749858.pdf</a>.
+</div>
+<div id="ref-wiki-insulation" class="csl-entry" role="listitem">
+Wikipedia. n.d.a. <span>“Insulation System.”</span> Accessed December 6, 2026. <a href="https://en.wikipedia.org/wiki/Insulation_system">https://en.wikipedia.org/wiki/Insulation_system</a>.
+</div>
+<div id="ref-wiki-magiceye" class="csl-entry" role="listitem">
+———. n.d.b. <span>“Magic Eye Tube.”</span> Accessed December 6, 2026. <a href="https://en.wikipedia.org/wiki/Magic_eye_tube">https://en.wikipedia.org/wiki/Magic_eye_tube</a>.
+</div>
+</div>
+
+
+</section>
+
+</main> <!-- /main -->
+<script type="ojs-module-contents">
+eyJjb250ZW50cyI6W3sibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtMSIsImlubGluZSI6ZmFsc2UsInNvdXJjZSI6InZpZXdvZiBhZ2MwID0gSW5wdXRzLnJhbmdlKFswLCAzMF0sIHt2YWx1ZTogMTIsIHN0ZXA6IDAuNSwgbGFiZWw6IFwic2lnbmFsIHN0cmVuZ3RoIChBR0Mgdm9sdHMgd2hlbiB0dW5lZClcIn0pXG52aWV3b2YgZGV0dW5lID0gSW5wdXRzLnJhbmdlKFstMTUsIDE1XSwge3ZhbHVlOiAwLCBzdGVwOiAwLjUsIGxhYmVsOiBcImRldHVuaW5nIChrSHopXCJ9KVxudmlld29mIHZTZW5zID0gSW5wdXRzLnJhbmdlKFsxLCAyMF0sIHt2YWx1ZTogNSwgc3RlcDogMC41LCBsYWJlbDogXCJzZW5zaXRpdmUgc2hhZG93IGNsb3NlcyBhdCAoVilcIn0pXG52aWV3b2YgdkZ1bGwgPSBJbnB1dHMucmFuZ2UoWzIsIDQwXSwge3ZhbHVlOiAxNiwgc3RlcDogMC41LCBsYWJlbDogXCJzZWNvbmQgc2hhZG93IGNsb3NlcyBhdCAoVilcIn0pXG4ifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXQiLCJjZWxsTmFtZSI6Im9qcy1jZWxsLTIiLCJpbmxpbmUiOmZhbHNlLCJzb3VyY2UiOiJleWVTdGF0ZSA9IHtcbiAgY29uc3QgYiA9IDQuNTsgICAgICAgICAgICAgICAgICAgICAgICAvLyBrSHo6IDEvKDErKGQvYileNCkgaXMgMC41ICgtNiBkQikgYXQgNC41IGtIeiBlaXRoZXIgc2lkZVxuICBjb25zdCByZXNwID0gMSAvICgxICsgTWF0aC5wb3coTWF0aC5hYnMoZGV0dW5lKSAvIGIsIDQpKTtcbiAgY29uc3QgdiA9IGFnYzAgKiByZXNwO1xuICBjb25zdCBjbG9zZWQgPSAodiwgdmMpID0+IE1hdGgubWF4KDAsIE1hdGgubWluKDEsIHYgLyB2YykpO1xuICByZXR1cm4ge3YsIGgxOiA0NSAqICgxIC0gY2xvc2VkKHYsIHZTZW5zKSksIGgyOiA0NSAqICgxIC0gY2xvc2VkKHYsIHZGdWxsKSl9O1xufVxuIn0seyJtZXRob2ROYW1lIjoiaW50ZXJwcmV0IiwiY2VsbE5hbWUiOiJvanMtY2VsbC0zIiwiaW5saW5lIjpmYWxzZSwic291cmNlIjoie1xuICBjb25zdCBSID0gMTEwLCBjID0gMTIwO1xuICBjb25zdCBzZWN0b3IgPSAoYXhpcywgaGFsZikgPT4ge1xuICAgIGlmIChoYWxmIDwgMC41KSByZXR1cm4gXCJcIjtcbiAgICBjb25zdCBhMCA9IChheGlzIC0gaGFsZikgKiBNYXRoLlBJIC8gMTgwLCBhMSA9IChheGlzICsgaGFsZikgKiBNYXRoLlBJIC8gMTgwO1xuICAgIGNvbnN0IHgwID0gYyArIFIgKiBNYXRoLnNpbihhMCksIHkwID0gYyAtIFIgKiBNYXRoLmNvcyhhMCk7XG4gICAgY29uc3QgeDEgPSBjICsgUiAqIE1hdGguc2luKGExKSwgeTEgPSBjIC0gUiAqIE1hdGguY29zKGExKTtcbiAgICByZXR1cm4gYE0ke2N9LCR7Y30gTCR7eDB9LCR7eTB9IEEke1J9LCR7Un0gMCAwIDEgJHt4MX0sJHt5MX0gWmA7XG4gIH07XG4gIHJldHVybiBodG1sYDxkaXYgc3R5bGU9XCJkaXNwbGF5OmZsZXg7IGdhcDoyZW07IGFsaWduLWl0ZW1zOmNlbnRlcjsgZmxleC13cmFwOndyYXBcIj5cbiAgJHtzdmdgPHN2ZyB3aWR0aD1cIjI0MFwiIGhlaWdodD1cIjI0MFwiIHZpZXdCb3g9XCIwIDAgMjQwIDI0MFwiPlxuICAgIDxkZWZzPjxyYWRpYWxHcmFkaWVudCBpZD1cImdsb3dcIj48c3RvcCBvZmZzZXQ9XCIwJVwiIHN0b3AtY29sb3I9XCIjN2RmZmE4XCIvPjxzdG9wIG9mZnNldD1cIjcwJVwiIHN0b3AtY29sb3I9XCIjMmZkNjZiXCIvPjxzdG9wIG9mZnNldD1cIjEwMCVcIiBzdG9wLWNvbG9yPVwiIzE0NWMzMFwiLz48L3JhZGlhbEdyYWRpZW50PjwvZGVmcz5cbiAgICA8cmVjdCB3aWR0aD1cIjI0MFwiIGhlaWdodD1cIjI0MFwiIGZpbGw9XCIjMDAwXCIvPlxuICAgIDxjaXJjbGUgY3g9XCIxMjBcIiBjeT1cIjEyMFwiIHI9XCIxMTBcIiBmaWxsPVwidXJsKCNnbG93KVwiLz5cbiAgICA8cGF0aCBkPVwiJHtzZWN0b3IoMCwgZXllU3RhdGUuaDEpfVwiIGZpbGw9XCIjMDYyMDBlXCIvPlxuICAgIDxwYXRoIGQ9XCIke3NlY3RvcigxODAsIGV5ZVN0YXRlLmgyKX1cIiBmaWxsPVwiIzA2MjAwZVwiLz5cbiAgICA8Y2lyY2xlIGN4PVwiMTIwXCIgY3k9XCIxMjBcIiByPVwiMzRcIiBmaWxsPVwiIzE0MTQxNFwiLz5cbiAgPC9zdmc+YH1cbiAgPGRpdiBzdHlsZT1cImZvbnQtc2l6ZTowLjk1ZW1cIj5BR0MgbGluZTogPGI+JHsoLWV5ZVN0YXRlLnYpLnRvRml4ZWQoMSl9IFY8L2I+PGJyPlxuICB0b3Agc2hhZG93OiAkeygyICogZXllU3RhdGUuaDEpLnRvRml4ZWQoMCl9wrA8YnI+Ym90dG9tIHNoYWRvdzogJHsoMiAqIGV5ZVN0YXRlLmgyKS50b0ZpeGVkKDApfcKwPC9kaXY+XG4gIDwvZGl2PmA7XG59XG4ifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXRRdWlldCIsInNvdXJjZSI6InNoaW55SW5wdXQoJ2FnYzAnKSJ9LHsibWV0aG9kTmFtZSI6ImludGVycHJldFF1aWV0Iiwic291cmNlIjoic2hpbnlJbnB1dCgnZGV0dW5lJykifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXRRdWlldCIsInNvdXJjZSI6InNoaW55SW5wdXQoJ3ZTZW5zJykifSx7Im1ldGhvZE5hbWUiOiJpbnRlcnByZXRRdWlldCIsInNvdXJjZSI6InNoaW55SW5wdXQoJ3ZGdWxsJykifV19
+</script>
+<script type="module">
+if (window.location.protocol === "file:") { alert("The OJS runtime does not work with file:// URLs. Please use a web server to view this document."); }
+window._ojs.paths.runtimeToDoc = "../../electronics/cossor-501ac-4";
+window._ojs.paths.runtimeToRoot = "../..";
+window._ojs.paths.docToRoot = "../..";
+window._ojs.selfContained = false;
+window._ojs.runtime.interpretFromScriptTags();
+</script>
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+        const codeEl = trigger.previousElementSibling.cloneNode(true);
+        for (const childEl of codeEl.children) {
+          if (isCodeAnnotation(childEl)) {
+            childEl.remove();
+          }
+        }
+        return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/paulmilne\.github\.io");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

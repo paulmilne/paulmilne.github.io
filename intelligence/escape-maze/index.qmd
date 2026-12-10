@@ -1,0 +1,192 @@
+---
+title: "Escape and Evasion in a Maze: Trémaux, Theseus and the Arcade Ghosts"
+subtitle: "A coda to the four posts on escape and evasion. A maze is a graph, so finding the way out is search, and being chased through it is pursuit on a graph. Two hunters who play perfectly can corner anyone in an arcade-style maze. The arcade's pursuers do not play perfectly, by design, and an evader who knows their rules survives far longer than one who simply runs"
+description: "Part 11 of the Intelligence series, closing the group on escape and evasion. Getting out: random walk, the wall follower (which goes round in circles in two thirds of braided mazes), Trémaux's 19th-century method and breadth-first search, compared on 300 random mazes; Shannon's maze-learning mouse Theseus. Searching a maze: Parsons's graph searching, where an invisible evader makes the number of searchers a matter of pathwidth. Pursuit: the exact cop number of an original arcade-style maze is two. The arcade pursuers: Pac-Man's four targeting rules (chase, ambush ahead, pincer, shy), which its designers chose so the ghosts would not chase in single file; simulated, the four rules catch an evader about twice as fast as four plain chasers. Evasion: an evader who knows the pursuers' rules survives four to five times longer than one who assumes they all head straight for him. With a playable maze."
+image: fig_teams.png
+author: "Paul Milne"
+date: "2026-12-05"
+categories: [intelligence, graph theory, pursuit and evasion, algorithms, games]
+resources:
+  - maze.js
+format:
+  html:
+    toc: true
+publish: true
+series: escape-and-evasion
+---
+
+```{=html}
+<style>
+.mz-box { display: grid; grid-template-columns: minmax(260px, 400px) 1fr; gap: 1rem; align-items: start; margin: 1rem 0; padding: .8rem; border: 1px solid #ddd; border-radius: 8px; }
+.mz-canvas { display: block; outline: none; }
+.mz-side { display: flex; flex-direction: column; gap: .55rem; font-size: .85rem; }
+.mz-lab { display: flex; flex-direction: column; gap: .15rem; } .mz-lab select { font-size: .85rem; }
+.mz-chk { display: inline-flex; gap: .3rem; align-items: center; }
+.mz-pad { display: grid; grid-template-columns: repeat(3, 3rem); gap: .3rem; }
+.mz-btn { font-size: .95rem; padding: .3rem .5rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; touch-action: manipulation; }
+.mz-go { width: 9rem; font-size: .85rem; }
+.mz-info { font-size: .85rem; }
+@media (max-width: 700px) { .mz-box { grid-template-columns: 1fr; } }
+</style>
+```
+
+The four posts on escape and evasion followed the evader [on foot](../escape-on-foot/index.qmd), [at sea](../escape-at-sea/index.qmd),
+[by car](../escape-by-car/index.qmd) and [by air](../escape-by-air/index.qmd). Strip away the terrain and each was a problem on a network: where to look,
+how to close in, how to slip through. A maze is that network with nothing else left, which makes it the cleanest place to see the ideas together. It is also
+where many people first met pursuit and evasion, in an arcade.
+
+## Getting out
+
+### Without a map
+
+Édouard Lucas's *Récréations mathématiques* of 1882 has a chapter on labyrinths. It promises its reader that a lost way can always be found, and gives a
+method due to Charles Pierre Trémaux, a telegraph engineer. In modern terms: mark each passage as you use it, never enter a passage marked twice, prefer
+unmarked passages, and if you arrive by a new passage at a junction you have already visited, turn back. A walker who follows these rules goes along every
+passage at most once in each direction, so the method always finds the exit, and a century later it was recognised as depth-first search.
+
+The simpler rule everyone knows, keeping one hand on the wall, works only when the walls are all connected to the outer wall. A walker who starts beside a free-standing
+section of wall goes round it forever.
+
+I compared the methods on 300 random 15 × 15 mazes, starting in the centre with the exit on one side. **Perfect** mazes have exactly one route between any two points;
+**braided** mazes have had most dead ends knocked through, creating loops.
+
+![Steps to the exit, median of 300 mazes, on a log scale. In braided mazes the wall follower went round in circles in 66% of cases; its median is for the mazes it did solve.](fig_exit.png)
+
+| method | perfect mazes (median steps) | braided mazes (median steps) |
+|---|---|---|
+| shortest path, with a map | 50 | 25 |
+| Trémaux's method | 158 | 166 |
+| wall follower | 174 | 69, but stuck in 66% of mazes |
+| random walk | 6,478 | 2,408 |
+
+Trémaux's method costs about three times the shortest route in a perfect maze and is never trapped. The wall follower does about as well in perfect mazes and fails in
+two thirds of braided ones, because a start in the centre is usually beside a section of wall that does not touch the outside. A random walk takes a hundred times longer.
+Loops make a maze easier for anyone with a map and harder for anyone without one.
+
+### Learning the maze: Theseus
+
+In 1950 Claude Shannon built a maze-solving machine at Bell Labs. Its mouse, Theseus, was a magnet on wheels, moved by relays under a 25-square maze whose walls
+could be rearranged. On its first run it explored by trial and error, and the relays recorded which way had worked; on later runs it went straight to the goal. It was
+one of the first machines that learned, and Shannon noted the analogy with routing a telephone call through a switching network. It is also the first lesson of the
+[sea post](../escape-at-sea/index.qmd) in hardware: an empty look is information.
+
+## Searching a maze for someone hiding in it
+
+Turn the problem round. A team of searchers must find an evader somewhere in the maze. In 1976 Torrence Parsons gave this a precise form, inspired by a cavers'
+article on how to search a cave system for a lost party: the evader is invisible, as fast as he likes, and knows where the searchers are, and the searchers must
+guarantee to catch him. The fewest searchers that can do it is the maze's **search number**, and with searchers who sit at junctions it is one more than a structural
+measure of the graph called its **pathwidth**: roughly, how many junctions must be held at once to sweep through the maze without letting the evader slip back behind the
+sweep. A single corridor needs one searcher, a tree needs a number that grows slowly with its size, and a grid needs about as many as its shorter side has junctions.
+
+This is the cordon of the [car post](../escape-by-car/index.qmd) made dynamic: the searchers hold a moving barrier that sweeps the maze clean.
+
+## Pursuit: the maze's cop number
+
+If the pursuers can see the evader, the right measure is the **cop number** from the car post: the fewest pursuers who, moving one junction at a time and taking turns
+with the evader, can guarantee to catch him. Mazes with no loops need one. Aigner and Fromme proved that any planar graph needs at most three.
+
+I built an original arcade-style maze, 13 × 13 cells, with no dead ends and one tunnel that wraps from the left side to the right, and solved the game exactly by working
+backwards from every capture position.
+
+![The arcade-style maze used in the experiments. Two hunters starting on the orange squares, playing perfectly and able to see the evader, catch him within 20 moves wherever he starts.](fig_maze.png)
+
+One hunter cannot win: the maze has 24 independent loops, and an evader can lead a single hunter round any of them forever. **Two hunters can always win**, and from the best
+starting squares they need at most 20 moves. Four pursuers are twice what perfect play requires.
+
+## The arcade's pursuers
+
+The arcade pursuers did not play perfectly, by design. Analyses of the original code, collected in Jamey Pittman's *Pac-Man Dossier*, show that each ghost steers by a
+simple rule. At every junction it takes the turn that brings it closest, in a straight line, to a **target tile**, and it may not reverse. The four ghosts differ only in
+how they choose their targets:
+
+- **Blinky** targets the player's own tile: pure pursuit.
+- **Pinky** targets a point four tiles ahead of the player: interception. (A programming slip makes the point four tiles up and four to the left when the player faces up.)
+- **Inky** takes the point two tiles ahead of the player and doubles the vector from Blinky to it, so the two of them close from opposite sides: a pincer.
+- **Clyde** targets the player while more than eight tiles away, and his home corner when closer: he hangs about without committing.
+
+The ghosts alternate between these **chase** targets and **scatter** phases in which each heads for its own corner, on a timer, and they may reverse only when the mode changes.
+
+The reason for four different rules is in what the designers said. Toru Iwatani told an interviewer in 1986 that he wanted each ghost to have its own character and movements,
+so that they would not all chase in single file, which would have been tiresome. In a later interview he credited the programmer Shigeo Funaki with the algorithm and said that
+four ghosts all chasing the player's current position would have formed a conga line. (At a 2011 talk Iwatani described the orange ghost as random; the code analyses show the
+eight-tile rule.)
+
+That design choice can be tested. I simulated the four rules on the maze above against an evader who looks three moves ahead, assuming each pursuer it can see will close in along
+the shortest path, with the pursuers moving one cell in every 16 more slowly than the evader. Each game started with the evader in a random cell at least eight moves from the
+pursuers' start, and ran to capture or 1,500 steps, 600 games per team.
+
+![The share of games still running against time, for four plain chasers and for the arcade's four rules, with and without scatter phases. The legend gives the pursuers' mean spacing in moves.](fig_teams.png)
+
+| pursuers | median steps survived | evader still free after 1,500 steps | pursuers' mean spacing (moves) |
+|---|---|---|---|
+| four chasers | 199 | 40% | 7.0 |
+| four chasers, with scatter phases | over 1,500 | 55% | 3.7 |
+| the arcade's four rules | 103 | 3% | 9.5 |
+| the four rules, with scatter phases | 125 | 0.5% | 12.0 |
+
+Four copies of the obvious rule end up following each other round the maze, and the evader escapes for good in 40% of games. The four different rules stay spread out and
+close from several directions at once, and the evader almost never lasts the full time. Interception and the pincer are the same ideas as the
+[interception course](../escape-by-air/index.qmd) and the cordon, and here they turn four mediocre pursuers into a team. The scatter phases give the evader some respite in
+the early part of a game, which is what they were for.
+
+## Evasion: knowing the rules
+
+The arcade pursuers are deterministic: given the positions, each one's next move is fixed. An evader who knows the targeting rules can predict them exactly. I gave the evader the
+same three-move lookahead but two different beliefs about the pursuers, and varied how far it could see.
+
+![Mean steps survived against the arcade's four rules with scatter phases, for an evader who assumes every pursuer heads straight for him and one who knows their actual rules, with three ranges of vision.](fig_knowledge.png)
+
+| evader | sees 2 cells | sees 4 cells | sees the whole maze |
+|---|---|---|---|
+| assumes every pursuer heads straight for him (mean steps) | 115 | 158 | 200 |
+| knows the targeting rules (mean steps) | 64 | 199 | 901 |
+| knows the rules: still free after 1,500 steps | 0% | 0% | 39% |
+
+With the whole maze in view, knowing the rules raises mean survival four and a half times and lets the evader escape for good in 39% of games, against under 1% for the evader with
+the wrong model. Knowledge needs sight to be useful: with only two cells of vision, the evader who knows the rules does worse, because it plans against the pursuers it can see and
+is surprised by those it cannot. The lesson is the one the whole series has returned to. In a contest between hunter and hunted, the side with the better model of the other
+usually wins, and a predictable hunter is as exploitable as a predictable evader.
+
+## Try it
+
+Steer the blue evader with the arrow keys (click the maze first) or the buttons. Choose the pursuers: the arcade's four rules, the four rules with scatter phases, or four plain
+chasers. The autopilot flees one step at a time, which is not much better than running blind; see how much longer you can last once you start anticipating the ambusher and the pincer.
+
+```{ojs}
+//| echo: false
+mazeView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("maze.js", document.baseURI).href);
+  mod.mountMaze(host);
+  return host;
+}
+```
+
+The maze and the markers here are my own; the rules are the published ones, scaled to a smaller maze (the shy pursuer's threshold is four cells instead of eight).
+
+## Summary
+
+- **Getting out.** Trémaux's 1882 method always finds the exit at about three times the shortest route; the wall follower goes round in circles in two thirds of mazes with loops; a random walk takes a hundred times longer. Theseus learned a maze in 1950 by remembering what worked.
+- **Searching.** Guaranteeing to find an invisible, fast evader takes as many searchers as the maze's pathwidth: a moving cordon.
+- **Pursuit.** Two perfect hunters can corner anyone in the arcade-style maze within 20 moves. The arcade's four targeting rules, chosen so the pursuers would not chase in single file, catch an evader about twice as fast as four plain chasers.
+- **Evasion.** Against deterministic pursuers, an evader who knows their rules and can see them survives four to five times longer than one who assumes they simply chase.
+
+This closes the group on escape and evasion; the summary table in the [post on the air](../escape-by-air/index.qmd) gathers the results from all five. The [next post](../search-and-rescue/index.qmd) turns the problem round: searching for people who want to be found.
+
+*Code: [`src/intelligence`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/intelligence): `maze.py` (maze generation, the exit-finding comparison, the exact
+cop-number solver, the targeting-rule simulations) and `figs_maze.py`. The interactive is `maze.js` in this post's folder.*
+
+## References
+
+- É. Lucas, "The game of labyrinths", from *Récréations mathématiques*, vol. I (2nd edn, 1882), ch. 3, translated by M. Behrend, [cantab.net](https://www.cantab.net/users/michael.behrend/repubs/maze_maths/pages/lucas_ch3_en.html).
+- "Maze-solving algorithm", *Wikipedia*, on the wall follower, Pledge and Trémaux algorithms, [en.wikipedia.org](https://en.wikipedia.org/wiki/Maze-solving_algorithm).
+- "Mighty mouse", *MIT Technology Review* (2018), on Shannon's Theseus, [technologyreview.com](https://www.technologyreview.com/2018/12/19/138508/mighty-mouse/amp/); and "Science: mouse with a memory", *Time* (1952), [time.com](https://time.com/archive/6618783/science-mouse-with-a-memory).
+- F. V. Fomin and D. M. Thilikos, "An annotated bibliography on guaranteed graph searching", *Theoretical Computer Science* 399, 236 (2008), [doi:10.1016/j.tcs.2008.02.040](https://doi.org/10.1016/j.tcs.2008.02.040), [PDF](https://folk.uib.no/nmiff/articles/2008/2008a.pdf).
+- T. D. Parsons, "Pursuit-evasion in a graph", in *Theory and Applications of Graphs* (Springer, 1978), 426–441; see "Pursuit–evasion", *Wikipedia*, on the link to pathwidth, [en.wikipedia.org](https://en.wikipedia.org/wiki/Pursuit%E2%80%93evasion).
+- M. Aigner and M. Fromme, "A game of cops and robbers", *Discrete Applied Mathematics* 8, 1 (1984), [doi:10.1016/0166-218X(84)90073-8](https://doi.org/10.1016/0166-218X(84)90073-8).
+- J. Pittman, "The Pac-Man Dossier", *Game Developer*, [gamedeveloper.com](https://www.gamedeveloper.com/design/the-pac-man-dossier).
+- The Cutting Room Floor, "Bugs: Pac-Man (Arcade)", on the targeting rules and the upward-facing overflow, [tcrf.net](https://tcrf.net/Bugs:Pac-Man_(Arcade)).
+- "How do the ghosts in Pac-Man decide where to go?", *Today I Found Out*, [todayifoundout.com](https://www.todayifoundout.com/?p=43455).
+- S. Lammers, *Programmers at Work* (Microsoft Press, 1986), interview with Toru Iwatani, [online copy](https://www.oocities.org/siliconvalley/heights/5874/iwatani.htm).
+- "Pac-Man turns 40: an interview with creator Toru Iwatani", *Openers* (2020), [openers.jp](https://openers.jp/en/design/design_features/4CoXi).
+- "Pac-Man man talks Pac-Man to pack of men", *GameSpot* (GDC 2011), [gamespot.com](https://gamespot.com/articles/pac-man-man-talks-pac-man-to-pack-of-men/1100-6301768/).

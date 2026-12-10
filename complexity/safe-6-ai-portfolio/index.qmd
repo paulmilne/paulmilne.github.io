@@ -1,0 +1,224 @@
+---
+title: "Scaled Agile, Formally 6: Ranking AI Epics Is Pandora's Box"
+subtitle: "WSJF ranks work whose value is known roughly and only needs ordering. An AI epic's value is unknown until it is tested, and testing costs money. Choosing what to test and when to stop testing and build is Weitzman's Pandora's box problem, whose solution ranks options by a reservation value that rises with uncertainty. Simulated on a portfolio of forty AI candidates, ranking by that index beats building the best-looking candidates directly by a fifth, and fixed stage gates by a tenth, but only when estimates are poor and tests are cheap"
+description: "Part 6 of Scaled Agile, Formally. The process of part 5 stops bad AI epics cheaply, but leaves open which to test first and when to stop testing and build. Weitzman (1979) solved the single-choice version: each option has an opening cost and an uncertain prize; give it the reservation value σ that solves E[(X − σ)⁺] = c; open in decreasing order of σ; stop when the best prize found beats every unopened σ. For an AI epic with lognormal value the expectation is a Black–Scholes call price, so the index is easy to compute, and it rises with uncertainty: an epic that loses £70k on average can be worth testing. A simulation of 1,000 portfolios of forty candidates, with feasibility spikes, MVPs, data enablers and limited delivery capacity, compares building directly in WSJF order, fixed stage gates, building the data platform first and the index. The index gives the most net value on average (+21% over direct building, +10% over fixed gates), but direct building wins when first estimates are good or tests are expensive, and building every data enabler first gains little. With an index calculator."
+image: fig_index.png
+author: "Paul Milne"
+date: "2026-12-08"
+categories: [complexity, agile, programme delivery, artificial intelligence, optimisation, decision theory]
+resources:
+  - pandora.js
+format:
+  html:
+    toc: true
+publish: true
+series: safe
+---
+
+```{=html}
+<style>
+.pb-box { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 1rem; margin: 1rem 0; padding: .8rem; border: 1px solid #ddd; border-radius: 8px; }
+.pb-in { display: flex; flex-direction: column; gap: .35rem; font-size: .8rem; }
+.pb-lab { display: flex; flex-direction: column; gap: .1rem; } .pb-lab input, .pb-lab select { font-size: .85rem; max-width: 14rem; }
+.pb-res { font-size: .9rem; line-height: 1.6; margin-bottom: .6rem; }
+.pb-tab { font-size: .8rem; border-collapse: collapse; } .pb-tab td, .pb-tab th { padding: .2rem .5rem; border-bottom: 1px solid #eee; text-align: left; }
+@media (max-width: 700px) { .pb-box { grid-template-columns: 1fr; } }
+</style>
+```
+
+[Part 5](../safe-5-ai-opportunities/index.qmd) set out a process for taking internal AI opportunities through SAFe. Its key idea was to spend a little
+to find out before spending a lot to build: data readiness checks, feasibility spikes and minimum viable products. It left one decision open. With forty
+candidates in the funnel and capacity to test a few each quarter, which should be tested first, and when should the portfolio stop testing and commit to
+building?
+
+WSJF cannot answer this. It divides an estimate of cost of delay by an estimate of size, and [part 1](../safe-1-knapsack/index.qmd) showed it works well
+when the estimates are reasonable. For an AI epic the first estimate is not reasonable, it is a guess with a wide spread, and the purpose of the early
+stages is to narrow it. A ranking rule for that situation has to value information. Economics has had one since 1979.
+
+## Pandora's box
+
+Martin Weitzman posed the problem in *Econometrica* in 1979. There are $n$ closed boxes. Box $i$ costs $c_i$ to open and contains a prize $X_i$ drawn
+from a known distribution, independent of the others. You may open boxes one at a time, in any order, and stop whenever you like, taking the best prize found
+so far. The goal is to maximise the prize taken minus the total cost of opening.
+
+The optimal policy could in principle depend on everything seen so far in complicated ways. Weitzman showed that it does not. Give each box a
+**reservation value** $\sigma_i$, the solution of
+
+$$
+\mathbb{E}\left[(X_i - \sigma_i)^+\right] = c_i ,
+$$
+
+the threshold at which the expected gain from opening the box, counting only outcomes better than the threshold, exactly pays for opening it. Then:
+
+- **Selection rule**: open the unopened box with the highest reservation value.
+- **Stopping rule**: stop as soon as the best prize found exceeds the reservation value of every unopened box.
+
+The rule is optimal, it is an index policy (each box's index depends only on that box), and it is a special case of the Gittins index for multi-armed
+bandits. Kleinberg, Waggoner and Weyl later gave it an interpretation in terms of options: opening a box is like buying an option on its prize, struck at
+$\sigma_i$, and the reservation value is the strike at which the option is worth exactly its price.
+
+## An AI epic as a box
+
+For an AI epic, opening the box is finding out: analysis, a feasibility spike and an MVP, at total cost $c$. The prize is the net value of building it:
+with probability $p$ it is feasible, and then it earns an annual value $A$ for $T$ years at a build cost $B$; otherwise the box is empty and the epic is
+not built. If $A$ is lognormal with median $m$ and log standard deviation $s$, the condition becomes
+
+$$
+p\,T\;\mathbb{E}\left[\left(A - \tfrac{B + \sigma}{T}\right)^+\right] = c ,
+$$
+
+and the expectation is the Black–Scholes price of a call option on $A$ with strike $(B+\sigma)/T$. The index is found by solving one equation, which a
+spreadsheet can do.
+
+![Left: an epic whose mean annual value is held at £150k, with a 60% chance of being feasible, a £250k build and £40k to find out. Built blind, it loses £70k on average. Its index rises with uncertainty and passes zero at a log standard deviation of about 0.35. Right: the index is where the expected gain above the threshold equals the cost of finding out.](fig_index.png)
+
+The figure shows the property that matters. Holding the expected value fixed, **more uncertainty raises the index**, because testing can only reveal the
+upside (the downside is avoided by not building). An epic that would lose £70k on average if built blind is worth testing once its value is uncertain enough,
+and the more uncertain it is, the earlier it should be tested. WSJF, which uses the expected value, ranks the same epic the same way whatever its
+uncertainty.
+
+### Fenmoor's candidates
+
+Applied to the candidates from part 5, with a two-year horizon, the two rankings differ sharply:
+
+| epic | expected net value if built blind | WSJF rank | index | index rank |
+|---|---|---|---|---|
+| leak detection (with the sensor enabler) | −£372k | 5 | £1,369k | 1 |
+| field-engineer assistant | −£20k | 3 | £1,227k | 2 |
+| spares demand forecasting | £75k | 2 | £1,147k | 3 |
+| customer-contact summaries | £144k | 1 | £473k | 4 |
+| invoice-to-order matching | −£23k | 4 | £62k | 5 |
+| contract clause review | −£214k | 6 | −£217k | 6 |
+
+WSJF says build the summaries first. The index says the summaries are the safest bet and should be kept as the fallback, and the uncertain epics should be
+**tested** first, because their tests are what can change the decision. Leak detection, which WSJF ranks fifth and which loses £372k in expectation, has
+the highest index: if the sensor data shows it works, it is worth far more than anything else. Contract review is not worth testing at all.
+
+The index is not a forecast; a reservation value of £1.4m does not mean the epic will be worth that. It is a threshold for comparison: test leak detection
+before anything whose tested value is known to be below £1.4m. The index ranks tests; the build decision comes after the tests, when the stopping rule
+compares what has been found with what remains.
+
+```{ojs}
+//| echo: false
+pandoraView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("pandora.js", document.baseURI).href);
+  mod.mountPandora(host);
+  return host;
+}
+```
+
+## The theory's limits
+
+Weitzman's rule is optimal for choosing **one** box, opened **in one stage**, when the only way to take a prize is to **open the box first**. A SAFe
+portfolio breaks all three:
+
+- **It builds several epics, with limited capacity.** Choosing several boxes under constraints is harder. Kleinberg, Waggoner and Weyl, and separately Singla, showed that generalisations of Weitzman's procedure give good approximations for broad classes of constraints, but not exact optima.
+- **Information arrives in stages.** Analysis narrows the estimate, the MVP settles it. Each box contains another box. Bowers and Waggoner give an optimal solution for these nested boxes; here I use the simpler approximation of treating the remaining stages as one box with their combined cost.
+- **An epic can be built without testing.** This is Pandora's problem with nonobligatory inspection, introduced by Laura Doval in 2018 and studied by Beyhaghi and Kleinberg; its optimal policy loses Weitzman's simple structure, and finding it is NP-hard. In practice, building the best-looking epics directly is exactly that option, taken for every epic.
+
+So for a real portfolio the index is a principled heuristic, not a theorem. Whether it helps is an empirical question, which the simulation below answers
+for one model.
+
+## A simulated portfolio
+
+Each simulated portfolio has forty candidate AI epics, a decision window of two years (eight PIs) and a value window of three years. Every candidate has:
+
+- a **chance of being feasible**, between 30% and 90%, known to the portfolio;
+- a **true annual value** if it works, lognormal with a median of £150k and a log standard deviation of 1.0, so a few candidates are worth much more than the rest;
+- a **build cost**, lognormal with a median of £350k;
+- a **data domain**, one of six, each already ready with probability one half; a domain that is not ready needs a £250k enabler, which then serves every candidate in it.
+
+The portfolio sees estimates, not the truth. The first estimate of value has a log standard deviation of 0.9, a factor of about 2.5 either way.
+**Analysis** (£30k, one PI, four at a time) reveals the data readiness, runs a spike that reports feasibility correctly 85% of the time, and narrows the
+estimate to 0.45. An **MVP** (£120k, one PI, using delivery capacity) settles feasibility and narrows the estimate to 0.15. A **build** after an MVP costs
+80% of the build cost and takes one PI; a build without one costs the full amount, takes two PIs, and reveals infeasibility only at the end. The ART has three
+slots of delivery capacity for MVPs, builds and enablers.
+
+Four strategies are compared, on the same 1,000 portfolios:
+
+- **Big bets**: rank by WSJF on the first estimates (expected annual value per pound of build cost) and build directly, without analysis or MVP.
+- **Stage gate**: part 5's process with fixed rules. Analyse in WSJF order, take an epic to MVP if the spike is more likely positive than not and its expected net value is positive, and build if the MVP shows it pays.
+- **Data platform first**: the stage gate, but first build every enabler for data domains that are not ready.
+- **Pandora index**: the stage gate's stages, but analyse in order of the index (with analysis and MVP as the cost), take epics to MVP in order of their post-analysis index, build tested epics in order of their known net value, and give delivery slots to whichever of these is highest. Each candidate's index includes its share of its domain's enabler if one is needed.
+
+A fifth line, **perfect information**, builds the epics that are truly feasible and worthwhile, best first, with no testing. It is a ceiling, not a strategy.
+
+![Left: net value over three years (value delivered minus everything spent), mean of 1,000 portfolios with 95% intervals. Right: value delivered, total spending, and spending on builds that turned out infeasible.](fig_strategies.png)
+
+| strategy | net value | value delivered | spent | epics in service | builds that failed | spent on them | first value (PI) |
+|---|---|---|---|---|---|---|---|
+| big bets | £2.08m | £5.69m | £3.61m | 6.1 | 3.4 | £1.07m | 2.3 |
+| stage gate | £2.29m | £4.94m | £2.65m | 4.5 | 0 | | 3.3 |
+| data platform first | £2.29m | £5.34m | £3.05m | 4.8 | 0 | | 3.1 |
+| Pandora index | £2.51m | £5.50m | £2.99m | 4.6 | 0 | | 3.5 |
+| perfect information | £5.29m | £7.99m | £2.71m | 7.2 | 0 | | |
+
+- **Building directly delivers the most value and wastes the most money.** Big bets puts more epics into service, sooner, but a third of its builds (3.4 of 9.5) turn out infeasible, costing £1.07m.
+- **Fixed stage gates stop the waste but deliver less.** They never build an infeasible epic, but they test the safe candidates first and the long shots late, if at all, and miss some of the large wins. Net, they beat big bets by £212k ± 95k.
+- **The index does best on average**: £434k ± 72k (21%) more than big bets and £223k ± 71k (10%) more than the fixed gates. The gain over the gates is lumpy: the index does better in 48% of portfolios and worse in 52%, but when it wins it wins big, by finding a large prize among the uncertain candidates that the gates tested late.
+- **Everyone is far from perfect information.** The gap of £2.8m is the value of knowing the truth in advance; no ranking rule recovers more than a small part of it. Better estimates, and cheaper and more accurate tests, are worth more than any ranking.
+
+## When testing pays
+
+The advantage of testing depends on three things the portfolio can estimate.
+
+![Net value for each strategy as the uncertainty of the first estimate, the cost of analysis and the share of data domains already ready vary (400 portfolios each).](fig_sensitivity.png)
+
+**How poor the first estimates are.** With a first-estimate log standard deviation of 0.3 (within about 35%), building directly is best: £3.30m against
+£3.03m for the index and £2.65m for the gates, because testing delays value and tells the portfolio little it did not know. At 0.6 the index overtakes it;
+at 1.2, a factor of more than three either way, big bets falls to £1.26m while the index holds £2.13m. **Test when you do not know; build when you do.**
+
+**How cheap the tests are.** At £10k for analysis and a spike the index gives £2.78m; at £60k it is barely ahead of building directly; at £120k building
+directly wins clearly. The fixed gates are more sensitive to test cost than the index, because they test everything in order while the index tests only what
+is worth its price. A cheap spike, days with a foundation model and a sample of real cases, is what makes the staged process pay.
+
+**How accurate the spikes are.** As spike accuracy rises from 60% to 95%, the index improves from £2.35m to £2.71m and the fixed gates from £1.91m to
+£2.62m. The index is the more robust of the two to poor spikes, because it uses the spike's result as evidence rather than as a pass or fail.
+
+**Whether to build the data platform first.** Building every missing data enabler up front, before testing anything, gained little: it tied with the
+gates when half the data was ready, gained £45k when 80% was ready, and lost £164k when only 20% was ready, because the enablers took delivery capacity
+from epics for domains with no good candidates. Charging each candidate a share of its domain's enabler, as the index does, builds the enablers that good
+candidates need and leaves the rest.
+
+## What follows for practice
+
+- **Rank tests by the value of finding out, not by expected value.** For each candidate in analysing, estimate the chance it works, a median value and a range, the build cost and the cost of finding out, and compute the index. The calculator above does it; so would a spreadsheet with the Black–Scholes formula.
+- **Test the uncertain candidates first, and keep the safe ones as the fallback.** A safe candidate can be built at any time at a known value; an uncertain one is worth testing early because its test can change the plan.
+- **Stop testing when what you have beats what is left.** Build a tested epic as soon as its net value exceeds the index of every untested one. This is the stopping rule that portfolios most often lack: they keep analysing because the process says so.
+- **Skip testing when estimates are good or tests are dear.** For a well-understood use case, such as a capability already proven elsewhere in the business, build directly.
+- **Make tests cheap and informative.** The simulation's largest effects came from the cost and accuracy of tests, not from the ranking. An evaluation set ready before the spike is the single best investment.
+- **Build data enablers for the candidates that need them, not for the platform's sake.**
+
+## Where the model is weak
+
+- **Values are independent.** In practice candidates share data, platforms and skills, so a test of one informs others. Weitzman's rule with correlations is harder; Gergatsouli and Tzamos study it.
+- **Distributions are assumed known.** The index needs a probability of feasibility and a spread of value. These are judgements, and the simulation gives the portfolio the true spreads, which is generous.
+- **The index policy here is a heuristic.** It bundles the remaining stages into one box and uses a greedy rule for several builds under capacity, as discussed above.
+- **One set of parameters.** The sensitivity analysis covers the main ones, but the costs, capacities and value distribution are invented.
+
+## Summary
+
+- **The problem.** Ranking AI epics is not WSJF's problem of ordering known work; it is deciding what to find out, in what order, and when to stop finding out and build.
+- **The theory.** Weitzman's Pandora rule ranks options by a reservation value solving $\mathbb{E}[(X-\sigma)^+] = c$, which for lognormal value is a Black–Scholes call price. It rises with uncertainty: an epic that loses money on average can be worth testing first.
+- **The simulation.** Over 1,000 portfolios of forty candidates, ranking by the index gave 21% more net value than building directly in WSJF order and 10% more than fixed stage gates, with no failed builds.
+- **When.** Building directly won when first estimates were good or tests were expensive; building every data enabler first gained little. The value of perfect information dwarfed every ranking rule, so cheap, accurate tests matter most.
+
+*Code: [`src/safe_complexity`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/safe_complexity): `ai_portfolio.py` (the index, the
+portfolio model and the four strategies), `run_ai_portfolio.py` (the experiments, about three minutes on two cores) and `figs_ai_portfolio.py`. Results are in
+`ai_portfolio_results.json`. The calculator is `pandora.js` in this post's folder.*
+
+## References
+
+- M. L. Weitzman, "Optimal search for the best alternative", *Econometrica* 47, 641 (1979), [doi:10.2307/1910412](https://doi.org/10.2307/1910412).
+- R. Kleinberg, B. Waggoner and E. G. Weyl, "Descending price optimally coordinates search", *Proceedings of the 2016 ACM Conference on Economics and Computation*, [arXiv:1603.07682](https://arxiv.org/abs/1603.07682).
+- S. Singla, "The price of information in combinatorial optimization", *Proceedings of the 29th ACM-SIAM Symposium on Discrete Algorithms* (2018), 2523, [arXiv:1711.00405](https://arxiv.org/abs/1711.00405).
+- A. Gupta, H. Jiang, Z. Scully and S. Singla, "The Markovian price of information", *Integer Programming and Combinatorial Optimization* (2019), on the link between Weitzman's index and the Gittins index, [arXiv:1902.07856](https://arxiv.org/abs/1902.07856).
+- R. Bowers and B. Waggoner, "Matching with nested and bundled Pandora boxes", arXiv:2406.08711 (2024), [arxiv.org/abs/2406.08711](https://arxiv.org/abs/2406.08711).
+- H. Beyhaghi and R. Kleinberg, "Pandora's problem with nonobligatory inspection", *Proceedings of the 2019 ACM Conference on Economics and Computation*, 131, [arXiv:1905.01428](https://arxiv.org/abs/1905.01428).
+- Z. Scully and L. Doval, "Local hedging approximately solves Pandora's box problems with nonobligatory inspection", arXiv:2410.19011 (2024), on the variant's history and hardness, [arxiv.org/abs/2410.19011](https://arxiv.org/abs/2410.19011).
+- E. Gergatsouli and C. Tzamos, "Weitzman's rule for Pandora's box with correlations", *Advances in Neural Information Processing Systems* 36 (2023), [arXiv:2301.13534](https://arxiv.org/abs/2301.13534).
+- H. Beyhaghi and L. Cai, "Recent developments in Pandora's box problem: variants and applications", arXiv:2308.12242 (2023), [arxiv.org/abs/2308.12242](https://arxiv.org/abs/2308.12242).
+- J. C. Gittins, "Bandit processes and dynamic allocation indices", *Journal of the Royal Statistical Society B* 41, 148 (1979), [doi:10.1111/j.2517-6161.1979.tb01068.x](https://doi.org/10.1111/j.2517-6161.1979.tb01068.x).
+- F. Black and M. Scholes, "The pricing of options and corporate liabilities", *Journal of Political Economy* 81, 637 (1973), [doi:10.1086/260062](https://doi.org/10.1086/260062).
+- Scaled Agile, Inc., "Weighted Shortest Job First", *SAFe Framework*, [framework.scaledagile.com/wsjf](https://framework.scaledagile.com/wsjf/).

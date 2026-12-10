@@ -1,0 +1,304 @@
+---
+title: "Scaled Agile, Formally 5: AI Opportunities from Funnel to Measurement"
+subtitle: "How to find opportunities for AI inside a business and take them through SAFe end to end: establishing value, data readiness, risk, complexity and cost in the portfolio Kanban, then design, build, test, deployment and measurement on an Agile Release Train. AI work differs from ordinary features in one way that matters most: whether it can work at all is unknown until you look, so the process has to buy that knowledge cheaply before it commits"
+description: "Part 5 of Scaled Agile, Formally. A practical guide to running internal AI opportunities through SAFe, worked on an invented utility with eight candidate use cases. Where to look for opportunities in the value streams; an AI epic hypothesis statement with a measured baseline and a kill criterion; AI-specific gates in the portfolio Kanban (does it need AI, data readiness on Lawrence's levels, a feasibility spike against an evaluation set, EU AI Act risk tier and data protection, a cost model including inference); unit economics showing that the human-in-the-loop design sets the accuracy a model must reach; design, build, test, deploy and measure on the ART, with evaluation sets as acceptance criteria, staged release from shadow to automation, and measurement at three layers. With an interactive calculator and downloadable Quarto templates. Part 6 treats the ranking of uncertain AI epics formally."
+image: fig_process.png
+author: "Paul Milne"
+date: "2026-12-08"
+categories: [complexity, agile, programme delivery, artificial intelligence]
+resources:
+  - aicalc.js
+  - ai-safe-templates.zip
+format:
+  html:
+    toc: true
+publish: true
+series: safe
+---
+
+```{=html}
+<style>
+.ac-box { display: grid; grid-template-columns: minmax(240px, 330px) 1fr; gap: 1rem; margin: 1rem 0; padding: .8rem; border: 1px solid #ddd; border-radius: 8px; }
+.ac-in { display: flex; flex-direction: column; gap: .35rem; font-size: .8rem; }
+.ac-lab { display: flex; flex-direction: column; gap: .1rem; } .ac-lab input, .ac-lab select { font-size: .85rem; max-width: 12rem; }
+.ac-cv { width: 100%; max-width: 440px; height: auto; }
+.ac-res { font-size: .9rem; line-height: 1.6; margin-top: .5rem; }
+@media (max-width: 700px) { .ac-box { grid-template-columns: 1fr; } }
+</style>
+```
+
+[Part 0](../safe-0-overview/index.qmd) outlined SAFe and parts [1](../safe-1-knapsack/index.qmd) to [4](../safe-4-transformation/index.qmd) treated its
+main decisions formally. This post is practical. It shows how to find opportunities for AI inside a business and run them through SAFe from the first idea
+to a measured result in service, using the framework's own machinery: the portfolio Kanban, the epic hypothesis, the minimum viable product, enablers, the
+Agile Release Train and the continuous delivery pipeline.
+
+Very little has to be invented. What has to change is the content of the gates, because AI work differs from ordinary feature work in four ways:
+
+- **Feasibility is uncertain.** Whether a model can reach the accuracy the business needs, on the business's own data, is not known until someone tries. An ordinary feature can usually be built if it can be estimated.
+- **The data may not exist.** Or it exists but cannot legally be used, or it is too poor, too sparse or unlabelled. This is the most common reason AI work stalls, and it is cheap to find out early.
+- **It costs money every time it runs.** Inference, review, monitoring and retraining are running costs that scale with use, so a use case can be feasible and still lose money.
+- **It degrades and it can harm.** Models drift as the world changes, make errors that people may not notice, and can fall under regulation that ordinary software does not.
+
+Each of these is a reason to spend a little to find out before spending a lot to build. That idea organises the whole process, and
+[part 6](../safe-6-ai-portfolio/index.qmd) treats it formally: AI epics are options, and ranking them is Weitzman's "Pandora's box" problem rather than
+WSJF.
+
+![The end-to-end process. The portfolio Kanban decides what to try and what to stop; the ART designs, builds, tests, deploys and measures; evidence from measurement drives the persevere, pivot or stop decision; governance runs throughout.](fig_process.png)
+
+## A worked example
+
+The examples come from an invented regional utility, which I will call Fenmoor Utilities: about 3,000 staff, a customer service operation, field
+engineers maintaining a water and wastewater network, and the usual finance, procurement and HR functions. It runs Portfolio SAFe with two ARTs, one for
+customer and digital services and one for operations and asset management. After a round of workshops its funnel holds eight candidate AI epics:
+
+| candidate | value stream | the idea |
+|---|---|---|
+| customer-contact summaries | customer service | summarise each call and chat into the customer record and suggest the next action |
+| invoice-to-order matching | procure to pay | match supplier invoices to purchase orders and goods receipts, flag exceptions |
+| spares demand forecasting | asset maintenance | forecast demand for spare parts by depot to cut stock and stock-outs |
+| contract clause review | procurement | flag non-standard clauses in supplier contracts for legal review |
+| field-engineer knowledge assistant | asset maintenance | answer engineers' questions from manuals, procedures and past job notes |
+| leak detection from network sensors | network operations | detect likely leaks from pressure and flow data |
+| complaint classification and routing | customer service | classify complaints and route them to the right team |
+| CV screening | recruitment | rank applicants against job requirements |
+
+The rest of the post follows them through the process. The figure at the end of the next section summarises where each one ended up.
+
+## Finding opportunities
+
+Good AI opportunities are found in the value streams, not in the technology. A useful search looks for steps in an operational value stream where four
+things are true at once:
+
+1. **Repeated judgement at volume.** People make the same kind of decision many times: reading, classifying, matching, summarising, forecasting, searching. Volume matters because the value is per case and the costs are partly fixed.
+2. **The data already exists as a by-product.** Past cases with their outcomes are recorded somewhere: tickets, invoices, job notes, sensor logs. If the data has to be created first, the opportunity is really a data project.
+3. **The cost of the step is measurable.** Time per case, error rate, delay, stock held. Without a baseline there is no way to show later that anything improved.
+4. **Errors can be caught or tolerated.** Someone downstream notices a wrong answer, or a wrong answer is cheap. Where errors are both costly and invisible, the case needs a different design, or no AI at all.
+
+Three sources feed the funnel, and SAFe's funnel is deliberately open to all of them: **value stream mapping** workshops with the people who do the work,
+which find most of the good candidates; **strategic themes** from the portfolio, which find the ambitious ones; and **teams themselves**, who know where
+their time goes. Fenmoor's eight candidates came from the first source.
+
+## The portfolio Kanban, with AI gates
+
+SAFe's portfolio Kanban moves an epic through the states funnel, reviewing, analysing, ready (the portfolio backlog), implementing and done, with each state
+requiring more effort and capacity than the last, and the reviewing, analysing and ready states limited in work in progress. An epic is described first in an
+**epic hypothesis statement**; in analysing it gains a **Lean business case** and a definition of its **minimum viable product** (MVP), the smallest piece
+of work that can prove or disprove the hypothesis. If the MVP proves it, the epic moves to persevere; if not, the portfolio pivots or stops.
+
+For AI epics, the same states need sharper questions.
+
+### Reviewing: a hypothesis with a baseline
+
+The epic hypothesis statement for an AI epic needs four things the standard template does not force:
+
+- **The decision the AI supports**: the exact step in the value stream, its volume, and what a person does there now.
+- **A measured baseline**: the current time per case, error rate or cost, measured, not remembered. This is the step most often skipped and the one that makes measurement possible later.
+- **A kill criterion**: the leading-indicator value below which the MVP stops. Writing it down before the work starts is what makes stopping possible.
+- **"Does it need AI?"**: a deliberate check that rules, a report, a form or a process change would not do the job.
+
+That last question removed **complaint classification**: the complaints fall into eleven categories that a short decision table on two fields routes
+correctly 94% of the time, already better than the routing errors the team was trying to fix. **CV screening** stopped at reviewing for a different reason:
+the value was small (a few hundred applications a year) and recruitment is a high-risk use under the EU AI Act, so the obligations would outweigh the benefit.
+
+### Analysing: data, feasibility, risk and cost
+
+Analysing is where AI epics differ most, and where the portfolio should spend real but small amounts of money. Four questions, roughly in order of how
+cheaply they can be answered:
+
+**Is the data ready?** Neil Lawrence's **data readiness levels** give a useful vocabulary. Band C is about accessibility: does the data exist, is there a
+legal basis to use it, can the team load it? Band B is about validity: has it been explored, are its definitions understood, are its gaps and biases known?
+Band A is about utility for this particular question: are there labelled examples, does the evaluation data represent production, will the data still flow
+once the system is live? A use case should reach band A before a model is built. **Leak detection** failed here: the pressure loggers record every 15
+minutes but are uploaded in daily batches, a third of the network has no loggers, and past leaks are recorded by street rather than by pipe, so there are
+no reliable labels. The right response is not to drop the idea but to raise an **enabler epic** for the sensor data, which also serves other uses. Data as
+architectural runway is a recurring pattern, and [part 4](../safe-4-transformation/index.qmd) showed that ranking enablers by their own small value starves
+the work that needs them.
+
+**Can it work?** A **feasibility spike** (SAFe's word for a time-boxed piece of research) builds the cheapest possible version against an **evaluation set**:
+a few hundred to a few thousand real, labelled cases, held back, with the accuracy the business needs written down in advance. For a language-model use case
+this can take days; for custom machine learning, weeks. The spike answers one question: can the required accuracy be reached on our data? Contract clause
+review reached 78% against a requirement of 85%, a conditional pass.
+
+**What is the risk?** Two regimes apply to most internal AI in the UK and EU:
+
+- The **EU AI Act** (Regulation 2024/1689) sorts uses into prohibited practices, high-risk systems (including those used in recruitment and employment decisions, credit and access to essential services), systems with transparency obligations (such as chatbots and generated content), and minimal risk. Its obligations are phasing in: prohibitions applied from February 2025, general-purpose AI obligations from August 2025, and the transparency obligations from August 2026, while the Digital Omnibus, now in force, deferred the obligations for stand-alone high-risk systems to 2 December 2027. UK organisations are caught when they deploy AI in the EU or its outputs are used there.
+- **Data protection** law requires a data protection impact assessment (DPIA) for processing likely to result in a high risk to people, which covers much AI that uses personal data.
+
+None of Fenmoor's remaining candidates is high-risk, but customer-contact summaries process personal data and need a DPIA, and the field assistant needs
+a clear statement to engineers that it is an AI system. The classification should be recorded on the epic, with its reasoning, by someone who can be held to
+it. This is not legal advice, and the classification of a real system needs one.
+
+**What does it cost, and is it worth it?** This is the question most often answered too late. The next section gives a simple model.
+
+## Establishing value: the unit economics
+
+Most internal AI assists or automates a task that people do now. Its value per case is the time saved, less the cost of the model's errors, less the cost
+of running it. Let a person take $t_0$ minutes per case at a loaded cost of $w$ per minute. With the AI, a person spends $t_r$ minutes reviewing its output.
+The model gets a share $q$ of cases right; the reviewer catches a share $r$ of its errors and then does the case by hand; an error that gets through costs
+$c_e$; and inference costs $c_i$ per case. Then the net value per case is
+
+$$
+s = (t_0 - t_r)\,w \;-\; (1-q)\left[\, r\, t_0 w + (1-r)\, c_e \right] \;-\; c_i ,
+$$
+
+and the net value a year, with volume $N$, a share $u$ of cases sent to the model and fixed running costs $F$ (hosting, monitoring, retraining), is
+$N u s - F$. Because $s$ is linear in $q$, there is a **break-even accuracy** below which the use case loses money.
+
+For invoice matching at Fenmoor: 120,000 invoices a year, six minutes each by hand at £35 an hour, one minute to review the model's match, an uncaught
+mismatch costing £40 to unwind, five pence of inference per invoice, 80% of invoices sent to the model and £60,000 a year to run. At 90% accuracy the
+model saves £2.15 per invoice and £147,000 a year, paying back a £250,000 build in 20 months.
+
+![Net value a year against the model's accuracy, for three review designs. Full review breaks even at 69% accuracy, light review at about 85%, no review at 93%. Above 96–98% the lighter designs are worth more.](fig_breakeven.png)
+
+The figure shows the most useful thing the model says: **the human-in-the-loop design sets the accuracy the model must reach.** With full review, a
+mediocre model is already worth having, because the reviewer catches most of its errors; but the review time caps the saving. With no review, the model
+must be right 93% of the time just to break even, because every error gets through. A use case therefore does not have one required accuracy; it has one
+per design, and the design can change as the model improves. That is the reason for staged deployment later in the process.
+
+The same model stopped **contract clause review**. Fenmoor reviews about 1,500 contracts a year. Even if the model were always right, a lawyer still has to
+read the flagged clauses, so the saving is about £50 per contract, £48,000 a year against £80,000 a year to run a model with document retrieval and
+evaluation at the quality legal work needs. It loses money at any accuracy. At ten times the volume it would be worth doing.
+
+### Try it
+
+The calculator below implements the model. Start from one of the three examples and change the inputs; the chart shows net value a year against accuracy,
+and the dot marks the current accuracy.
+
+```{ojs}
+//| echo: false
+aiCalc = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("aicalc.js", document.baseURI).href);
+  mod.mountCalc(host);
+  return host;
+}
+```
+
+The model leaves out things a real business case needs, such as the time it takes adoption to ramp up, discounting, and the cost of change management. It
+is a screening tool for the analysing state: a use case that fails here will not be rescued by a more careful case.
+
+### Complexity
+
+Solution complexity has a large effect on both cost and time, and it falls into four rough classes:
+
+| class | examples at Fenmoor | typical build | main risks |
+|---|---|---|---|
+| buy or configure an AI feature in an existing product | summaries in the contact-centre platform | weeks | fit, vendor lock-in, data leaving the estate |
+| a foundation model with prompts and retrieval over the business's documents | field-engineer assistant | one to three PIs | retrieval quality, hallucination, keeping content current |
+| fine-tuned or custom machine-learning models | spares forecasting, invoice matching | two to four PIs | data, evaluation, drift, MLOps |
+| new data collection plus models | leak detection | several PIs, mostly data | everything above, plus the data enabler |
+
+In all four, the model is the small part. Sculley and colleagues at Google observed in 2015 that machine-learning code is a small fraction of a production
+system, and that most of the cost lies in data dependencies, configuration, monitoring and the glue that connects the model to everything else. The
+complexity estimate should be an estimate of the integration into the workflow, not of the model.
+
+## On the ART: design, build, test, deploy
+
+An epic that passes analysing enters the portfolio backlog and, when funded, its MVP features go to PI planning like any others. Four things change on the
+train.
+
+**Design starts with the human in the loop.** The pattern (shadow, assist, approve, automate with sampling, or automate) decides the break-even accuracy, as
+above, and also the user interface, the fallback when the model is wrong or unavailable, and the evidence that will be collected. A design that cannot say
+what happens when the model is wrong is not finished.
+
+**The evaluation set is the acceptance criterion.** For an AI feature, "done" means the model meets its accuracy target on a held-back evaluation set that
+represents production, broken down by the segments that matter (customer type, depot, asset class), plus the usual functional and non-functional criteria.
+SAFe's built-in quality applies with AI-specific content: offline evaluation, adversarial testing (red-teaming) for language-model features, checks for
+bias between groups where people are affected, robustness to bad inputs, and documentation such as **model cards** for the model and **datasheets** for the
+data. These belong in the definition of done, not in a review at the end.
+
+**Data work is enabler work.** Pipelines, labelling, feature stores and evaluation harnesses are enablers, and a shared data product that several use
+cases need is architectural runway. The [part 2](../safe-2-partitioning/index.qmd) question of who owns what applies: a central AI or data platform team
+reduces duplication but adds hand-offs to every use case; AI skills embedded in stream-aligned teams do the reverse. Part 4 measured the trade-off: it turns
+on what a hand-off costs.
+
+**Deployment is staged, behind flags.** SAFe separates deployment from release, and AI features use that separation in stages: **shadow** (the model runs
+on live cases but nobody sees its output, which measures accuracy on production data), **assist** (people see the suggestion and decide), **approve**
+(the model acts once a person approves), and **automate** (the model acts, with sampled review). Each stage is a release decision taken on evidence, and each
+can be reversed with a flag.
+
+## Measuring
+
+Measurement happens at three layers, and an AI epic needs all three:
+
+| layer | measures | used for |
+|---|---|---|
+| **model** | accuracy on the live sample, calibration, drift in the inputs and outputs, latency, cost per case | operating the system; triggering retraining |
+| **usage** | adoption (share of cases sent to the model), override rate, time per case, user feedback | the leading indicators in the epic hypothesis |
+| **outcome** | the business KPI against the measured baseline: cost per invoice, handling time, stock held, leaks found | the persevere, pivot or stop decision; benefits realisation |
+
+Two practices make the outcome layer credible. First, the **baseline** from the reviewing state. Second, a **comparison group** where possible: a staggered
+rollout across teams or depots gives a natural control, so that an improvement can be attributed to the model and not to the season.
+
+The model and usage layers feed the ART's **Inspect and Adapt**: rising override rates, drift and incidents become backlog items for the next PI. The
+outcome layer feeds the portfolio. An AI system that reaches **done** in the portfolio Kanban is not finished; it is in service, with an owner, a
+monitoring dashboard and a retirement condition.
+
+## Fenmoor's eight, at the end of the year
+
+![Fenmoor's eight candidate epics through the gates.](fig_funnel.png)
+
+- **Customer-contact summaries** passed every gate. The MVP ran on one team for a PI in assist mode; handling time after calls fell by a minute, and adoption was 85%. Persevere: roll out to all teams.
+- **Invoice matching** passed every gate and reached 91% accuracy in shadow mode, above its 69% break-even with full review. Persevere, with a plan to move to light review once accuracy passes 96%.
+- **Spares forecasting** needed a condition at data readiness (two depots' stock records had to be cleaned) and pivoted at the MVP: weekly forecasts were too noisy to beat the planners, monthly ones did.
+- **Contract review** stopped at the cost model, as above.
+- **The field assistant** pivoted after its MVP: answers about two asset types with good manuals were useful, answers about the rest were not. It continues for those two while their content is improved.
+- **Leak detection** became an enabler epic for sensor data.
+- **Complaint routing** was solved without AI.
+- **CV screening** stopped at reviewing.
+
+Two of the eight went into service as first proposed, two after a pivot, and four were stopped or redirected, most of them cheaply, before any build. That
+ratio is the point of the process. The portfolio did not avoid failures; it found them while they were cheap.
+
+## Roles
+
+SAFe's roles cover most of what is needed, with some additions:
+
+- **Epic owner** for each AI epic, responsible for the hypothesis, the baseline and the kill criterion.
+- **Business owners** who own the outcome KPI and take the persevere, pivot or stop decision.
+- **Data owners** for each source, who must agree to its use; a data protection officer for the DPIA.
+- **Enterprise and system architects** for the data runway and the platform decisions.
+- **An AI risk and assurance function**, as a shared service to the trains, that classifies uses, reviews evaluations and keeps the register of systems in service. The NIST AI Risk Management Framework's four functions (govern, map, measure, manage) and the ISO/IEC 42001 management system standard give it a structure.
+- **ML and data engineers** in the teams, or in a platform team, as the part 2 trade-off decides.
+
+## Templates
+
+The templates used above are available as Quarto files, ready to fill in and publish to a portfolio site:
+[ai-safe-templates.zip](ai-safe-templates.zip) contains an **AI epic hypothesis** canvas, a **data readiness checklist** based on Lawrence's bands, and a
+**gate scorecard** as a CSV for the portfolio.
+
+## What follows
+
+The process above stops bad epics cheaply, but it leaves one decision open: which epics to analyse first, how much to spend finding out, and when to stop
+exploring and commit. WSJF cannot answer, because the value of an AI epic is not a number to be estimated but a distribution to be learned.
+[Part 6](../safe-6-ai-portfolio/index.qmd) treats that decision as Weitzman's Pandora's box problem and simulates a portfolio of AI candidates under three
+strategies.
+
+## Summary
+
+- **Find opportunities in the value streams**: repeated judgement at volume, data that already exists, a measurable cost, and errors that can be caught.
+- **Write the hypothesis with a measured baseline and a kill criterion**, and ask whether it needs AI at all.
+- **Use analysing to buy knowledge cheaply**: data readiness, a feasibility spike against an evaluation set, risk classification, and a cost model with inference.
+- **The human-in-the-loop design sets the required accuracy**: in the invoice example, 69% with full review, 93% with none.
+- **On the ART**, the evaluation set is the acceptance criterion, data work is enabler work, and deployment is staged from shadow to automation.
+- **Measure at three layers** (model, usage, outcome) against the baseline, and stop on the kill criterion.
+
+*Code: [`src/safe_complexity`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/safe_complexity): `figs_ai_process.py` draws the figures.
+The calculator is `aicalc.js` in this post's folder. Fenmoor Utilities and its figures are invented for illustration.*
+
+## References
+
+- Scaled Agile, Inc., "Portfolio Kanban", *SAFe Framework*, [framework.scaledagile.com/portfolio-kanban](https://framework.scaledagile.com/portfolio-kanban/); SAFe 5 version with the states described in full, [v5.scaledagileframework.com](https://v5.scaledagileframework.com/?p=43800).
+- Scaled Agile, Inc., "Epic", *SAFe Framework*, [framework.scaledagile.com/epic](https://framework.scaledagile.com/epic/); SAFe 4.6 version with the epic hypothesis statement and MVP, [v46.scaledagileframework.com/epic](https://v46.scaledagileframework.com/epic).
+- Scaled Agile, Inc., "Enablers", *SAFe Framework*, [framework.scaledagile.com/enablers](https://framework.scaledagile.com/enablers/).
+- N. D. Lawrence, "Data readiness levels", arXiv:1705.02245 (2017), [arxiv.org/abs/1705.02245](https://arxiv.org/abs/1705.02245); F. Olsson and M. Sahlgren, "Data readiness for natural language processing", arXiv:2009.02043 (2020), [arxiv.org/abs/2009.02043](https://arxiv.org/abs/2009.02043).
+- D. Sculley et al., "Hidden technical debt in machine learning systems", *Advances in Neural Information Processing Systems* 28 (2015), [proceedings.neurips.cc](https://proceedings.neurips.cc/paper/2015/file/86df7dcfd896fcaf2674f757a2463eba-Paper.pdf).
+- M. Mitchell et al., "Model cards for model reporting", *FAT\* '19*, 220 (2019), [doi:10.1145/3287560.3287596](https://doi.org/10.1145/3287560.3287596).
+- T. Gebru et al., "Datasheets for datasets", *Communications of the ACM* 64(12), 86 (2021), [doi:10.1145/3458723](https://doi.org/10.1145/3458723).
+- P. Chapman et al., *CRISP-DM 1.0: Step-by-step data mining guide* (2000), the six-phase process that the analysing and ART stages follow, [PDF](https://s2.smu.edu/tfomby/eco5385_eco6380/data/SPSS/CRISPWP-0800%20Data%20Mining%20Standards.pdf).
+- Regulation (EU) 2024/1689 (the Artificial Intelligence Act), [eur-lex.europa.eu](https://eur-lex.europa.eu/eli/reg/2024/1689/oj).
+- Orrick, "EU AI Act update: Digital Omnibus finalizes 8 compliance changes" (July 2026), [orrick.com](https://www.orrick.com/ja-JP/Insights/2026/07/EU-AI-Act-Update-Digital-Omnibus-Finalizes-8-Compliance-Changes); Gibson Dunn, "EU AI Act Omnibus agreement" (May 2026), [gibsondunn.com](https://www.gibsondunn.com/eu-ai-act-omnibus-agreement).
+- Information Commissioner's Office, "Data protection impact assessments", [ico.org.uk](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/accountability-and-governance/data-protection-impact-assessments-dpias/).
+- National Institute of Standards and Technology, *Artificial Intelligence Risk Management Framework (AI RMF 1.0)*, NIST AI 100-1 (2023), [doi:10.6028/NIST.AI.100-1](https://doi.org/10.6028/NIST.AI.100-1).
+- ISO/IEC 42001:2023, *Information technology — Artificial intelligence — Management system*, [iso.org/standard/81230](https://www.iso.org/standard/81230.html).
+- M. L. Weitzman, "Optimal search for the best alternative", *Econometrica* 47, 641 (1979), [doi:10.2307/1910412](https://doi.org/10.2307/1910412).

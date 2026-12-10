@@ -1,0 +1,159 @@
+---
+title: "Escape and Evasion by Car: The Homicidal Chauffeur, Cops and Robbers, and the Cordon"
+subtitle: "The third of four posts on escape and evasion. On a road network the evader is tied to the roads, which helps the searcher: the area to search grows like the square of the time, but the roadblocks needed to seal it grow only like the time. The pursuit games are Isaacs's homicidal chauffeur and cops and robbers on graphs, and the evader's best answer is to be unpredictable"
+description: "Part 9 of the Intelligence series and the third of four on escape and evasion. Search: the set of junctions a driver could have reached grows like t², and Menger's theorem gives the fewest roadblocks that seal it, which grows like t. Pursuit: Rufus Isaacs's homicidal chauffeur and his capture condition compared with a simulation; cops and robbers on graphs, with exact cop numbers for small road networks and the Aigner–Fromme theorem that three cops suffice on any planar graph. Evasion: in the route-and-roadblock game an unpredictable driver holds one roadblock's chance of stopping him to 1/c, where c is the size of the minimum cordon, confirmed by fictitious play. With an interactive cordon builder."
+image: fig_containment.png
+author: "Paul Milne"
+date: "2026-12-05"
+categories: [intelligence, game theory, differential games, graph theory, pursuit and evasion]
+resources:
+  - cordon.js
+format:
+  html:
+    toc: true
+publish: true
+series: escape-and-evasion
+---
+
+```{=html}
+<style>
+.cd-box { display: grid; grid-template-columns: minmax(280px, 420px) 1fr; gap: 1rem; align-items: start; margin: 1rem 0; padding: .8rem; border: 1px solid #ddd; border-radius: 8px; }
+.cd-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; cursor: pointer; }
+.cd-side { display: flex; flex-direction: column; gap: .55rem; font-size: .85rem; }
+.cd-lab { display: flex; flex-direction: column; gap: .1rem; } .cd-lab input { width: 100%; }
+.cd-btns { display: flex; flex-wrap: wrap; gap: .3rem; }
+.cd-btn { font-size: .8rem; padding: .2rem .55rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.cd-info { font-size: .85rem; }
+@media (max-width: 700px) { .cd-box { grid-template-columns: 1fr; } }
+</style>
+```
+
+In 1951 Rufus Isaacs, working on pursuit problems for the RAND Corporation, posed a problem about a car chasing a pedestrian. His biographer quotes a second version he set
+alongside it: a police car chasing a fugitive through a city whose traffic rules forbid left turns and U-turns. Both capture the essence of evasion by road. The evader is fast but
+tied to a network, and the network shapes both the search and the chase.
+
+This post covers search, pursuit and evasion on roads at the level of the mathematics: graphs, games and flows. It deliberately does not offer practical advice on evading anyone.
+
+## Search: the area grows like t², the cordon like t
+
+On foot, an escaper could be anywhere inside a furthest-on circle ([Part 7](../escape-on-foot/index.qmd)). By car he can only be where the roads go. After time $t$ the set of junctions
+he could have reached is found by Dijkstra's algorithm from the point of escape, and on a road grid it grows roughly as $t^2$, like the circle.
+
+A searcher facing a growing set has two options: search it, or seal it. The fewest roadblocks that separate the reachable set from the edge of the map is given by **Menger's theorem**
+(1927): it equals the largest number of escape routes that share no junction. Both are found together by a maximum-flow computation, with each junction given capacity one.
+
+I built a 41 × 41 street grid with 15% of the roads removed and random travel times, and computed the reachable set and the minimum cordon at a series of times.
+
+![Left: twelve time units after the escape, the driver could be at any of 72 junctions; 21 roadblocks enclose them all. Right: the junctions to search grow like the area, the roadblocks to enclose them like the perimeter.](fig_containment.png)
+
+| time since escape | junctions he could have reached | roadblocks to enclose them |
+|---|---|---|
+| 2 | 4 | 6 |
+| 6 | 19 | 12 |
+| 12 | 72 | 21 |
+| 20 | 225 | 36 |
+
+Early on, searching is cheaper: four junctions are easier to check than six roads are to block. By time 20 the driver could be at 225 junctions, but 36 roadblocks would hold him. Search
+effort grows with the area and containment with the perimeter, so the longer the escape has run, the more containment is worth relative to search, provided the roadblocks are in place
+before he reaches them.
+
+## Pursuit
+
+### The homicidal chauffeur
+
+Isaacs's car is much faster than the pedestrian but cannot turn more tightly than a radius $R$. The pedestrian is slow but can change direction instantly. The car wins if it comes within a
+capture radius $\ell$. The pedestrian's defence is to step inside the car's turning circle: a car that overshoots has to go round again, and while it turns the pedestrian walks away.
+
+Isaacs found the boundary between capture and escape, in the main range of the parameters. With $\gamma$ the ratio of the pedestrian's speed to the car's, the car can guarantee capture when
+
+$$
+\frac{\ell}{R} > \sqrt{1 - \gamma^2} + \gamma \arcsin \gamma - 1 .
+$$
+
+A pedestrian at half the car's speed escapes if the capture radius is less than 13% of the car's turning radius.
+
+![Isaacs's capture condition (curve) against a simulation in which the car steers straight at the pedestrian as tightly as it can, and the pedestrian runs away until the car is close and then steps towards the inside of its turn.](fig_chauffeur.png)
+
+The simulated strategies are simple rules, not Isaacs's optimal ones, yet they reproduce his boundary at 90% of the points tested. Every disagreement is a simulated capture that Isaacs says
+the pedestrian could have avoided by playing better; none goes the other way. The full solution, with all the optimal strategies, was completed later by John Breakwell and Antony Merz.
+
+The evader's lesson is the same as the lion and the man's: the slower, more agile party survives by moving across the pursuer's line, not along it.
+
+### Cops and robbers on a road network
+
+Real pursuit on roads is closer to a game on a graph. In the version introduced by Quilliot in 1978 and by Nowakowski and Winkler in 1983, cops and a robber stand at junctions and take turns
+to move along one road or stay put, each seeing where the others are. The cops win if one lands on the robber. The **cop number** of a network is the smallest number of cops that guarantees a win.
+
+I computed exact cop numbers for small networks by solving the game backwards from every capture position, along with how many cop moves a capture takes under best play.
+
+| network | junctions | cop number | cop moves to capture |
+|---|---|---|---|
+| a single road of 12 junctions | 12 | 1 | 6 |
+| a tree of roads, 15 junctions | 15 | 1 | 3 |
+| a ring road of 12 junctions | 12 | 2 | 3 |
+| a 5 × 5 street grid | 25 | 2 | 4 |
+| the Petersen graph | 10 | 3 | 1 |
+| the dodecahedron | 20 | 3 | 3 |
+
+A network without loops needs only one cop, who walks towards the robber until he runs out of road; Nowakowski and Winkler characterised exactly which networks one cop can clear. A loop needs
+two, because one cop alone can be led round it forever. In 1984 Aigner and Fromme proved that **three cops are enough on any planar graph**, one that can be drawn without crossings, however large.
+Road networks are nearly planar; bridges and flyovers are the exceptions.
+
+The catch is the assumption of perfect information. Three cops who can always see the robber clear any planar network; a robber who cannot be seen turns the game back into search. And when the
+number of cops is part of the problem, deciding who wins is PSPACE-hard, as Marcello Mamino proved.
+
+## Evasion: the value of an unpredictable route
+
+Return to the cordon and look at it from the driver's side. Suppose the police have one roadblock to place, outside the area he could already have reached, and he chooses a route from that area
+to the edge of the map. If his route is predictable, one roadblock on it stops him with certainty. If he randomises, the question is how well he can do.
+
+This is a two-player game, and Menger's theorem answers it. There are $c$ routes out that share no junction, where $c$ is the size of the minimum cordon. If the driver picks one of them at random,
+any single roadblock meets him with probability at most $1/c$. If the police spread their roadblock over the $c$ junctions of a minimum cordon, every route out meets it with probability at least
+$1/c$. So the value of the game is exactly $1/c$.
+
+To check, I played the game by **fictitious play**, in which each side repeatedly chooses its best response to the other's history, on the network above at time 12, where $c = 21$.
+
+![The chance that one roadblock stops the driver, estimated from both sides by fictitious play, closing on 1/21.](fig_interdiction.png)
+
+After 20,000 rounds the driver's mix of routes held the roadblock's chance to at most 0.051, and the police's mix of junctions guaranteed at least 0.040, bracketing $1/21 = 0.048$. With $k$ roadblocks
+the same argument gives $k/c$ while $k < c$.
+
+The result ties the two sides of the post together. The cordon size $c$ is both the number of roadblocks needed to make capture certain and the reciprocal of what one roadblock achieves against an
+unpredictable driver. A predictable evader gives the searcher a cordon of size one.
+
+## Try it
+
+A driver leaves the centre at time zero. Move the slider to let time pass, and click junctions to place roadblocks. The panel says whether the area he could have reached is sealed; the button shows a
+minimum cordon.
+
+```{ojs}
+//| echo: false
+cordonView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("cordon.js", document.baseURI).href);
+  mod.mountCordon(host);
+  return host;
+}
+```
+
+## Summary
+
+- **Search.** On roads the reachable set grows like $t^2$, but the minimum cordon, given by Menger's theorem and found by maximum flow, grows like $t$. Containment gains on search as time passes.
+- **Pursuit.** Isaacs's homicidal chauffeur captures only if $\ell/R > \sqrt{1-\gamma^2} + \gamma\arcsin\gamma - 1$. On a road network one cop suffices without loops, two on a ring, and three on any planar network, if the cops can see the robber.
+- **Evasion.** Against one roadblock an unpredictable driver is stopped with probability $1/c$, where $c$ is the size of the minimum cordon; a predictable one is stopped for certain.
+
+The [last post](../escape-by-air/index.qmd) takes to the air.
+
+*Code: [`src/intelligence`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/intelligence): `pursuit.py` (the chauffeur, the exact cops-and-robbers solver and the minimum-cordon
+flow), `escape.py` (the route-and-roadblock game) and `figs_escape.py`. The interactive is `cordon.js` in this post's folder.*
+
+## References
+
+- R. Isaacs, *Differential Games I: Introduction*, RAND RM-1391 (1954), [rand.org](https://www.rand.org/pubs/research_memoranda/RM1391.html); his biography at [MacTutor](https://mathshistory.st-andrews.ac.uk/Biographies/Isaacs/) quotes both chauffeur games.
+- S. D. Bopardikar, F. Bullo and J. P. Hespanha, "A cooperative homicidal chauffeur game", which states Isaacs's capture condition, [PDF](https://web.ece.ucsb.edu/~hespanha/published/multichauffers.pdf).
+- A. W. Merz, *The Homicidal Chauffeur: A Differential Game*, Stanford University, [DTIC AD0885270](https://apps.dtic.mil/sti/html/tr/AD0885270/index.html).
+- R. Nowakowski and P. Winkler, "Vertex-to-vertex pursuit in a graph", *Discrete Mathematics* 43, 235 (1983), [doi:10.1016/0012-365X(83)90160-7](https://doi.org/10.1016/0012-365X(83)90160-7).
+- M. Aigner and M. Fromme, "A game of cops and robbers", *Discrete Applied Mathematics* 8, 1 (1984), [doi:10.1016/0166-218X(84)90073-8](https://doi.org/10.1016/0166-218X(84)90073-8).
+- M. Mamino, "On the computational complexity of a game of cops and robbers", [arXiv:1202.6043](https://arxiv.org/abs/1202.6043).
+- K. Menger, "Zur allgemeinen Kurventheorie", *Fundamenta Mathematicae* 10, 96 (1927), [EuDML](http://eudml.org/doc/211191).
+- S. Alpern and S. Gal, *The Theory of Search Games and Rendezvous* (Kluwer, 2003), [doi:10.1007/b100809](https://doi.org/10.1007/b100809).

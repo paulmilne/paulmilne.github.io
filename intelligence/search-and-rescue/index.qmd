@@ -1,0 +1,268 @@
+---
+title: "Search and Rescue: Finding People Who Want to Be Found"
+subtitle: "The search theory of the escape and evasion posts, turned round. The target is no longer an adversary, so the prior comes from how lost people behave: hikers keep walking, people with dementia go until they are stopped, children wander a short way and sometimes hide. Simulated on a synthetic landscape, the right behaviour profile is worth more than any refinement of the search plan, and what the lost person does matters as much as either"
+description: "Part 12 of the Intelligence series. Land and maritime search and rescue use the same mathematics as the hunt for an evader: probability of area from a consensus of experts, Koopman's probability of detection, POS = POA × POD and Bayesian updating, which the US Coast Guard's SAROPS runs as a particle filter. The difference is the prior. Koester's International Search and Rescue Incident Database sorts lost people into dozens of behavioural categories. People without the sun walk in circles (Souman, 2009), so displacement grows like the square root of the distance walked. An agent-based model with the reorientation strategies of Hashimoto, Heintzman, Koester and Abaid (2022) on a synthetic 8 km landscape: planning with the wrong category halves the chance of finding a lost child, a uniform disc loses a third, and distance rings recover most of what a full terrain model gives. The subject's part: answering searchers raises a lost child's chance of being found within 12 hours from 74% to 89%; hiding lowers it to 50%. With an interactive search."
+image: fig_landscape.png
+author: "Paul Milne"
+date: "2026-12-05"
+categories: [intelligence, search theory, probability, bayesian inference, simulation]
+resources:
+  - sar.js
+format:
+  html:
+    toc: true
+publish: true
+---
+
+```{=html}
+<style>
+.sr-box { display: grid; grid-template-columns: minmax(260px, 480px) 1fr; gap: 1rem; align-items: start; margin: 1rem 0; padding: .8rem; border: 1px solid #ddd; border-radius: 8px; }
+.sr-canvas { display: block; width: 100%; height: auto; cursor: crosshair; image-rendering: pixelated; }
+.sr-side { display: flex; flex-direction: column; gap: .55rem; font-size: .85rem; }
+.sr-lab { display: flex; flex-direction: column; gap: .15rem; } .sr-lab select { font-size: .85rem; }
+.sr-row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.sr-chk { display: inline-flex; gap: .3rem; align-items: center; }
+.sr-btn { font-size: .85rem; padding: .25rem .55rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.sr-info { font-size: .85rem; min-height: 3.2em; }
+@media (max-width: 700px) { .sr-box { grid-template-columns: 1fr; } }
+</style>
+```
+
+The posts on escape and evasion, [on foot](../escape-on-foot/index.qmd), [at sea](../escape-at-sea/index.qmd), [by car](../escape-by-car/index.qmd),
+[by air](../escape-by-air/index.qmd) and [in a maze](../escape-maze/index.qmd), all had a hunter and a hunted. Search and rescue keeps the hunter and changes the
+hunted. The person lost on a hillside wants to be found. They do not choose where to hide; they make a series of mistakes, and the mistakes are not random. A
+great deal of what makes search and rescue work is the study of those mistakes.
+
+## The same mathematics
+
+The search theory Bernard Koopman developed for the US Navy's anti-submarine war, and Lawrence Stone extended, is the basis of civil search planning. It went
+into the first US National Search and Rescue Manual and survives in the international aeronautical and maritime manual (IAMSAR) used worldwide. Its land
+version uses three numbers for each **segment** of the search area:
+
+- **POA**, the probability of area: the chance the subject is in the segment. This is the prior.
+- **POD**, the probability of detection: the chance that a given search of the segment would find the subject if they were there. With effort $z$, sweep
+  width $W$, searcher speed $v$ and segment area $A$, Koopman's random-search law gives $\text{POD} = 1 - e^{-Wvz/A}$, exactly as in the [air post](../escape-by-air/index.qmd).
+- **POS** $= \text{POA} \times \text{POD}$, the probability that the search succeeds.
+
+After an unsuccessful search the probabilities are updated by Bayes' rule: a segment's probability is multiplied by $1 - \text{POD}$ and everything is
+renormalised, so probability flows out of searched segments into unsearched ones. That is the AF447 calculation, done on a smaller scale every weekend.
+
+Where the prior comes from is the interesting part. On land the traditional method is the **Mattson consensus**: several experienced searchers each divide
+100% between the segments and a "rest of the world" outside the search area, and the averages become the initial POA. At sea the US Coast Guard replaced
+hand methods in 1974 with CASP, an early computer-assisted Bayesian system, and in 2007 with SAROPS, the Search and Rescue Optimal Planning System. SAROPS
+simulates thousands of particles for the missing craft or person in the water, drifting with modelled wind, current and **leeway** (the way an object of a
+given shape is pushed across the wind), weights them by the searches that have failed, and allocates its aircraft and boats to maximise POS. It is the Bayesian
+search of the air post run as a particle filter.
+
+So the mathematics carries over unchanged. What changes is the model of the target.
+
+## Where lost people go
+
+### Categories
+
+The first systematic attempt to sort lost people into types was William Syrotuck's, in the 1970s, from a few hundred cases. Robert Koester, a neuroscientist
+and searcher, built it into the International Search and Rescue Incident Database, ISRID. His *Lost Person Behavior* (2008) divides lost people into 41
+categories, from anglers to mountain bikers, each with its own statistics: distance from the initial planning point, elevation change, where they were found,
+survival over time. By 2025 the database held more than half a million incidents, about 231,000 of them from the Coast Guard.
+
+The four most common categories are hikers, hunters, people with dementia and children, and each fails in its own way:
+
+- **Hikers** usually keep going, believing they are still on the trail.
+- **People with dementia** tend to go until they get stuck, in a fence line, a thicket or a stream; on a straight road they may go a long way.
+- **Children** take "shortcuts" that are not short and leave the trail as part of play.
+- **Hunters** tend to go downhill, off the trail, often after following an animal through dense cover.
+
+Koester's distances are given as rings: the distances within which a quarter, a half, three quarters and 95% of subjects in a category were found. For people
+with dementia in temperate mountainous terrain, the ISRID 2.0 figures (1,207 cases) are 0.1, 0.6, 1.6 and 7.0 miles. A search manager draws those rings
+on the map around the last known point and starts there.
+
+### Walking in circles
+
+The folk belief that lost people walk in circles had never been tested until Jan Souman and colleagues at the Max Planck Institute in Tübingen did so in 2009.
+They tracked walkers by GPS for hours in a German forest and in the Sahara and told them to walk straight. When the sun was visible they veered but kept a
+roughly straight course. When it was overcast they walked in circles, repeatedly crossing their own track without knowing. Blindfolded in a field, they walked
+in circles often less than 20 metres across, with no consistent preference for left or right. The leg-length explanation fails: leg strength did not predict
+the direction of turning. The authors' explanation is that small random errors in the senses that tell us which way we are going accumulate, and without an
+external reference such as the sun nothing corrects them.
+
+That explanation suggests a simple model. Let the heading wander as a random walk, adding a small random error at every metre, and let a visible sun pull it
+back towards the intended direction. With a heading error of 0.08 radians per square-root metre, the direction decorrelates over about 300 metres. With a
+larger error, 0.35, the blindfold case, it decorrelates over about 16 metres. These rates are my choices, picked to give loops of the sizes described, not
+values fitted to the experiment.
+
+![Left: four walkers on a model sunny day and four on an overcast one. Centre: a blindfolded walker. Right: the median distance from the start against the distance walked, for 2,000 model walkers in each condition.](fig_circles.png)
+
+The consequence for search is in the right-hand panel. With the sun, distance from the start equals distance walked. Without it, once the heading has
+forgotten where it started, the walk becomes diffusion and displacement grows only like the square root of the distance walked. In the model, a walker who
+covers 6 km under cloud ends a median of 1.6 km from the start; the blindfolded walker, 370 m. A **furthest-on circle** drawn from walking speed and time, the
+evader's bound in the earlier posts, hugely overstates the area for someone who is lost rather than fleeing.
+
+### A model of lost-person behaviour
+
+Amanda Hashimoto, Larkin Heintzman, Koester and Nicole Abaid published an agent-based model of lost hikers in 2022. Each simulated hiker switches between
+reorientation strategies drawn from the lost-person literature: **random walking**; **route travelling**, following a trail, road, stream or other linear
+feature; **direction travelling**, holding a heading across country; **staying put**; **view enhancing**, climbing for a view; and **backtracking**. They fitted
+the mix of strategies to 65 hiker incidents in ISRID on real terrain. The best fit was 56% direction travelling, 38% route travelling, 5.5% random walking and
+less than 1% for the rest.
+
+I used their strategies on a synthetic landscape, 8 km square in 50 m cells: hills, a river with one footbridge and a road bridge, a lake, patches of thick
+brush, open ground on the summits, four trails meeting at the last known point and two roads. Each agent redraws its strategy every half hour. Direction
+travelling uses the wandering heading of the previous section. Each agent stays mobile for a random time and then stops. There are three profiles:
+
+| profile | random walk | route travel | direction travel | stay put | view enhance | mobile for (median) |
+|---|---|---|---|---|---|---|
+| hiker (Hashimoto et al.'s fit) | 5.5% | 38% | 56% | 0.3% | 0.6% | 3.5 h |
+| dementia | 10% | 5% | 85% | | | 1.2 h, and stops for good on meeting water or (sometimes) brush |
+| child | 40% | 15% | 20% | 25% | | 2.5 h, moving less of the time |
+
+The dementia and child mixes are my assumptions, built from the behaviours above. I calibrated the dementia mobility so the median distance from the start is
+about 1.15 km, close to ISRID's 0.6 miles; the model's tails are much shorter than the real ones, partly because the map is only 8 km across.
+
+![Where 1,500 simulated subjects of each profile ended up (dots), with four example tracks (black). The star is the last known point.](fig_landscape.png)
+
+| profile | 25% | 50% | 75% | 95% | ending on a trail, road or bank |
+|---|---|---|---|---|---|
+| hiker | 1.4 km | 2.0 km | 2.8 km | 4.0 km | 15% |
+| dementia | 0.6 km | 1.2 km | 1.8 km | 2.9 km | 12% |
+| child | 0.3 km | 0.6 km | 0.9 km | 1.6 km | 22% |
+
+Linear features make up 4% of the searchable ground, but 15% of hikers and 22% of children end on one. That concentration is why real searches send fast
+**hasty teams** along trails, roads and streams first.
+
+## Planning the search
+
+Each 500 m block of the map is split into two search units: its trails, roads and banks, which a hasty team covers quickly with a wide sweep width, and the
+rest, which needs an area search with a narrower one (25 m in woodland, 60 m on open ground, 10 m in brush). With a budget of $E$ team-hours, the plan that
+maximises $\sum_i p_i \left(1 - e^{-a_i z_i}\right)$, where $a_i = W_i v / A_i$, is the one derived in the air post: spend
+$z_i = \max\left(0, \ln(p_i a_i / \lambda) / a_i\right)$ in unit $i$, with $\lambda$ set so the efforts add up to $E$.
+
+The plan is only as good as $p$, the prior. I planned with five different priors, built from a separate simulation, and scored each plan against the
+subjects' actual positions:
+
+- **perfect knowledge**: the true distribution, as a ceiling;
+- **the right behaviour model**: the simulated distribution for the right profile, on this terrain;
+- **distance rings only**: the right profile's distance statistics spread evenly round the last known point, ignoring the terrain, which is what Koester's
+  rings give on their own;
+- **a uniform disc** out to the profile's 95% distance, the furthest-on approach;
+- **the wrong behaviour model**: another profile's distribution.
+
+![Probability of finding the subject with 50 team-hours, by the prior used to plan, for subjects who have stopped moving.](fig_priors.png)
+
+| subject | team-hours | perfect | right model | rings only | uniform disc | wrong category |
+|---|---|---|---|---|---|---|
+| hiker | 20 | 12% | 11% | 9% | 7% | 5–6% |
+| hiker | 200 | 31% | 30% | 28% | 22% | 20–24% |
+| dementia | 20 | 15% | 15% | 14% | 7% | 9–14% |
+| dementia | 200 | 49% | 49% | 46% | 29% | 37–45% |
+| child | 20 | 34% | 34% | 32% | 22% | 19–32% |
+| child | 200 | 78% | 78% | 77% | 65% | 51–74% |
+
+Three things stand out.
+
+- **The category is what matters most.** Planning for a lost child with the hiker profile spreads the effort over an area about ten times too large; with 50
+  team-hours it finds the child 27% of the time instead of 50%. Getting the category right means asking the right questions of the family: age, health,
+  experience, what they set out to do.
+- **A uniform disc wastes a third or more.** It treats the 95% distance as if every distance up to it were equally likely, when most subjects are much nearer.
+- **The rings capture most of the rest.** The distance statistics alone recover nearly everything for children and people with dementia. For hikers the
+  terrain model adds about a quarter at small budgets (11% against 9% at 20 team-hours) because it knows they end up on trails, which are cheap to search.
+
+The gaps between the profiles are larger than the gap between a good plan and a perfect one. Search planning is mostly a matter of getting the prior right.
+
+### After an unsuccessful day
+
+![For a lost hiker: the probability map before searching (square-root colour scale), the optimal plan for 50 team-hours, and the map after that effort fails.](fig_bayes.png)
+
+The optimal first day puts much of its effort on the trails near the start, because a hiker who keeps walking along a trail is both likely and easy to find. That
+day finds the hiker 16% of the time. If it fails, the trails have been effectively cleared: their share of the probability falls from 15% to 2.5%, and the
+second day's plan moves into area searches of the woods. Experienced searchers do this by instinct. The arithmetic says how far to move.
+
+## The subject's part
+
+### Unintentional evasion
+
+There is no adversary in search and rescue, but there can be evasion. Children have avoided searchers because they were ashamed of being lost or afraid of
+being punished. Adults who are hypothermic, injured, confused or asleep do not answer calls. Some subjects do not want to be found: Koester's updated scenario
+categories include despondent and evading subjects alongside medical, trauma and stranded. And on a cloudy day, as Souman found, a lost person who tries to
+walk out may simply be walking in circles.
+
+The response is a programme for children. In February 1981 Jimmy Beveridge, aged nine, became separated from his brothers on Palomar Mountain, north-east of
+San Diego, and died before searchers found him. The tracker Ab Taylor and others built **Hug-a-Tree and Survive** in response, now promoted by the US National
+Association for Search and Rescue and taught in Canada through AdventureSmart. Its rules are, in short: tell an adult where you are going; if you are lost, hug a
+tree and stay put; keep warm and dry; help the searchers by answering their calls, because nobody will be angry.
+
+In the language of this series, Hug-a-Tree asks the lost child to do the opposite of the hider in the [car post](../escape-by-car/index.qmd), who wanted to be
+unpredictable and to spread probability as thinly as the searchers' effort. The lost child should make themselves predictable, by stopping, and conspicuous,
+by answering.
+
+### How much it matters
+
+I simulated a search that starts two hours after the subject is last seen and puts 8 team-hours an hour into the field for 12 hours, re-planning every hour
+by Bayes' rule. The planner uses the right profile. The subject either keeps moving as the profile says or stops where they are when the search starts, and
+either behaves normally, answers calls (which I modelled as tripling the sweep width) or hides (cutting it to 0.4 of normal).
+
+![A lost child: the probability of being found during the first 12 hours of searching.](fig_subject.png)
+
+| subject | behaviour | stays put | keeps moving |
+|---|---|---|---|
+| child | answers calls | 89% | 85% |
+| child | normal | 74% | 69% |
+| child | hides | 50% | 46% |
+| hiker | answers calls | 43% | 45% |
+| hiker | normal | 28% | 29% |
+| hiker | hides | 18% | 16% |
+
+Whether the subject answers matters far more than whether they move. A child who answers is found 89% of the time within 12 hours; one who hides, 50%. Staying
+put adds about 5 points for a child. For a hiker it makes no difference in this model: a hiker who keeps moving tends to walk onto a trail, where the hasty
+teams are.
+
+There is a twist. A planner who models the subject's continued movement (a particle filter, propagating the simulated subjects hour by hour as SAROPS does at
+sea) finds a moving hiker 31% of the time instead of 29%, but a hiker who in fact stopped only 25% instead of 28%. The plan suffers when the planner's model of
+the subject is wrong, in either direction. Staying put helps partly by making the simplest model true. At sea the movement is systematic, with wind and
+current carrying everything the same way, and modelling it is essential. On land, in this model, movement after the search starts mostly spreads the
+subject around the same place, and modelling it adds little; what the subject does about being found adds a lot.
+
+## Try it
+
+A subject has been hidden according to the chosen profile. Click a 500 m block to spend two team-hours searching it, either an area search or a hasty search of
+its trails, roads and banks. Each failure updates the map by Bayes' rule. **Suggest next** shows the greedy choice: the unit with the largest probability of
+success for the next two team-hours. Try planning a child search with the hiker profile, or with the distance rings only, and compare how long it takes.
+
+```{ojs}
+//| echo: false
+sarView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("sar.js", document.baseURI).href);
+  mod.mountSAR(host);
+  return host;
+}
+```
+
+## Summary
+
+- **Same mathematics.** POA is the prior, POD is Koopman's detection law, POS = POA × POD, and failed searches update the map by Bayes' rule. SAROPS runs it as a particle filter at sea.
+- **A different prior.** The target is not an adversary, so the prior comes from data on how lost people behave: Koester's ISRID categories, distance rings and behaviours.
+- **Circles.** Without the sun, people walk in circles; in a heading random-walk model, displacement grows like the square root of the distance walked, so lost people are nearer than a furthest-on circle suggests.
+- **Planning.** In the simulation, choosing the right category matters most: the wrong one halves the chance of finding a child. Distance rings recover most of the value of a full terrain model; a uniform disc wastes a third or more. Hasty searches of trails come first.
+- **The subject's part.** Answering searchers raised a child's chance of being found in 12 hours from 74% to 89%; hiding cut it to 50%. Staying put helped less, mostly by making the subject predictable.
+
+*Code: [`src/intelligence`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/intelligence): `sar.py` (the walking model, the landscape, the
+lost-person agents, the search planning and the experiments), `figs_sar.py`, and `export_sar_js.py`, which writes the interactive `sar.js` in this post's
+folder from `sar_template.js`.*
+
+## References
+
+- R. J. Koester, *Lost Person Behavior: A Search and Rescue Guide on Where to Look – for Land, Air and Water* (dbS Productions, 2008), [table of contents](https://www.dbs-sar.com/LPB/Table%20of%20Contents.pdf).
+- R. J. Koester, "Lost Person Behavior: the science of search and rescue", ICAR 2025, on ISRID 3.0, the dementia distance statistics and the scenario categories, [PDF](https://www.alpine-rescue.org/system/production/article/documents/file/005/312/a4507c99bbf7f6ade0b44cd1068b2354b42ae1dd3748ad1612445944f372f92c/20251009-1130-ICAR_2025_LPB_Koester.pdf).
+- R. J. Koester, *Determining probabilistic spatial patterns of lost persons and their detection characteristics in land search and rescue*, PhD thesis, University of Portsmouth, [researchportal.port.ac.uk](https://researchportal.port.ac.uk/en/studentTheses/determining-probabilistic-spatial-patterns-of-lost-persons-and-th/).
+- "Meet the world's preeminent expert in lost person behavior", *UVA Today* (2022), [news.virginia.edu](https://news.virginia.edu/node/353371).
+- "Search and rescue: the science of how lost people behave in the wild", *RNZ Sunday* (2024), [rnz.co.nz](https://www.rnz.co.nz/national/programmes/sunday/audio/2018932311/search-and-rescue-the-science-of-how-lost-people-behave-in-the-wild).
+- S. Scoles, "The burgeoning science of search and rescue", *Undark*, republished by *Popular Science*, [popsci.com](https://www.popsci.com/environment/the-burgeoning-science-of-search-and-rescue/).
+- J. L. Souman, I. Frissen, M. N. Sreenivasa and M. O. Ernst, "Walking straight into circles", *Current Biology* 19, 1538 (2009), [doi:10.1016/j.cub.2009.07.053](https://doi.org/10.1016/j.cub.2009.07.053); Max Planck Society press release, [mpg.de](https://www.mpg.de/596269/pressRelease200908171).
+- A. Hashimoto, L. Heintzman, R. Koester and N. Abaid, "An agent-based model reveals lost person behavior based on data from wilderness search and rescue", *Scientific Reports* 12, 5873 (2022), [doi:10.1038/s41598-022-09502-4](https://doi.org/10.1038/s41598-022-09502-4).
+- *Compatibility of Land SAR Procedures with Search Theory*, report for the US Coast Guard, on POA, POD and the incorporation of Koopman's and Stone's theory into the National SAR Manual and IAMSAR, [DTIC PDF](https://apps.dtic.mil/sti/pdfs/ADA511658.pdf).
+- "Search theory articles from *Response*", CASIE project, University of Arizona, on the Mattson consensus and the uses of POA, POD and POS, [part 1](https://math.arizona.edu/~dsl/casie/respons1.htm), [part 3](https://math.arizona.edu/~dsl/casie/respons3.htm).
+- T. M. Kratzke, L. D. Stone and J. R. Frost, "Search and Rescue Optimal Planning System" (2010), [PDF](https://www.metsci.com/wp-content/uploads/2019/08/Search-and-Rescue-Optimal-Planning-System.pdf).
+- US Coast Guard, "Search and Rescue Optimal Planning System (SAROPS)", information sheet, [PDF](https://www.dco.uscg.mil/Portals/9/CG-5R/SARfactsInfo/SAROPSInforSheet.pdf).
+- Ø. Breivik, A. A. Allen, C. Maisondieu and M. Olagnon, "Advances in search and rescue at sea", *Ocean Dynamics* 63, 83 (2013), [arXiv:1211.0805](https://arxiv.org/abs/1211.0805).
+- National Association for Search and Rescue, "Hug-a-Tree and Survive" (archived), [webarchive.library.unt.edu](https://webarchive.library.unt.edu/eot2008/20090508223850/http://www.nasar.org/nasar/hug_a_tree_program.php); West Valley Search and Rescue, "Hug a Tree", on the programme's history, [westvalleysar.org](https://westvalleysar.org/wilderness-safety/hug-a-tree/); Alpine Rescue Team, "Hug-A-Tree", [alpinerescueteam.org](https://alpinerescueteam.org/?p=141); AdventureSmart, *Hug-a-Tree and Survive* colouring book, [PDF](https://old.adventuresmart.ca/images/ColouringBook.pdf).
+- B. O. Koopman, "The theory of search. II. Target detection", *Operations Research* 4, 503 (1956), [doi:10.1287/opre.4.5.503](https://doi.org/10.1287/opre.4.5.503); "III. The optimum distribution of searching effort", 5, 613 (1957), [doi:10.1287/opre.5.5.613](https://doi.org/10.1287/opre.5.5.613).

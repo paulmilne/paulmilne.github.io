@@ -1,0 +1,375 @@
+---
+title: "A Wire-Break Probe, Part 2: Stripboard, Build and Test"
+subtitle: "The complete circuit on a checked stripboard layout, a probe pen with the JFET behind the tip, and how to set it up and use it"
+description: "Building the 455 kHz wire-break probe designed in Part 1: the full schematic, parts list, a 70 by 16 hole main stripboard and a tiny probe-pen board, both verified against the netlist by a script, wiring to the case, setting-up measurements with expected values, how to find a break, its limitations, and where to take it next."
+author: "Paul Milne"
+date: "2026-12-06"
+categories: [electronics, rf, instrumentation, stripboard]
+image: stripboard_main.png
+bibliography: references.bib
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+publish: true
+series: wire-break-probe
+---
+
+[Part 1](../wire-break-probe-1/index.qmd) worked out why a 455 kHz signal on a dead conductor shows up so clearly on one side of a break and hardly at all on the other, and designed and simulated each stage of an instrument to exploit it. This part builds it: the complete circuit, the parts, a stripboard layout checked against the netlist by a script, the probe pen, setting up, and using it.
+
+::: {.callout-warning}
+## Dead wiring only
+Disconnect the cable from every supply before clipping the injector to it. The output is protected against low-voltage DC, not against mains.
+:::
+
+## The complete circuit
+
+The circuit is in three parts, all on one 5 V supply. They are described stage by stage in Part 1.
+
+![Supply and injector. U3 provides 5 V; R1 and C3 make a separately filtered rail, $+5$ V$_\mathrm{R}$, for the receiver. U1a to U1c are the 455 kHz oscillator, buffer and line driver.](injector.svg){#fig-injector width=95%}
+
+![Probe pen, receiver and detector. Everything inside the dashed box is on the small board in the pen.](receiver.svg){#fig-receiver .column-page width=100%}
+
+![Comparator, buffer and VCO. The comparator lights the LED and enables the 74HC4046A's VCO, which drives the piezo sounder from both ends.](indicator.svg){#fig-indicator .column-page width=100%}
+
+## Parts
+
+All resistors are 0.25 W metal film. Small capacitors are ceramic, C0G (NP0) for the 100 pF and 470 pF values that set frequencies.
+
+| Ref | Value or part | Notes |
+|---|---|---|
+| B1, S1 | PP3 9 V alkaline with snap; SPST toggle | |
+| D1 | 1N5817 | Reverse-polarity protection |
+| U3 | LP2950CZ-5.0 | TO-92: 1 output, 2 ground, 3 input [@lp2950] |
+| C1, C2 | 1 µF, 2.2 µF ceramic | C2 is the regulator's required output capacitor |
+| R1, C3 | 47 Ω; 100 µF 16 V electrolytic | Receiver supply filter |
+| U1 | CD4069UBE | Unbuffered hex inverter, DIP-14, in a socket [@cd4069ub] |
+| X1 | ZTB455E | 455 kHz ceramic resonator, ±2 kHz, 100 pF load [@ztb455] |
+| R2, R3 | 1 MΩ, 5.6 kΩ | Oscillator bias and damping |
+| C4, C5 | 100 pF C0G | Resonator load capacitors |
+| R4, C6 | 220 Ω; 100 nF 100 V film | Line driver output, DC block |
+| Q1 | J113 | N-channel JFET, in the pen [@j113; @j113onsemi] |
+| R5, R6, R7 | 10 kΩ, 10 MΩ, 1 kΩ | In the pen |
+| D2, D3 | 1N4148 | Gate clamps, in the pen |
+| C7 | 100 nF | Pen supply decoupling |
+| Q2, Q3 | BC549C | |
+| R8, R13 | 33 kΩ | Base bias, upper |
+| R9, R14 | 10 kΩ | Base bias, lower |
+| R10, R15 | 47 Ω | Unbypassed emitter resistors |
+| R11, R16 | 1 kΩ | Emitter resistors |
+| C9, C13 | 100 nF | Emitter bypass |
+| L1, L2 | 220 µH, RLB0914-221KL | Radial, 5 mm pitch [@rlb0914] |
+| C10, C14 | 470 pF C0G | Tank capacitors |
+| R12, R17 | 1.8 kΩ | Tank damping |
+| C8, C11, C12, C15, C16 | 10 nF | Coupling and detector |
+| VR1 | 10 kΩ log potentiometer | Front panel: sensitivity |
+| D4, D5, D6 | BAT85 | Schottky [@bat85] |
+| R18, R19 | 1 MΩ, 10 kΩ | Detector load; clamp series resistor |
+| U2 | MCP6002-I/P | Dual rail-to-rail op amp, DIP-8, in a socket [@mcp6002] |
+| R20, R21, R22 | 150 kΩ, 10 kΩ, 1 MΩ | Threshold and hysteresis |
+| VR2 | 100 kΩ trimmer | Inline pins at 0.1 in; threshold |
+| R23, LED1 | 1 kΩ; red LED | |
+| R24, R25, R26 | 100 kΩ, 220 kΩ, 120 kΩ | VCO input level shift |
+| U4 | 74HC4046A | PLL used for its VCO only, DIP-16, in a socket [@hc4046] |
+| C17, R27 | 47 nF film; 68 kΩ | VCO timing |
+| C18, C19, C20 | 100 nF | Decoupling for U1, U2 and U4 |
+| BZ1 | Passive piezo transducer | Not a self-oscillating buzzer |
+
+: Parts list. {#tbl-parts}
+
+Hardware: a 70 by 16 hole piece of 0.1 in stripboard (about 178 by 41 mm) and an 8 by 5 hole piece for the pen; a case with room for a PP3; a 3.5 mm stereo socket for the probe lead; a metre of thin screened three-core cable and a 3.5 mm stereo plug; red and black test leads with crocodile clips; a pen body, such as an empty marker, with a short brass or steel rod for the tip.
+
+## The stripboard layout
+
+### Main board
+
+@fig-main shows the main board from the component side, with the copper strips shown through it. Strips are numbered from 0 at the top and holes from 0 at the left. The board falls into three regions separated by cuts: the supply and injector on the left, the two tuned stages and detector in the middle, and the comparator and VCO on the right. The top two strips are the 0 V and +5 V rails across the whole board. Strip 2 carries the receiver's filtered supply under the middle region, and a second +5 V$_\mathrm{R}$ strip (6) feeds the tanks and bias resistors from a link.
+
+![Main board, component side, with a key to the symbols below it. Red crosses are track cuts at a hole, blue lines are insulated wire links, and orange squares are flying leads to the parts on the case. Parts drawn as a single circle stand on end across 0.1 in. Cuts that sit under a part are drawn on top of it so they stay visible.](stripboard_main.svg){#fig-main .column-page width=100%}
+
+Two parts lie along a strip rather than across it, with a cut between their pins: the resonator X1 (pins at holes 4 and 6 on strip 5, cut at hole 5) and R19 (holes 44 and 46 on strip 3, cut at hole 45, where the detector crosses into the comparator region). Make those cuts before fitting the parts, because they are hidden once the parts are in.
+
+### Probe-pen board
+
+![The probe-pen board, 8 by 5 holes, using the same symbols as the main board. Strips, top to bottom: +5 V$_\mathrm{R}$, source (the signal out), gate, 0 V and tip. The lead's three cores and screen land on the left-hand column; the tip wire goes to the bottom strip.](stripboard_pen.svg){#fig-pen width=50%}
+
+The gate strip is the most sensitive copper in the instrument. It is cut short (hole 2 is cut, under R7) so that it is only five holes long. Every picofarad from the gate to 0 V cuts the signal, so clean the flux off this board thoroughly, and keep the tip wire short and away from the 0 V strip.
+
+The J111 to J113 family are symmetrical, so drain and source can be swapped, but the gate is at one end of the package. Check which end on the data sheet for the part you buy before soldering it, and fit it with the gate on strip 2.
+
+### How the layout was checked
+
+A stripboard layout is easy to get subtly wrong: one missed cut and two nets are shorted; one link in the wrong hole and a net is open. So the layout is written as data, in [`stripboard/layout.py`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/stripboard/layout.py): the board size, the cut positions, each part's pin holes with the net each pin should be on, and each link. A short script then checks it:
+
+- Every pin's net is compared with a netlist typed in from the schematics, part by part.
+- The strips are split at the cuts into pieces, and the links join pieces, using a union-find. Any group of joined pieces that carries two different nets is a short; any net spread over two groups is open. Unconnected pins (NC) are given a unique net each, so an NC pin on a used strip shows as a short too.
+- Each part that lies along a column or row also covers the holes between its pins, and no hole may be soldered twice or soldered under another part's body. A DIP package covers the two columns under its body.
+
+The final layout reports no shorts, no opens and no clashes, for 71 parts, 25 links and 75 cuts. The same data draws @fig-main and produces the tables below, so the drawing and the tables cannot disagree with what was checked.
+
+::: {.callout-note collapse="true"}
+## Main board cut list
+| Strip | Cut at holes |
+|---|---|
+| 2 | 9, 45, 52 |
+| 3 | 8, 18, 35, 45, 55 |
+| 4 | 2, 18, 35, 45, 51, 59, 61 |
+| 5 | 5, 11, 18, 31, 36, 45, 51, 59, 61 |
+| 6 | 11, 18, 45, 51, 57, 61 |
+| 7 | 11, 18, 22, 32, 45, 51, 56, 61 |
+| 8 | 11, 18, 22, 32, 45, 61 |
+| 9 | 11, 18, 27, 40, 45, 57, 61 |
+| 10 | 11, 18, 23, 28, 36, 41, 45, 57, 61 |
+| 11 | 11, 18, 23, 30, 36, 43, 45, 57, 61 |
+| 12 | 45 |
+| 13 | 7, 45 |
+| 14 | 13, 58 |
+| 15 | 5 |
+:::
+
+::: {.callout-note collapse="true"}
+## Main board wire links
+Insulated wire, on the component side. Most links are short; the long ones (to strip 12, 13 or 14) cross several strips.
+
+| From (hole, strip) | To (hole, strip) |
+|---|---|
+| 3, 2 | 3, 0 |
+| 9, 6 | 9, 7 |
+| 9, 8 | 9, 9 |
+| 8, 11 | 8, 12 |
+| 14, 1 | 14, 5 |
+| 16, 6 | 16, 10 |
+| 15, 10 | 15, 12 |
+| 14, 8 | 14, 14 |
+| 19, 2 | 19, 6 |
+| 20, 0 | 20, 12 |
+| 49, 3 | 49, 5 |
+| 54, 3 | 54, 7 |
+| 47, 4 | 47, 8 |
+| 49, 6 | 49, 10 |
+| 48, 7 | 48, 13 |
+| 59, 11 | 59, 13 |
+| 58, 6 | 58, 3 |
+| 64, 6 | 64, 3 |
+| 66, 3 | 66, 0 |
+| 65, 4 | 65, 1 |
+| 56, 4 | 56, 1 |
+| 56, 5 | 56, 6 |
+| 67, 2 | 67, 11 |
+| 57, 7 | 57, 14 |
+| 69, 0 | 69, 13 |
+:::
+
+::: {.callout-note collapse="true"}
+## Main board placement
+For two-pin parts the first hole is the anode of a diode and the first-named net in the netlist. For DIPs, pin 1 is at the hole given and the package straddles the cut column to its right.
+
+| Part | Value | Pins (hole, strip) |
+|---|---|---|
+| P_V9 | +9 V (switch) | 0,4 |
+| P_BATN | battery - | 0,0 |
+| D1 | 1N5817 | 1,4; 1,3 |
+| C1 | 1µ | 5,3; 5,2 |
+| U3 | LP2950-5.0 | 6,1; 6,2; 6,3 |
+| C2 | 2.2µ | 8,1; 8,2 |
+| R1 | 47R | 10,1; 10,2 |
+| C3 | 100µ | 12,2; 12,0 |
+| C18 | 100n | 15,1; 15,0 |
+| U1 | CD4069UB | pin 1 at 10,5 |
+| X1 | 455k | 4,5; 6,5 |
+| R2 | 1M | 8,5; 8,6 |
+| R3 | 5k6 | 3,6; 3,5 |
+| C5 | 100p | 2,5; 2,2 |
+| C4 | 100p | 7,5; 7,2 |
+| R4 | 220R | 5,10; 5,13 |
+| C6 | 100n | 3,13; 3,15 |
+| P_INJ | red clip | 0,15 |
+| P_CLIP | black clip | 0,11 |
+| P_PZA | piezo | 17,8 |
+| P_PZB | piezo | 17,9 |
+| P_SIG | pen signal | 19,7 |
+| P_PV | pen +5 | 21,6 |
+| P_PG | pen 0 V | 21,12 |
+| C8 | 10n | 21,7; 21,9 |
+| R8 | 33k | 22,6; 22,9 |
+| R9 | 10k | 23,9; 23,12 |
+| Q2 | BC549C | 25,8; 25,9; 25,10 |
+| R10 | 47R | 26,10; 26,11 |
+| R11 | 1k | 27,11; 27,12 |
+| C9 | 100n | 28,11; 28,12 |
+| L1 | 220µH | 27,6; 27,8 |
+| C10 | 470p | 28,6; 28,8 |
+| R12 | 1k8 | 29,6; 29,8 |
+| C11 | 10n | 30,8; 30,7 |
+| P_POT1 | VR1 top | 31,7 |
+| P_POT2 | VR1 wiper | 32,5 |
+| P_POTG | VR1 bottom | 36,0 |
+| C12 | 10n | 33,5; 33,9 |
+| R13 | 33k | 34,6; 34,9 |
+| R14 | 10k | 35,9; 35,12 |
+| Q3 | BC549C | 38,8; 38,9; 38,10 |
+| R15 | 47R | 39,10; 39,11 |
+| R16 | 1k | 40,11; 40,12 |
+| C13 | 100n | 41,11; 41,12 |
+| L2 | 220µH | 40,6; 40,8 |
+| C14 | 470p | 41,6; 41,8 |
+| R17 | 1k8 | 42,6; 42,8 |
+| C15 | 10n | 43,8; 43,4 |
+| D4 | BAT85 | 42,0; 42,4 |
+| D5 | BAT85 | 41,4; 41,3 |
+| C16 | 10n | 40,3; 40,0 |
+| R18 | 1M | 39,3; 39,0 |
+| R19 | 10k | 44,3; 46,3 |
+| D6 | BAT85 | 48,3; 48,1 |
+| U2 | MCP6002 | pin 1 at 50,4 |
+| U4 | 74HC4046A | pin 1 at 60,4 |
+| R22 | 1M | 46,4; 46,6 |
+| VR2 | 100k | 50,9; 50,10; 50,11 |
+| R20 | 150k | 55,4; 55,9 |
+| R21 | 10k | 52,11; 52,13 |
+| C17 | 47n | 59,9; 59,10 |
+| R24 | 100k | 57,5; 57,2 |
+| R25 | 220k | 59,2; 59,1 |
+| R26 | 120k | 60,2; 60,3 |
+| R27 | 68k | 66,9; 66,6 |
+| R23 | 1k | 50,1; 50,2 |
+| P_LEDA | LED + | 47,2 |
+| P_LEDK | LED - | 51,8 |
+| C19 | 100n | 49,1; 49,0 |
+| C20 | 100n | 62,1; 62,0 |
+:::
+
+::: {.callout-note collapse="true"}
+## Probe-pen board cuts and placement
+| Strip | Cut at holes |
+|---|---|
+| 2 | 2 |
+| 4 | 4 |
+
+| Part | Value | Pins (hole, strip) |
+|---|---|---|
+| P_V | +5 V_R | 0,0 |
+| P_S | signal | 0,1 |
+| P_G | 0 V / screen | 0,3 |
+| P_TIP | tip | 0,4 |
+| Q1 | J113 | 4,0; 4,1; 4,2 |
+| R7 | 1k | 2,1; 2,3 |
+| R6 | 10M | 5,2; 5,3 |
+| D2 | 1N4148 | 6,2; 6,3 |
+| D3 | 1N4148 | 7,3; 7,2 |
+| R5 | 10k | 3,4; 3,2 |
+| C7 | 100n | 1,0; 1,3 |
+:::
+
+### Building it
+
+1. Cut the board to size and make all 75 cuts with a spot-face cutter or a 3.5 mm drill turned by hand. Hold the board to the light and check each one, then check with a meter between adjacent pieces of each strip.
+2. Fit the links. Use insulated wire for any link that crosses a strip it does not connect to, which is most of them.
+3. Fit the IC sockets, then the resistors, diodes, capacitors, transistors and the regulator, lowest parts first. Resistors that bridge three to five strips lie flat; the ones that bridge one strip stand on end.
+4. Fit the inductors, C3 and the trimmer last, then the flying leads at the orange pads.
+5. Before fitting the ICs, power up from a current-limited supply and check the rails (next section).
+
+Several parts bridge three to five strips and pass over the holes in between. That is fine electrically, because a lead only connects where it is soldered, but keep the leads straight and clear of the board so they cannot touch the copper on the way.
+
+### Wiring to the case
+
+| Pad (hole, strip) | Goes to |
+|---|---|
+| (0, 4) | S1, then the battery's + terminal |
+| (0, 0) | Battery − |
+| (0, 15) | Red test lead (to the conductor under test) |
+| (0, 11) | Black test lead (to the other cores) |
+| (19, 7) | Probe socket, tip (signal) |
+| (21, 6) | Probe socket, ring (+5 V$_\mathrm{R}$) |
+| (21, 12) | Probe socket, sleeve (0 V and the lead's screen) |
+| (31, 7), (32, 5), (36, 0) | VR1 top, wiper and bottom |
+| (47, 2), (51, 8) | LED1 anode and cathode |
+| (17, 8), (17, 9) | BZ1, either way round |
+
+: Flying leads from the main board. {#tbl-wiring}
+
+Keep the red test lead away from the probe socket and its lead inside the case. The receiver is tuned to exactly the frequency the injector produces, so any coupling between them inside the box raises the floor that a dead section has to fall below.
+
+## Setting up
+
+Work through these in order. The expected values come from the ngspice operating point in Part 1 and the data sheets; the right-hand column is for your own readings.
+
+| Step | Measure | Expect | Measured |
+|---|---|---|---|
+| 1 | Supply current, ICs out | under 3 mA | |
+| 2 | +5 V rail (strip 1) | 4.95 to 5.05 V [@lp2950] | |
+| 3 | +5 V$_\mathrm{R}$ (strip 2) | about 0.1 V below +5 V | |
+| 4 | Q2 and Q3 base / emitter | about 1.15 V / 0.53 V | |
+| 5 | Q2 and Q3 collector | within a few mV of +5 V$_\mathrm{R}$ | |
+| 6 | Pen: J113 source (pen plugged in) | 0.3 to 2 V, depending on the device | |
+| 7 | Supply current, ICs in, nothing on the probe | about 4 mA | |
+| 8 | U1 pin 6 (oscilloscope) | 5 V peak-to-peak square wave, 455 kHz ±2 kHz [@ztb455] | |
+| 9 | Detector (U2 pins 2 and 5), probe held in the air | below 50 mV | |
+| 10 | Threshold (U2 pin 3), adjusted with VR2 | set to 0.25 V | |
+| 11 | Tip on a 1 m test wire driven by the injector | LED on, tone near 1.2 kHz | |
+| 12 | Tip lifted a few centimetres | tone falls, then stops | |
+
+: Setting-up measurements. {#tbl-setup}
+
+<!-- TODO: fill in the Measured column after the build -->
+
+If the detector reads more than about 0.2 V with the probe in the air and the injector running, something is coupling the injector's signal into the receiver inside the box: dress the red lead away from the probe socket, and check that C3 and C18 are fitted.
+
+## Using it
+
+1. Disconnect the cable from everything at both ends.
+2. Clip the red lead to one end of the broken conductor. Clip the black lead to all the other cores twisted together. For a single wire with no neighbours, clip the black lead to any nearby metal, or leave it and accept less contrast (see the [contrast table in Part 1](../wire-break-probe-1/index.qmd#tbl-contrast)).
+3. Set the sensitivity to maximum. Rest the tip on the insulation near the red clip: the LED lights and the tone sounds.
+4. Slide the tip along the cable. The tone stays steady along the live section, falls in pitch over the last few millimetres, and stops just past the break. Mark the spot.
+5. To bracket it, move the red clip to the other end of the same conductor and come back from the other direction. The break lies between the two marks.
+6. For a fault that comes and goes, flex the cable gently while sliding the probe past the suspect area.
+
+If the tone carries on for the whole length, the conductor may not be broken at all, the break may be resistive (below a few kilohms it cannot be seen at all, and up to a few tens of kilohms it shows only as a drop in pitch; see [Part 1](../wire-break-probe-1/index.qmd#partial-breaks)), or the other cores may not be grounded. If it stops right at the clip, check the red lead.
+
+### What it cannot do
+
+- **Screened cable.** A grounded screen around the conductor blocks the probe. If the screen itself is the broken conductor, clip to the screen instead and it works.
+- **Cable in metal conduit or trunking**, for the same reason.
+- **Low-resistance faults.** A joint of a few hundred ohms looks like copper at 455 kHz, and one of a few kilohms is still only a few decibels down. A meter finds those.
+- **Live wiring.** Never.
+
+## Test plan
+
+To check the build against the design, make a test cable from 5 m of two-core flex, with one core cut inside the sheath at 2.5 m: slit the outer sheath for 10 mm, cut one core with a fine blade, push the ends 1 mm apart and tape the sheath closed. Then record:
+
+| Test | Design value (Part 1) | Measured |
+|---|---|---|
+| Tone at the red clip | about 1.2 kHz | |
+| Tone stops, distance past the break | 3 to 4 mm | |
+| Tone stops, approaching from the far end with the clip moved | 3 to 4 mm on the other side | |
+| Same, other core floating | the LED stays on past the break | |
+| Lowest sensitivity setting at which the break is still found | | |
+| Battery current, searching / with tone | about 4 / 7.5 mA | |
+
+: Test plan on a cable with a known break. {#tbl-test}
+
+<!-- TODO: add measured results and photos of the build -->
+
+## Where next
+
+- **Synchronous detection.** The receiver knows exactly what frequency and phase the injector is producing. Mixing the received signal with the injector's own square wave, for example with a CD4053 analogue switch, and low-pass filtering the result would reject everything that is not coherent with the injector, including any coupling inside the box at a different phase.
+- **Distance to the fault.** This probe needs access along the cable. For a cable buried in a wall or a long run, time-domain reflectometry finds the distance to a break from one end by timing the echo of a fast edge [@siliconchip2014]. A NanoVNA can do this by transforming its frequency sweep into the time domain [@nanovnatdr]. A short TDR post using the same test cable would make a good companion to this one.
+- **A digital receiver.** A small microcontroller could sample the detector, show the signal on a bar graph in decibels, and remember the peak, which would make the bracketing step easier.
+
+## Reproducing the layout
+
+| File | Role |
+|---|---|
+| [`stripboard/vero.py`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/stripboard/vero.py) | The board model and the checker: strip pieces, union-find, shorts, opens and clashes. |
+| [`stripboard/netlist.py`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/stripboard/netlist.py) | The netlist typed in from the schematics. |
+| [`stripboard/layout.py`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/stripboard/layout.py) | Both layouts as data; running it prints the check. |
+| [`stripboard/render.py`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/stripboard/render.py) | Draws the two SVG layouts. |
+| [`stripboard/tables.py`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/stripboard/tables.py) | Prints the cut, link and placement tables. |
+| [`circuits/build.sh`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/wire_break_probe/circuits/build.sh) | Compiles the schematics. |
+
+## References
+
+::: {#refs}
+:::

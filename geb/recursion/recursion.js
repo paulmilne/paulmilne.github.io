@@ -8,20 +8,21 @@ function seqs(N) {
   for (let n = 1; n <= N; n++) {
     G[n] = n - G[G[n - 1]];
     H[n] = n - H[H[H[n - 1]]];
-    F[n] = n - M[F[n - 1]];
+    // M first: F(n) needs M(F(n−1)), and F(0) = 1 means F(1) needs M(1)
     M[n] = n - F[M[n - 1]];
+    F[n] = n - M[F[n - 1]];
   }
   for (let n = 3; n <= N; n++) Q[n] = Q[n - Q[n - 1]] + Q[n - Q[n - 2]];
-  for (let n = 2; n <= Math.min(N, 70); n++) Fib[n] = Fib[n - 1] + Fib[n - 2];
+  for (let n = 2; n <= Math.min(N, 75); n++) Fib[n] = Fib[n - 1] + Fib[n - 2];
   return { G, H, F, M, Q, Fib };
 }
 
 const DEFS = {
-  G: { label: "G", rule: "G(0) = 0,  G(n) = n − G(G(n−1))", rate: "G(n)/n → 1/φ ≈ 0.618" },
-  H: { label: "H", rule: "H(0) = 0,  H(n) = n − H(H(H(n−1)))", rate: "H(n)/n → 0.6823…, the real root of x³ + x − 1" },
-  FM: { label: "F and M", rule: "F(0) = 1, M(0) = 0,  F(n) = n − M(F(n−1)),  M(n) = n − F(M(n−1))", rate: "both → 1/φ; they differ only one less than a Fibonacci number" },
-  Q: { label: "Q", rule: "Q(1) = Q(2) = 1,  Q(n) = Q(n − Q(n−1)) + Q(n − Q(n−2))", rate: "Q(n)/n wanders around 1/2; nobody has proved Q is even defined for every n" },
-  Fib: { label: "Fibonacci", rule: "F(0) = 0, F(1) = 1,  F(n) = F(n−1) + F(n−2)", rate: "F(n+1)/F(n) → φ ≈ 1.618" },
+  G: { label: "G", rule: "G(0) = 0,  G(n) = n − G(G(n−1))", rate: "G(n)/n → 1/φ ≈ 0.618", dev: "G(n) = ⌊(n+1)/φ⌋ exactly, so the deviation stays between −0.382 and 0.618 for every n: a bounded, quasi-periodic wobble that never grows." },
+  H: { label: "H", rule: "H(0) = 0,  H(n) = n − H(H(H(n−1)))", rate: "H(n)/n → 0.6823…, the real root of x³ + x − 1", dev: "up to n = 20,000 the deviation stays between about −0.70 and 0.85: like G it wobbles without growing." },
+  FM: { label: "F and M", rule: "F(0) = 1, M(0) = 0,  F(n) = n − M(F(n−1)),  M(n) = n − F(M(n−1))", rate: "both → 1/φ; they differ only one less than a Fibonacci number", dev: "both deviations stay within about ±0.8 of n/φ for every n tested, up to 20,000." },
+  Q: { label: "Q", rule: "Q(1) = Q(2) = 1,  Q(n) = Q(n − Q(n−1)) + Q(n − Q(n−2))", rate: "Q(n)/n wanders around 1/2; nobody has proved Q is even defined for every n", dev: "unlike the others, the deviation grows (to about ±1,000 by n = 20,000) and comes in bursts that double in length each generation." },
+  Fib: { label: "Fibonacci", rule: "F(0) = 0, F(1) = 1,  F(n) = F(n−1) + F(n−2)", rate: "F(n+1)/F(n) → φ ≈ 1.618; plotted on a log scale, where F(n) ≈ φⁿ/√5 is a straight line", dev: "the ratio F(n+1)/F(n) misses φ by a factor φ² ≈ 2.6 less each step, landing alternately above (blue) and below (orange); by n ≈ 38 the gap is smaller than double-precision arithmetic can show." },
 };
 
 export function mount(host) {
@@ -32,13 +33,17 @@ export function mount(host) {
   // ---------------- panel 1: sequences
   const b1 = box(wrap, "Recursive sequences");
   const chips = el("div", "display:flex;flex-wrap:wrap;gap:.35rem;margin-bottom:.4rem"); b1.appendChild(chips);
-  const st = { k: "G", N: 200 };
+  const st = { k: "G", N: 200, Nf: 30, dev: false };
   const btn = {};
   for (const k in DEFS) { const b = button(DEFS[k].label, () => { st.k = k; draw1(); }); chips.appendChild(b); btn[k] = b; }
   const lab = el("label", "display:flex;gap:.5rem;align-items:center;font-size:.82rem;margin:.2rem 0");
   const rng = document.createElement("input"); Object.assign(rng, { type: "range", min: 20, max: 20000, step: 10, value: st.N }); rng.style.flex = "1";
   const rl = el("span", "min-width:7rem"); lab.append(rl, rng); b1.appendChild(lab);
-  rng.oninput = () => { st.N = +rng.value; draw1(); };
+  rng.oninput = () => { if (st.k === "Fib") st.Nf = +rng.value; else st.N = +rng.value; draw1(); };
+  const modes = el("div", "display:flex;gap:.35rem;align-items:center;font-size:.82rem;margin:.2rem 0"); b1.appendChild(modes);
+  modes.appendChild(el("span", "", "Plot:"));
+  const mVal = button("value", () => { st.dev = false; draw1(); }), mDev = button("deviation from trend line", () => { st.dev = true; draw1(); });
+  modes.append(mVal, mDev);
   const rule = el("div", "font-family:ui-monospace,Menlo,monospace;font-size:.82rem;margin:.3rem 0"); b1.appendChild(rule);
   const svg = document.createElementNS(NS, "svg"); svg.setAttribute("viewBox", "0 0 640 260"); svg.style.cssText = "width:100%;max-width:640px;display:block"; b1.appendChild(svg);
   const terms = el("div", "font-family:ui-monospace,Menlo,monospace;font-size:.78rem;margin-top:.3rem;color:#444;word-break:break-word"); b1.appendChild(terms);
@@ -46,23 +51,57 @@ export function mount(host) {
 
   function draw1() {
     for (const k in btn) btn[k].style.cssText = chip(k === st.k);
-    const N = st.k === "Fib" ? Math.min(st.N, 40) : st.N;
+    const fib = st.k === "Fib";
+    // the Fibonacci numbers need their own slider range: they pass 10^15 by n = 75
+    if (fib) Object.assign(rng, { min: 5, max: 75, step: 1 }); else Object.assign(rng, { min: 20, max: 20000, step: 10 });
+    rng.value = fib ? st.Nf : st.N;
+    const N = fib ? (st.dev ? Math.min(st.Nf, 40) : st.Nf) : st.N;
     rl.textContent = `n up to ${N}`;
-    const D = DEFS[st.k]; rule.textContent = D.rule; rate.textContent = D.rate;
+    const D = DEFS[st.k]; rule.textContent = D.rule; rate.textContent = D.rate + (st.dev ? " · " + D.dev : "");
+    mVal.style.cssText = chip(!st.dev); mDev.style.cssText = chip(st.dev);
+    if (fib) { drawFib(N, st.dev); terms.textContent = "F: " + S.Fib.slice(0, 31).join(", ") + ", …"; return; }
     const series = st.k === "FM" ? [[S.F, C3, "F"], [S.M, PU, "M"]] : [[S[st.k], st.k === "Q" ? C1 : st.k === "H" ? C2 : C1, D.label]];
-    const ymax = Math.max(...series.map(([a]) => Math.max(...a.slice(0, N + 1))));
+    const r = st.k === "Q" ? 0.5 : st.k === "H" ? 0.6823278 : 0.6180340;
+    const dev = st.dev;
+    const val = (a, n) => (a[n] ?? 0) - (dev ? r * n : 0);
+    let ymin = 0, ymax = 0;
+    for (const [a] of series) for (let n = 0; n <= N; n++) { const v = val(a, n); if (v > ymax) ymax = v; if (v < ymin) ymin = v; }
+    if (ymax === ymin) ymax = ymin + 1;
     svg.innerHTML = "";
-    const X = (n) => 40 + (n / N) * 590, Y = (v) => 240 - (v / ymax) * 220;
+    const X = (n) => 40 + (n / N) * 590, Y = (v) => 240 - ((v - ymin) / (ymax - ymin)) * 220;
     line(svg, 40, 240, 630, 240, GR); line(svg, 40, 20, 40, 240, GR);
-    text(svg, 36, 24, ymax.toLocaleString(), "end"); text(svg, 36, 244, "0", "end"); text(svg, 630, 256, `n = ${N}`, "end");
-    if (st.k !== "Fib") { const r = st.k === "Q" ? 0.5 : st.k === "H" ? 0.6823278 : 0.6180340; line(svg, X(0), Y(0), X(N), Y(r * N), "#bbb", "4 4"); }
+    const fmt = (v) => Math.abs(v) >= 100 ? Math.round(v).toLocaleString() : (+v.toFixed(2)).toString();
+    text(svg, 36, 24, fmt(ymax), "end"); text(svg, 36, 244, fmt(ymin), "end"); text(svg, 630, 256, `n = ${N}`, "end");
+    if (dev) { if (ymin < 0 && ymax > 0) line(svg, X(0), Y(0), X(N), Y(0), "#bbb", "4 4"); text(svg, 46, 14, `${st.k === "FM" ? "F(n), M(n)" : D.label + "(n)"} − ${r === 0.5 ? "n/2" : (r.toFixed(4) + "·n")}`, "start"); }
+    else line(svg, X(0), Y(0), X(N), Y(r * N), "#bbb", "4 4");
     for (const [a, c] of series) {
-      const step = Math.max(1, Math.floor(N / 1200));
+      const step = Math.max(1, Math.floor(N / (dev ? 8000 : 1200)));
       let d = "";
-      for (let n = 0; n <= N; n += step) d += (n ? "L" : "M") + X(n).toFixed(1) + "," + Y(a[n] ?? 0).toFixed(1);
-      const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); p.setAttribute("fill", "none"); p.setAttribute("stroke", c); p.setAttribute("stroke-width", st.k === "Q" && N > 2000 ? .5 : 1.4); svg.appendChild(p);
+      // deviations jump up and down every step, so draw them as dots rather than a joined line
+      for (let n = 0; n <= N; n += step) d += (dev ? "M" : (n ? "L" : "M")) + X(n).toFixed(1) + "," + Y(val(a, n)).toFixed(1) + (dev ? "h0.01" : "");
+      const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); p.setAttribute("fill", "none"); p.setAttribute("stroke", c); p.setAttribute("stroke-width", dev ? (N > 5000 ? 1.1 : N > 1500 ? 1.6 : 2.6) : st.k === "Q" && N > 2000 ? .5 : 1.4); if (dev) p.setAttribute("stroke-linecap", "round"); svg.appendChild(p);
     }
     terms.textContent = series.map(([a, , name]) => `${name}: ` + a.slice(st.k === "Q" ? 1 : 0, 31).join(", ") + ", …").join("\n");
+  }
+  function drawFib(N, dev) {
+    const phi = (1 + Math.sqrt(5)) / 2, L = Math.log10;
+    svg.innerHTML = "";
+    const pts = [];
+    if (dev && st.Nf > 40) text(svg, 630, 244, "(capped at n = 40)", "end");
+    if (!dev) for (let n = 1; n <= N; n++) pts.push([n, L(S.Fib[n]), C1]);
+    else for (let n = 1; n <= N; n++) { const e = S.Fib[n + 1] / S.Fib[n] - phi; if (e !== 0) pts.push([n, L(Math.abs(e)), e > 0 ? C1 : C2]); }
+    let ymin = Math.min(...pts.map((p) => p[1])), ymax = Math.max(...pts.map((p) => p[1]));
+    ymin = Math.floor(ymin); ymax = Math.ceil(ymax); if (ymax === ymin) ymax++;
+    const X = (n) => 40 + (n / N) * 590, Y = (v) => 240 - ((v - ymin) / (ymax - ymin)) * 220;
+    line(svg, 40, 240, 630, 240, GR); line(svg, 40, 20, 40, 240, GR);
+    const every = Math.max(1, Math.ceil((ymax - ymin) / 6));
+    for (let k = ymin; k <= ymax; k += every) { line(svg, 40, Y(k), 630, Y(k), "#eee"); text(svg, 36, Y(k) + 4, `10^${k}`, "end"); }
+    text(svg, 630, 256, `n = ${N}`, "end");
+    text(svg, 46, 14, dev ? "|F(n+1)/F(n) − φ|, log scale" : "F(n), log scale", "start");
+    if (!dev) line(svg, X(1), Y(L(phi) - L(Math.sqrt(5))), X(N), Y(N * L(phi) - L(Math.sqrt(5))), "#bbb", "4 4");
+    else { const tv = (n) => L(Math.sqrt(5)) - 2 * n * L(phi), nEnd = Math.min(N, (L(Math.sqrt(5)) - ymin) / (2 * L(phi))); line(svg, X(1), Y(tv(1)), X(nEnd), Y(tv(nEnd)), "#bbb", "4 4"); }   // √5·φ^(−2n)
+    if (!dev) { let d = ""; pts.forEach(([n, v], i) => (d += (i ? "L" : "M") + X(n).toFixed(1) + "," + Y(v).toFixed(1))); const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); p.setAttribute("fill", "none"); p.setAttribute("stroke", C1); p.setAttribute("stroke-width", 1.4); svg.appendChild(p); }
+    for (const [n, v, c] of pts) { const ci = document.createElementNS(NS, "circle"); ci.setAttribute("cx", X(n)); ci.setAttribute("cy", Y(v)); ci.setAttribute("r", N > 50 ? 2 : 3); ci.setAttribute("fill", c); svg.appendChild(ci); }
   }
   draw1();
 

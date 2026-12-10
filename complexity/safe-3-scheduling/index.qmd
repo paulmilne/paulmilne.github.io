@@ -1,0 +1,248 @@
+---
+title: "Scaled Agile, Formally 3: WSJF Is Smith's Rule, and Graham's Anomalies Ride the Train"
+subtitle: "For a single team, ranking work by WSJF is Smith's 1956 rule and provably optimal. An Agile Release Train has several teams and dependencies between them, and there WSJF becomes greedy list scheduling. Graham's anomalies return: removing a dependency or splitting a feature can make the plan later and more costly. A rule that ranks a feature by the value waiting behind it does better"
+description: "Weighted Shortest Job First orders work by cost of delay divided by duration. For one machine with no precedence constraints that is Smith's rule, which minimises total weighted completion time, the total cost of delay. An ART breaks both assumptions. With parallel teams the problem is NP-hard but WSJF stays within (1+√2)/2 of optimal (Kawaguchi and Kyan); with dependencies it is greedy list scheduling and inherits Graham's anomalies. The post gives Graham's nine-task example WSJF weights and finds that cost of delay and finish date disagree: adding a team makes the programme finish three weeks later but lowers the cost of delay. Experiments on 4,000 random ARTs measure how often apparent improvements make plans worse under WSJF, critical-path-first and a 'chain WSJF' rule in the spirit of Sidney's decomposition, and compare each rule with the best greedy plan."
+image: fig_anomalies.png
+author: "Paul Milne"
+date: "2026-12-04"
+categories: [complexity, computer science, agile, programme delivery, scheduling]
+resources:
+  - wsjf.js
+format:
+  html:
+    toc: true
+publish: true
+series: safe
+---
+
+
+```{=html}
+<style>
+.ws-wrap { display: flex; flex-direction: column; gap: .55rem; margin: 1rem 0; max-width: 760px; }
+.ws-ctl { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; align-items: center; font-size: .85rem; }
+.ws-lab { display: flex; flex-direction: column; gap: .1rem; min-width: 9rem; } .ws-lab input { width: 100%; }
+.ws-chk { display: inline-flex; gap: .25rem; align-items: center; white-space: nowrap; }
+.ws-dl { font-weight: 600; }
+.ws-sel { font-size: .85rem; padding: .1rem .2rem; }
+.ws-btn { font-size: .8rem; padding: .2rem .55rem; border: 1px solid #1f5fa8; border-radius: 5px; background: #fff; color: #1f5fa8; cursor: pointer; }
+.ws-canvas { display: block; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+.ws-info { font-size: .85rem; }
+.ws-tab table { font-size: .85rem; border-collapse: collapse; } .ws-tab td, .ws-tab th { padding: .15rem .7rem; border-bottom: 1px solid #eee; text-align: left; }
+.ws-tab tr.ws-on td { font-weight: 600; color: #1f5fa8; }
+</style>
+```
+
+
+[Part 1](../safe-1-knapsack/index.qmd) chose what an Agile Release Train commits to, and [part 2](../safe-2-partitioning/index.qmd)
+chose who owns what. This part is about order: once the work is committed and the teams are drawn, in what order should they do it?
+SAFe's answer is again **Weighted Shortest Job First**, and here the connection to classical scheduling theory is exact.
+
+The [architecture post](../architecture-np-hard/index.qmd) showed Graham's anomalies: with greedy list scheduling, adding a team,
+shortening every task or removing dependencies can each make a programme finish later. This post shows that WSJF is a greedy list
+scheduler on an ART, and measures what that means.
+
+## One team: WSJF is optimal
+
+Write $p_j$ for the duration of feature $j$, $w_j$ for its cost of delay per week, and $C_j$ for the week it is completed. The cost of
+delay a plan incurs is the total weighted completion time
+
+$$
+\sum_j w_j C_j .
+$$
+
+For one team working through features one at a time, W. E. Smith proved in 1956 that this is minimised by doing features in decreasing order
+of $w_j / p_j$. The proof is an exchange argument. Take two adjacent features $i$ then $j$ in any plan. Swapping them changes nothing for
+any other feature, and changes the cost by $w_i p_j - w_j p_i$. So the swap helps exactly when $w_j / p_j > w_i / p_i$, and a plan is optimal
+when no adjacent pair can be improved, that is, when it is in ratio order.
+
+The ratio $w_j / p_j$ is cost of delay divided by duration, which is WSJF. **For one team with no dependencies, WSJF is Smith's rule, and it
+is optimal.** SAFe's diagram of the shaded area of cost of delay under different orderings is this argument drawn as a picture. As a check,
+the code for this post compared WSJF against every possible order on 200 random seven-feature backlogs; nothing beat it.
+
+## Several teams: still close
+
+An ART has several teams working in parallel. Without dependencies between features, minimising total cost of delay on parallel
+teams is already NP-hard (Bruno, Coffman and Sethi, 1974), but WSJF holds up well. Assigning each feature, in WSJF order, to whichever
+team is free first never costs more than $(1+\sqrt{2})/2 \approx 1.207$ times the optimum, and Kawaguchi and Kyan showed in 1986 that this
+bound cannot be improved.
+
+Typical cases are much better than the bound. On 150 random backlogs of nine features on three teams, solved exactly by trying every
+assignment of features to teams, WSJF was 1.2% above the optimum on average and 5.0% above it at worst.
+
+## Dependencies: WSJF becomes list scheduling
+
+The trouble starts with dependencies. A feature that needs another team's work cannot start until that work is done, and the ART planning
+board is a map of these **precedence constraints**. With precedence, even one team is hard: minimising total weighted completion time on a
+single machine with precedence constraints is NP-hard (Lenstra and Rinnooy Kan, 1978).
+
+In practice an ART plans greedily. When a team becomes free, it takes the highest-WSJF feature whose predecessors are all done. That is
+exactly Graham's **list scheduling**, with WSJF supplying the priority list. Everything Graham proved about list scheduling applies, including
+the anomalies.
+
+### Graham's example with cost of delay
+
+Graham's example has nine work packages, T1 to T9, with T9 waiting for T1 and T5 to T8 waiting for T4. To make it an ART backlog I gave the
+packages costs of delay chosen so that WSJF reproduces Graham's priority list exactly: $w_j / p_j = 9, 8, \dots, 1$ for T1 to T9. Then I made
+Graham's three changes and measured both the finish date and the total cost of delay.
+
+![Graham's example with WSJF priorities. Adding a fourth team, shortening every feature by a week, or removing two dependencies each makes the plan finish later (weeks 15, 13 and 16 against 12). The total cost of delay goes down in all three cases.](fig_graham_wsjf.png)
+
+| change | WSJF: finish week | WSJF: cost of delay | critical path first: finish week | critical path first: cost of delay |
+|---|---|---|---|---|
+| base: 3 teams | 12 | 825 | 12 | 829 |
+| add a fourth team | **15** | 644 | 12 | 641 |
+| every feature a week shorter | **13** | 529 | 10 | 568 |
+| remove T4→T5 and T4→T6 | **16** | 741 | 12 | **893** |
+
+This is the first result of the post, and it is not quite what the bridge from the architecture post predicted. **The anomalies in
+Graham's example are anomalies in the finish date, not in the cost of delay.** WSJF optimises cost of delay, and by that measure each
+change helped: the extra team delivered the valuable early features sooner, even though the last feature, T9, slipped three weeks.
+Critical path first, the rule that removed every anomaly in the architecture post, keeps the finish date at or below 12 weeks, but it pays
+for that in cost of delay, and removing the two dependencies raised its cost from 829 to 893.
+
+The two objectives disagree, and each rule is anomalous in the objective it does not target. For an ART with a fixed release date, the
+finish date is what matters; for a stream of independently valuable features, cost of delay is. WSJF is the right rule only for the second.
+
+The disagreement goes further. Trying all 362,880 priority orders for the base case, the plan with the lowest cost of delay costs 744,
+against 825 for WSJF, and it finishes in week 15, three weeks after the WSJF plan. The cheapest plan delivers the valuable early
+features first and lets the long, low-value T9 finish late. Chain WSJF, introduced below, gets most of the way there (758, also week 15).
+Minimising cost of delay and protecting the end date are different goals, and here they pull in opposite directions.
+
+Try it. Change the number of teams, the priority rule, the dependencies, shorten every feature or split one in two, and compare the three
+rules in the table underneath. The button tries every priority order and keeps the one with the lowest cost of delay.
+
+```{ojs}
+//| echo: false
+wsjfView = {
+  const host = htl.html`<div></div>`;
+  const mod = await import(new URL("wsjf.js", document.baseURI).href);
+  mod.mountWsjf(host);
+  return host;
+}
+```
+
+## How often do improvements make things worse?
+
+Graham's example is constructed. To see how often anomalies occur in ordinary backlogs, I generated 4,000 random ARTs of ten features on two
+teams. Durations and costs of delay were drawn from SAFe's scales (durations 1, 2, 3, 5, 8, 13 weeks, costs of delay 1 to 20) and dependencies
+at random, each earlier feature being a predecessor of each later one with probability 0.18. To each ART I applied four changes that a
+programme would expect to help:
+
+- **add a team** (two to three);
+- **shorten every feature** by a week;
+- **remove one dependency**, chosen at random;
+- **split one feature** into two halves, the second depending on the first, each carrying half the cost of delay, with any successors now
+  waiting for the second half. This is SAFe's own advice, and part 1 showed it helps the commitment decision.
+
+I planned each ART before and after the change with three priority rules:
+
+- **WSJF**: cost of delay divided by duration;
+- **critical path first**: the length of the longest chain of work from the feature to the end of the plan;
+- **chain WSJF**: the cost of delay of the feature and everything that waits on it, divided by their total duration,
+  $\left(w_j + \sum_{d \in D(j)} w_d\right) / \left(p_j + \sum_{d \in D(j)} p_d\right)$, where $D(j)$ is the set of features that depend on $j$ directly
+  or indirectly. A feature that blocks valuable work inherits some of that value.
+
+Chain WSJF is in the spirit of Sidney's decomposition for one machine with precedence, which orders work by the best ratio of cost of
+delay to duration over sets of features that can be done first, and whose optimal plans are exactly those his decomposition generates.
+It is not Sidney's algorithm, which is more involved, but it captures the idea that a feature's priority should reflect the value it unlocks. Sidney's
+decomposition also underlies the best known guarantees for the one-team problem: Correa and Schulz showed that almost every known
+2-approximation for it is consistent with the decomposition.
+
+![How often each change made the plan worse, out of 4,000 random ARTs. Adding a team or shortening features almost never hurts. Removing a dependency raised the cost of delay of the WSJF plan in 8% of ARTs and made it finish later in 14%. Splitting a feature made WSJF plans worse in 3 to 4% of cases. Critical path first protects the finish date at a large cost in cost of delay.](fig_anomalies.png)
+
+| rule | change | cost of delay rises | finishes later | worst cost increase |
+|---|---|---|---|---|
+| WSJF | add a team | 0.05% | 0.03% | ×1.05 |
+| WSJF | shorten every feature | 0.1% | 0.5% | ×1.08 |
+| WSJF | remove a dependency | 8.3% | 14.3% | ×1.35 |
+| WSJF | split a feature | 3.4% | 3.9% | ×1.38 |
+| critical path first | remove a dependency | 31.2% | 3.0% | ×2.12 |
+| critical path first | split a feature | 7.9% | 2.5% | ×1.14 |
+| chain WSJF | remove a dependency | 10.8% | 17.9% | ×1.17 |
+| chain WSJF | split a feature | 1.0% | 1.8% | ×1.06 |
+
+Four findings:
+
+- **Adding teams and shortening work are safe in practice.** Graham's first two anomalies exist, but in random ARTs they are rare and small.
+- **Removing a dependency is the dangerous improvement.** It makes more work ready earlier, a lower-value feature takes a team, and the feature
+  that matters waits. In one ART in seven, the WSJF plan finished later after a dependency was removed. This is the change that part 2
+  recommends, so a reorganisation that removes dependencies should be followed by replanning, not assumed to help.
+- **Splitting a feature sometimes hurts.** The same advice that makes WSJF near-optimal for the commitment decision makes the WSJF schedule worse in
+  about one case in thirty, by up to 38%.
+- **Critical path first is the wrong fix for cost of delay.** It protects the finish date but raised the cost of delay in almost a third of cases
+  when a dependency was removed. Chain WSJF has the fewest anomalies from splitting and small worst cases throughout.
+
+## How good is each rule?
+
+Anomalies measure sensitivity, not quality. To compare quality I took 120 random ARTs of seven features and found, for two and three teams, the
+best plan that any priority list produces, by trying all 5,040 orders. This is the best greedy plan, not necessarily the true optimum, which
+may keep a team idle on purpose, but it is a fair yardstick for rules that are all greedy.
+
+| rule | 2 teams: mean above best | 2 teams: worst | 3 teams: mean above best | 3 teams: worst | finds the best greedy plan |
+|---|---|---|---|---|---|
+| WSJF | 3.8% | 35% | 1.9% | 17% | 38% / 56% |
+| critical path first | 42% | 230% | 15% | 118% | 5% / 26% |
+| chain WSJF | 2.3% | 15% | 1.1% | 17% | 42% / 62% |
+
+WSJF is good on average and occasionally poor. Chain WSJF is better on average and much better in the worst case for two teams, for one extra pass
+over the dependency graph. Critical path first, judged by cost of delay, is poor, which is consistent with Graham's example: it is a rule for finish
+dates.
+
+## The bridge, stated carefully
+
+The bridge from the architecture post holds, with one correction:
+
+1. For one team, WSJF is Smith's rule and optimal for total cost of delay.
+2. For several teams without dependencies it is NP-hard to be optimal, and WSJF stays within 21%, typically within 1 to 2%.
+3. With dependencies, WSJF is greedy list scheduling, and Graham's anomalies apply.
+4. The correction: Graham's anomalies are about the finish date. Under WSJF, cost of delay and finish date can move in opposite directions, and
+   the anomalies that matter in practice come from removing dependencies and splitting features, not from adding teams.
+
+## Where the argument is weak
+
+- **Durations are uncertain.** All of this assumes known durations. With uncertain ones, a plan is a policy, revised each iteration, and the
+  architecture post showed that planning under uncertainty climbs above NP. SAFe's iteration cadence is a practical answer to that.
+- **The greedy plan never waits.** List scheduling never leaves a team idle while work is ready. Real teams can choose to wait, or to swarm on one
+  feature, which removes some anomalies.
+- **Teams are not identical.** A feature can usually only be done by the team that owns the capability, which is a much more constrained problem than
+  identical parallel machines, and part 2's partition decides it.
+- **Cost of delay is not linear.** Smith's rule assumes cost accrues at a constant rate. Time criticality in SAFe often means a deadline, after which
+  value falls off a cliff, and that is a different objective with different rules.
+
+## What follows for practice
+
+- For a single team's backlog, WSJF is the right rule. Spend the effort on estimating cost of delay, as part 1 concluded.
+- For an ART with dependencies, compute chain WSJF for any feature that others wait on. It is one pass over the planning board and removes the worst
+  cases.
+- Decide which objective the PI serves. If it is a release date, plan on the critical path; if it is a flow of value, plan on cost of delay; and do not
+  expect one rule to do both.
+- Replan after removing a dependency or splitting a feature, and compare the plans. These are the changes that most often make a greedy plan worse.
+
+## Summary of the series
+
+| SAFe decision | formal problem | SAFe heuristic | how good it is |
+|---|---|---|---|
+| what to commit | 0/1 knapsack | WSJF order | within one feature's value of optimal; exact optimum cheap at PI scale |
+| who owns what | balanced graph partitioning | organise around value | inapproximable in theory; local search recovers good structure in practice |
+| in what order | scheduling with precedence on parallel teams | WSJF order | optimal for one team; within 21% without dependencies; anomalous with them |
+
+Each heuristic is a sensible greedy rule for a hard problem, good on typical cases and poor on identifiable bad ones: a large feature in
+knapsack, a layer-aligned team structure in partitioning, and removed dependencies or split features in scheduling. The three problems are
+linked. Splitting helps commitment and can hurt scheduling; a good partition removes the precedence constraints that cause scheduling anomalies.
+And in all three, the estimates matter more than the algorithm. [Part 4](../safe-4-transformation/index.qmd) puts the three together in a simulated enterprise transformation and measures what each recommendation is worth.
+
+*Code: [`src/safe_complexity`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/safe_complexity): `schedule.py` (list scheduling,
+the three rules, Graham's example with costs of delay, the anomaly and quality experiments), `figs.py` and `t_wsjf.mjs` (a check that the
+interactive matches the Python). The interactive is `wsjf.js` in this post's folder.*
+
+## References
+
+- Scaled Agile, Inc., "Weighted Shortest Job First", *SAFe Framework*, [framework.scaledagile.com/wsjf](https://framework.scaledagile.com/wsjf/).
+- W. E. Smith, "Various optimizers for single-stage production", *Naval Research Logistics Quarterly* 3, 59 (1956), [doi:10.1002/nav.3800030106](https://doi.org/10.1002/nav.3800030106).
+- J. Bruno, E. G. Coffman and R. Sethi, "Scheduling independent tasks to reduce mean finishing time", *Communications of the ACM* 17, 382 (1974), [doi:10.1145/361011.361064](https://doi.org/10.1145/361011.361064).
+- T. Kawaguchi and S. Kyan, "Worst case bound of an LRF schedule for the mean weighted flow-time problem", *SIAM Journal on Computing* 15, 1119 (1986), [doi:10.1137/0215081](https://doi.org/10.1137/0215081).
+- J. K. Lenstra and A. H. G. Rinnooy Kan, "Complexity of scheduling under precedence constraints", *Operations Research* 26, 22 (1978), [doi:10.1287/opre.26.1.22](https://doi.org/10.1287/opre.26.1.22).
+- J. B. Sidney, "Decomposition algorithms for single-machine sequencing with precedence relations and deferral costs", *Operations Research* 23, 283 (1975), [doi:10.1287/opre.23.2.283](https://doi.org/10.1287/opre.23.2.283).
+- J. R. Correa and A. S. Schulz, "Single-machine scheduling with precedence constraints", *Mathematics of Operations Research* 30, 1005 (2005), [doi:10.1287/moor.1050.0158](https://doi.org/10.1287/moor.1050.0158).
+- R. L. Graham, "Bounds for certain multiprocessing anomalies", *Bell System Technical Journal* 45, 1563 (1966), [doi:10.1002/j.1538-7305.1966.tb01709.x](https://doi.org/10.1002/j.1538-7305.1966.tb01709.x); "Bounds on multiprocessing timing anomalies", *SIAM Journal on Applied Mathematics* 17, 416 (1969), [doi:10.1137/0117039](https://doi.org/10.1137/0117039).
+- P. Milne, "Is architecture NP-hard?" (2026), [paulmilne.github.io/complexity/architecture-np-hard](https://paulmilne.github.io/complexity/architecture-np-hard/).

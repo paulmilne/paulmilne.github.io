@@ -13,9 +13,9 @@ export function mount(host) {
 
   const ctl = el("div", "display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:.35rem 1rem;font-size:.82rem;margin-bottom:.45rem");
   box.appendChild(ctl);
-  const P = { n: 300, evap: 0.985, follow: 0.8 };
-  const sN = slider(50, 600, 10, P.n), sE = slider(0.95, 0.998, 0.001, P.evap), sF = slider(0, 1, 0.05, P.follow);
-  const lN = lab(ctl, "", sN), lE = lab(ctl, "", sE), lF = lab(ctl, "", sF);
+  const P = { n: 300, evap: 0.985, follow: 0.8, speed: 30 };
+  const sN = slider(50, 600, 10, P.n), sE = slider(0.95, 0.998, 0.001, P.evap), sF = slider(0, 1, 0.05, P.follow), sS = slider(5, 200, 5, P.speed);
+  const lN = lab(ctl, "", sN), lE = lab(ctl, "", sE), lF = lab(ctl, "", sF), lS = lab(ctl, "", sS);
   const row = el("div", "display:flex;gap:.35rem;flex-wrap:wrap;align-items:center;margin-bottom:.4rem"); box.appendChild(row);
   let view = "both";
   const views = [["ants", "Ant level"], ["both", "Both"], ["trails", "Colony level"]].map(([k, t]) => {
@@ -27,6 +27,18 @@ export function mount(host) {
   const moveFood = btn("Move the near food", () => { foods[0].x = foods[0].x < 60 ? 92 : 28; foods[0].y = foods[0].y < 40 ? 62 : 16; foods[0].left = 400; });
   row.append(el("span", "width:.6rem"), pause, reset, moveFood);
 
+  // colour key
+  const key = el("div", "display:flex;flex-wrap:wrap;gap:.25rem 1rem;font-size:.78rem;color:#444;margin-bottom:.35rem;align-items:center");
+  const sw = (css, t) => { const w = el("span", "display:inline-flex;align-items:center;gap:.3rem"); w.append(el("span", css), document.createTextNode(t)); return w; };
+  key.append(
+    sw("width:12px;height:12px;border-radius:50%;background:#5a4632", "nest"),
+    sw(`width:12px;height:12px;border-radius:50%;background:${C2}`, "food source A"),
+    sw(`width:12px;height:12px;border-radius:50%;background:${C3}`, "food source B (size = food left)"),
+    sw("width:5px;height:5px;background:#222", "ant searching"),
+    sw(`width:5px;height:5px;background:${C2};box-shadow:7px 0 0 ${C3};margin-right:7px`, "ant carrying food home (colour of its source)"),
+    sw("width:22px;height:10px;border-radius:2px;background:linear-gradient(90deg,#fbfaf6,rgb(51,130,186))", "scent leading to food"),
+    sw("width:22px;height:10px;border-radius:2px;background:linear-gradient(90deg,#fbfaf6,rgb(231,210,126))", "scent leading home"));
+  box.appendChild(key);
   const cv = document.createElement("canvas"); cv.width = W * 6; cv.height = H * 6;
   cv.style.cssText = "width:100%;display:block;border-radius:6px;background:#fbfaf6";
   box.appendChild(cv);
@@ -86,7 +98,7 @@ export function mount(host) {
     if (view !== "trails") {
       for (let i = 0; i < P.n; i++) { const a = ants[i]; g.fillStyle = a.has < 0 ? "#222" : foods[a.has].c; g.fillRect(a.x * S - 1.5, a.y * S - 1.5, 3, 3); }
     }
-    stats.innerHTML = `${P.n} ants · food brought home: <b style="color:${C2}">${carried[0]}</b> from the orange source, <b style="color:${C3}">${carried[1]}</b> from the green · time ${t}`;
+    stats.innerHTML = `${P.n} ants · food brought home: <b style="color:${C2}">${carried[0]}</b> from source A, <b style="color:${C3}">${carried[1]}</b> from source B · time ${t}`;
     // colony-level rates
     hist.innerHTML = "";
     if (rate.length > 2) {
@@ -96,12 +108,23 @@ export function mount(host) {
         let d = ""; r.forEach((v, i) => { d += (i ? "L" : "M") + (10 + i * 5.5) + "," + (80 - 70 * v[k] / m); });
         const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); p.setAttribute("fill", "none"); p.setAttribute("stroke", k ? C3 : C2); p.setAttribute("stroke-width", 2); hist.appendChild(p);
       });
-      const tx = document.createElementNS(NS, "text"); tx.setAttribute("x", 12); tx.setAttribute("y", 10); tx.setAttribute("font-size", 10); tx.setAttribute("fill", "#777"); tx.textContent = "food brought in per 20 steps, by source"; hist.appendChild(tx);
+      const tx = document.createElementNS(NS, "text"); tx.setAttribute("x", 12); tx.setAttribute("y", 10); tx.setAttribute("font-size", 10); tx.setAttribute("fill", "#777"); tx.textContent = "colony level: food brought in per 20 steps, orange = source A, green = source B"; hist.appendChild(tx);
     }
   }
-  function loop() { if (!running) return; for (let k = 0; k < 3; k++) step(); draw(); requestAnimationFrame(loop); }
-  function sync() { lN.textContent = `Ants: ${P.n}`; lE.textContent = `Scent kept each step: ${(P.evap * 100).toFixed(1)}%`; lF.textContent = `Chance an ant follows scent: ${Math.round(P.follow * 100)}%`; }
-  sN.oninput = () => { P.n = +sN.value; sync(); }; sE.oninput = () => { P.evap = +sE.value; sync(); }; sF.oninput = () => { P.follow = +sF.value; sync(); };
+  // time-based, so the speed is the same on 60 Hz and 120 Hz screens
+  let last = 0, debt = 0;
+  function loop(now) {
+    if (!running) { last = 0; return; }
+    if (now !== undefined) {
+      if (last) debt += Math.min(0.25, (now - last) / 1000) * P.speed;
+      last = now;
+      let k = 0; while (debt >= 1 && k < 20) { step(); debt -= 1; k++; }
+      draw();
+    }
+    requestAnimationFrame(loop);
+  }
+  function sync() { lN.textContent = `Ants: ${P.n}`; lE.textContent = `Scent kept each step: ${(P.evap * 100).toFixed(1)}%`; lF.textContent = `Chance an ant follows scent: ${Math.round(P.follow * 100)}%`; lS.textContent = `Speed: ${P.speed} steps a second`; }
+  sN.oninput = () => { P.n = +sN.value; sync(); }; sE.oninput = () => { P.evap = +sE.value; sync(); }; sF.oninput = () => { P.follow = +sF.value; sync(); }; sS.oninput = () => { P.speed = +sS.value; sync(); };
   sync(); init();
   host.__step = (k) => { for (let i = 0; i < k; i++) step(); draw(); return carried; };
   loop();

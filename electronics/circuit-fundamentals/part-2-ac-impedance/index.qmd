@@ -1,0 +1,456 @@
+---
+title: "Circuit Fundamentals, Part 2: Reactance, Impedance and Resonance"
+subtitle: "Sinusoids as rotating complex numbers, and how that turns every differential equation in a linear circuit into algebra"
+description: "The second part of a three-part series on the passive circuit. Phasors and why the derivative becomes jω, reactance, impedance, admittance, conductance and susceptance, series–parallel conversion, real, reactive and complex power and the link between reactive power and stored energy, series and parallel resonance and the meanings of Q, coupled coils, reflected impedance and double-tuned transformers, and the Maxwell–Wien, Hay, Schering and Wien bridges. Checked against ngspice, with an interactive RLC explorer."
+author: "Paul Milne"
+date: "2026-12-05"
+categories: [electronics, circuit-theory, circuit-fundamentals, resonance, spice]
+image: p2_acbridges.png
+bibliography: references.bib
+resources:
+  - rlc_ac.csv
+  - ac_bridges.csv
+format:
+  html:
+    toc: true
+    page-layout: article
+execute:
+  echo: false
+---
+
+```{=html}
+<style>
+span.math.display { display: block; overflow-x: auto; max-width: 100%; }
+.cf-panel { border: 1px solid var(--bs-border-color, #ddd); border-radius: 8px; padding: .6rem .8rem; margin: .75rem 0; background: var(--bs-body-bg, #fff); }
+.cf-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .4rem 1rem; font-variant-numeric: tabular-nums; margin: .4rem 0; }
+.cf-kpis .k { font-size: .76rem; opacity: .7; }
+.cf-kpis .v { font-size: 1.1rem; font-weight: 650; }
+.cf-kpis .s { font-size: .76rem; opacity: .7; }
+</style>
+```
+
+[Part 1](../part-1-dc-networks/) built DC circuit theory from two kinds of rule: element laws inside each component, and Kirchhoff's laws between them. With resistors only, the result was linear algebra. Capacitors and inductors bring derivatives into the element laws, so a general circuit is a set of linear differential equations. This part deals with the most important special case, where every source is a sinusoid at one frequency and the circuit has settled. In that case the derivatives disappear and the algebra of Part 1 comes back, with complex numbers in place of real ones. [Part 3](../part-3-time-frequency/) removes the restriction.
+
+## Phasors
+
+A linear, time-invariant circuit driven by $V_m\cos(\omega t + \phi)$ eventually responds with sinusoids at the same frequency $\omega$ everywhere. Only their amplitudes and phases differ. So each voltage and current can be written
+
+$$
+v(t) = \operatorname{Re}\!\left\{ \mathbf V e^{j\omega t} \right\}, \qquad \mathbf V = V_m e^{j\phi},
+$$
+
+where the complex number $\mathbf V$ is the **phasor**. It holds the amplitude and the phase; the factor $e^{j\omega t}$ is common to every quantity and can be left out. Engineers use $j$ for $\sqrt{-1}$ because $i$ is the current.
+
+The point of the representation is what happens to a derivative:
+
+$$
+\frac{d}{dt}\left(\mathbf V e^{j\omega t}\right) = j\omega\,\mathbf V e^{j\omega t}.
+$$
+
+Differentiation becomes multiplication by $j\omega$: scaling by $\omega$ and a quarter-turn advance in phase. Integration becomes division by $j\omega$. A set of linear differential equations with sinusoidal drive becomes a set of linear algebraic equations in complex numbers.
+
+The method arrived in electrical engineering in 1893. Arthur Kennelly's paper *Impedance* represented the apparent resistance of a circuit as a vector sum, in effect a complex number [@kennelly1893], and Charles Steinmetz presented *Complex quantities and their use in electrical engineering* at the International Electrical Congress in Chicago the same year. Steinmetz's book made the method standard, and it is still how AC circuits are taught [@steinmetz1897]. Feynman's chapter on AC circuits is a good short account [@feynman2].
+
+## Reactance and impedance
+
+Apply $d/dt \to j\omega$ to the element laws of Part 1:
+
+| Element | Time domain | Phasor law | Impedance $Z = \mathbf V/\mathbf I$ | Reactance $X$ |
+|---|---|---|---|---|
+| Resistor | $v = Ri$ | $\mathbf V = R\,\mathbf I$ | $R$ | $0$ |
+| Inductor | $v = L\,di/dt$ | $\mathbf V = j\omega L\,\mathbf I$ | $j\omega L$ | $X_L = \omega L$ |
+| Capacitor | $i = C\,dv/dt$ | $\mathbf I = j\omega C\,\mathbf V$ | $\dfrac{1}{j\omega C} = -\dfrac{j}{\omega C}$ | $X_C = -\dfrac{1}{\omega C}$ |
+
+: Element laws in phasor form. {#tbl-phasor}
+
+Every element now obeys a generalised Ohm's law, $\mathbf V = Z\mathbf I$. The **impedance** $Z$ is a complex number with units of ohms,
+
+$$
+Z = R + jX, \qquad |Z| = \sqrt{R^2 + X^2}, \qquad \theta = \operatorname{atan2}(X, R),
+$$
+
+whose real part is the **resistance** and imaginary part the **reactance** (@fig-triangle). Positive reactance is inductive: the voltage leads the current. Negative reactance is capacitive: the voltage lags. Some books quote capacitive reactance as the positive number $1/\omega C$ and subtract it; keeping the sign in $X$ makes series reactances simply add.
+
+![The impedance triangle. The phase angle θ is the angle by which the voltage leads the current.](p2_triangle.svg){#fig-triangle width=48% fig-alt="An Argand diagram with resistance R along the real axis, reactance X up the imaginary axis, and the impedance Z = R + jX as the hypotenuse at angle theta."}
+
+The reciprocal of impedance is the **admittance**, $Y = 1/Z = G + jB$, whose parts are the **conductance** $G$ and the **susceptance** $B$, measured in siemens:
+
+$$
+G = \frac{R}{R^2 + X^2}, \qquad B = -\frac{X}{R^2 + X^2}.
+$$
+
+Note that $G = 1/R$ only when $X = 0$. Impedances add in series and admittances add in parallel, which is the duality of Part 1 again.
+
+The words have a history. Oliver Heaviside coined *impedance* in 1886 and *admittance* in 1887, working with his operational calculus, in which the impedance of a circuit was a "resistance operator" in the differential operator $p = d/dt$ [@heaviside1892]. *Reactance* he took from elsewhere: in 1893 he wrote that it had lately been proposed in France and seemed a practical word [@heaviside1893].
+
+### Everything from Part 1 carries over
+
+Kirchhoff's laws are linear, so they hold for phasors exactly as they hold for instantaneous values. Nodal analysis becomes $\mathcal Y\mathbf e = \mathbf j$ with a complex admittance matrix; superposition, Thévenin and Norton hold with $Z_\text{th}$ in place of $R_\text{th}$; Tellegen's theorem holds for phasors. The one change is that the admittance matrix is complex symmetric, not Hermitian, so the positive-definiteness argument for a unique solution has to be replaced by a passivity argument. It still goes through unless the circuit contains a lossless subcircuit resonating at exactly the drive frequency.
+
+### Series and parallel equivalents
+
+At a single frequency, a resistance and reactance in series can be replaced by a resistance and reactance in parallel. Inverting $Z = R_s + jX_s$ and writing $Q = |X_s|/R_s$ gives
+
+$$
+R_p = R_s\left(1 + Q^2\right), \qquad X_p = X_s\left(1 + \frac{1}{Q^2}\right).
+$$ {#eq-sp}
+
+For $Q \gg 1$ the reactance is almost unchanged and the resistance is multiplied by $Q^2$. This is how the [crystal set post](../../radio-1-crystal-set/) turns a coil's small series loss into the large parallel resistance that a detector loads, and how the [NMR post](../../nmr-marginal-oscillator/) gets $R_p = Q_0\omega_0 L$ for its tank. The equivalence holds at one frequency only, because $Q$ depends on $\omega$.
+
+## Power
+
+With $v = V_m\cos\omega t$ and $i = I_m\cos(\omega t - \theta)$, the instantaneous power $p = vi$ has a constant part and a part at $2\omega$. The average is
+
+$$
+P = \tfrac12 V_m I_m \cos\theta = V_\text{rms} I_\text{rms}\cos\theta .
+$$
+
+Only the resistance dissipates power; the reactances take energy and give it back twice per cycle. In phasor terms (using RMS phasors) the **complex power** is
+
+$$
+S = \mathbf V\mathbf I^{*} = P + j\mathcal Q ,
+$$
+
+where $P$ is the **real power** in watts, $\mathcal Q$ the **reactive power** in volt-amperes reactive (var), $|S|$ the **apparent power** in volt-amperes, and $\cos\theta = P/|S|$ the **power factor**. (Reactive power is usually written $Q$; the calligraphic letter keeps it apart from the quality factor below.)
+
+Reactive power has a direct physical meaning. For any one-port, with $\bar W_m$ and $\bar W_e$ the time-averaged magnetic and electric energies stored inside,
+
+$$
+S = P + j\,2\omega\left(\bar W_m - \bar W_e\right).
+$$
+
+Reactive power measures the imbalance between the energy stored in the inductors and the energy stored in the capacitors. When the two are equal the reactive power is zero, the impedance is real, and the circuit is at **resonance**.
+
+With a source impedance $Z_\text{th}$, the load that takes the most power is the complex conjugate, $Z_L = Z_\text{th}^{*}$. Its reactance cancels the source's, and its resistance matches. This **conjugate match** is what an antenna tuner or a matching network sets out to achieve.
+
+## Resonance and Q
+
+@fig-rlc shows the two basic resonant circuits.
+
+![(a) Series RLC driven by a voltage source. (b) Parallel RLC driven by a current source. Each is the dual of the other.](p2_rlc.svg){#fig-rlc width=88% fig-alt="Two circuits: a voltage source in series with a resistor, inductor and capacitor; and a current source in parallel with a resistor, inductor and capacitor."}
+
+### Series resonance
+
+The series circuit has
+
+$$
+Z = R + j\left(\omega L - \frac{1}{\omega C}\right).
+$$
+
+The reactance is zero at the **resonant frequency** $\omega_0 = 1/\sqrt{LC}$, where $|Z|$ falls to its minimum, $R$, and the current is largest. The sharpness of the resonance is the **quality factor**
+
+$$
+Q = \frac{\omega_0 L}{R} = \frac{1}{\omega_0 C R} = \frac{1}{R}\sqrt{\frac{L}{C}} .
+$$
+
+The half-power points, where $|X| = R$ and the current has fallen by $\sqrt 2$, are at
+
+$$
+\omega_\pm = \pm\frac{R}{2L} + \sqrt{\frac{R^2}{4L^2} + \frac{1}{LC}}, \qquad \omega_+ - \omega_- = \frac{R}{L} = \frac{\omega_0}{Q}, \qquad \omega_+\omega_- = \omega_0^2 .
+$$
+
+So the bandwidth is exactly $\omega_0/Q$ for any $Q$, and the two half-power points are placed geometrically about $\omega_0$. At resonance the voltages across $L$ and $C$ are equal and opposite, and each is $Q$ times the source voltage. A series tuned circuit is a voltage magnifier.
+
+Normalised to $R$, the impedance depends only on $Q$ and $\omega/\omega_0$:
+
+$$
+\frac{|Z|}{R} = \sqrt{1 + Q^2\left(\frac{\omega}{\omega_0} - \frac{\omega_0}{\omega}\right)^2} \;\approx\; \sqrt{1 + \left(\frac{2Q\,\Delta\omega}{\omega_0}\right)^2},
+$$
+
+where the approximation holds close to resonance, with $\Delta\omega = \omega - \omega_0$. This **universal resonance curve** is the one used in the crystal set's player to model selectivity.
+
+@fig-rlcz shows the impedance of a series circuit with $R = 10$ Ω, $L = 100$ µH and $C = 1$ nF, from ngspice [@ngspice] and from the formula. It resonates at 503.3 kHz with $Q = 31.6$ and a bandwidth of 15.9 kHz.
+
+```{ojs}
+rlc = FileAttachment("rlc_ac.csv").csv({typed: true})
+f0s = 1 / (2 * Math.PI * Math.sqrt(100e-6 * 1e-9))
+zform = rlc.filter((d, i) => i % 12 === 0).map(d => {
+  const w = 2 * Math.PI * d.f_Hz, X = w * 100e-6 - 1 / (w * 1e-9);
+  return {f_Hz: d.f_Hz, absZ: Math.hypot(10, X), phase: Math.atan2(X, 10) * 180 / Math.PI};
+})
+```
+
+```{ojs}
+//| label: fig-rlcz
+//| fig-cap: "Impedance of the series RLC circuit: magnitude (top) and phase (bottom). Lines are ngspice; dots are R + j(ωL − 1/ωC). Below resonance the capacitor dominates and the phase is −90°; above it the inductor dominates and the phase is +90°. The dashed lines mark f₀ and the half-power points."
+html`<div>${[
+  Plot.plot({
+    width: 760, height: 230, marginLeft: 56, grid: true, style: {fontSize: "12px"},
+    x: {type: "log", label: null, ticks: [5e4, 1e5, 2e5, 5e5, 1e6, 2e6, 5e6], tickFormat: d => d >= 1e6 ? `${d / 1e6} MHz` : `${d / 1e3} kHz`},
+    y: {type: "log", label: "|Z| (Ω)"},
+    marks: [
+      Plot.ruleX([f0s, f0s * (Math.sqrt(1 + 1 / (4 * 1000)) - 1 / (2 * Math.sqrt(1000))), f0s * (Math.sqrt(1 + 1 / (4 * 1000)) + 1 / (2 * Math.sqrt(1000)))], {stroke: "#b07d00", strokeDasharray: "4,3"}),
+      Plot.line(rlc, {x: "f_Hz", y: "absZ", stroke: "#1d4e89", strokeWidth: 2}),
+      Plot.dot(zform, {x: "f_Hz", y: "absZ", fill: "#c1121f", r: 2.5})]
+  }),
+  Plot.plot({
+    width: 760, height: 200, marginLeft: 56, grid: true, style: {fontSize: "12px"},
+    x: {type: "log", label: "frequency", ticks: [5e4, 1e5, 2e5, 5e5, 1e6, 2e6, 5e6], tickFormat: d => d >= 1e6 ? `${d / 1e6} MHz` : `${d / 1e3} kHz`},
+    y: {label: "phase (°)", domain: [-95, 95], ticks: [-90, -45, 0, 45, 90]},
+    marks: [
+      Plot.ruleX([f0s], {stroke: "#b07d00", strokeDasharray: "4,3"}),
+      Plot.line(rlc, {x: "f_Hz", y: "phase_deg", stroke: "#1d4e89", strokeWidth: 2}),
+      Plot.dot(zform, {x: "f_Hz", y: "phase", fill: "#c1121f", r: 2.5})]
+  })
+]}</div>`
+```
+
+### Parallel resonance
+
+The parallel circuit is the dual. Its admittance is
+
+$$
+Y = \frac{1}{R} + j\left(\omega C - \frac{1}{\omega L}\right),
+$$
+
+which has the same resonant frequency. At resonance the impedance rises to its maximum, $R$, and
+
+$$
+Q = \frac{R}{\omega_0 L} = \omega_0 C R = R\sqrt{\frac{C}{L}} .
+$$
+
+The roles of $R$ are reversed: a series circuit has high $Q$ when $R$ is small, a parallel circuit when $R$ is large. At resonance the currents in $L$ and $C$ are each $Q$ times the source current and circulate between them, which is why the parallel circuit is called a **tank**. By @eq-sp, a coil of series resistance $r$ in a tank looks like a parallel resistance $Q^2 r$, so the two descriptions agree.
+
+The two tanks elsewhere on this blog are worked examples. The crystal set's 230 µH coil at 1 MHz has $\omega_0 L = 1445$ Ω, so a coil $Q$ of 150 corresponds to 217 kΩ in parallel. The NMR spectrometer's 0.8 µH coil at 20 MHz has $\omega_0 L = 100.5$ Ω, and its $R_p \approx 8$ kΩ means $Q_0 \approx 80$.
+
+### What Q means
+
+$Q$ appears in five places, and they are the same number for a lightly damped circuit:
+
+| Meaning | Expression |
+|---|---|
+| Energy | $Q = 2\pi W/E_\text{cycle} = \omega_0 W/P$, with $W$ the stored energy and $E_\text{cycle}$ the energy lost per cycle |
+| Bandwidth | $Q = \dfrac{\omega_0}{\Delta\omega_{-3\,\text{dB}}}$ |
+| Magnification | $\lvert V_L\rvert = \lvert V_C\rvert = Q\lvert V_s\rvert$ (series), $\lvert I_L\rvert = \lvert I_C\rvert = Q\lvert I_s\rvert$ (parallel) |
+| Reactance ratio | $Q = \lvert X\rvert/R$ (series), $Q = R/\lvert X\rvert$ (parallel), at $\omega_0$ |
+| Decay (Part 3) | the amplitude falls by $e^{-\pi}$ in $Q$ cycles; $Q = \omega_0\tau_A/2$ |
+
+: The meanings of Q. {#tbl-q}
+
+The energy definition is the general one. It applies to anything that resonates: a quartz crystal ($Q \sim 10^5$), a microwave cavity, a pendulum or a bell.
+
+### Explore the RLC circuit
+
+Choose a topology and set the components. The left plot shows the impedance (or admittance) as a locus in the complex plane as the frequency sweeps from $f_0/10$ to $10f_0$; the dot is the frequency on the last slider. The right plot shows the phasors at that frequency for a 1 V (series) or 1 A (parallel) drive.
+
+```{ojs}
+//| panel: input
+viewof topo = Inputs.radio(["series", "parallel"], {value: "series", label: "Topology"})
+viewof plane = Inputs.radio(["impedance Z", "admittance Y"], {value: "impedance Z", label: "Locus of"})
+viewof xR = Inputs.range([1, 100000], {value: 10, step: 0.1, transform: Math.log, label: "R (Ω)"})
+viewof xL = Inputs.range([1e-6, 0.1], {value: 100e-6, step: 1e-7, transform: Math.log, label: "L (H)"})
+viewof xC = Inputs.range([10e-12, 10e-6], {value: 1e-9, step: 1e-12, transform: Math.log, label: "C (F)"})
+viewof xF = Inputs.range([0.1, 10], {value: 1.02, step: 0.001, transform: Math.log, label: "f / f₀"})
+```
+
+```{ojs}
+engx = (x, unit) => {
+  const p = [[1e9, "G"], [1e6, "M"], [1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "µ"], [1e-9, "n"], [1e-12, "p"]];
+  const a = Math.abs(x);
+  if (a === 0 || !isFinite(x)) return `${x} ${unit}`;
+  for (const [s, n] of p) if (a >= s * 0.9995) return `${(x / s).toPrecision(3)} ${n}${unit}`;
+  return `${x.toPrecision(3)} ${unit}`;
+}
+cplx = {
+  const mul = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]];
+  const inv = a => { const d = a[0] ** 2 + a[1] ** 2; return [a[0] / d, -a[1] / d]; };
+  return {mul, inv};
+}
+rlcState = {
+  const w0 = 1 / Math.sqrt(xL * xC), f0 = w0 / (2 * Math.PI);
+  const series = topo === "series";
+  const Zat = w => series ? [xR, w * xL - 1 / (w * xC)] : cplx.inv([1 / xR, w * xC - 1 / (w * xL)]);
+  const Q = series ? Math.sqrt(xL / xC) / xR : xR * Math.sqrt(xC / xL);
+  const w = w0 * xF, Z = Zat(w), Y = cplx.inv(Z);
+  const locus = d3.range(0, 401).map(k => {
+    const ww = w0 * 10 ** (-1 + k / 200), z = Zat(ww), y = cplx.inv(z);
+    return {re: plane.startsWith("imp") ? z[0] : y[0], im: plane.startsWith("imp") ? z[1] : y[1]};
+  });
+  // phasors for 1 V (series) or 1 A (parallel) drive
+  let ph;
+  if (series) {
+    const I = cplx.inv(Z), VR = [I[0] * xR, I[1] * xR], VL = cplx.mul([0, w * xL], I), VC = cplx.mul([0, -1 / (w * xC)], I);
+    const p1 = VR, p2 = [VR[0] + VL[0], VR[1] + VL[1]], p3 = [p2[0] + VC[0], p2[1] + VC[1]];
+    ph = {unit: "V", ref: I, refName: "I", arrows: [
+      {x1: 0, y1: 0, x2: p1[0], y2: p1[1], name: "V_R"}, {x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1], name: "V_L"},
+      {x1: p2[0], y1: p2[1], x2: p3[0], y2: p3[1], name: "V_C"}, {x1: 0, y1: 0, x2: 1, y2: 0, name: "V_s"}]};
+  } else {
+    const V = Z, IR = [V[0] / xR, V[1] / xR], IL = cplx.mul([0, -1 / (w * xL)], V), IC = cplx.mul([0, w * xC], V);
+    const p1 = IR, p2 = [IR[0] + IL[0], IR[1] + IL[1]], p3 = [p2[0] + IC[0], p2[1] + IC[1]];
+    ph = {unit: "A", ref: V, refName: "V", arrows: [
+      {x1: 0, y1: 0, x2: p1[0], y2: p1[1], name: "I_R"}, {x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1], name: "I_L"},
+      {x1: p2[0], y1: p2[1], x2: p3[0], y2: p3[1], name: "I_C"}, {x1: 0, y1: 0, x2: 1, y2: 0, name: "I_s"}]};
+  }
+  const absZ = Math.hypot(...Z);
+  const S = series ? [Z[0] / absZ ** 2, Z[1] / absZ ** 2] : [Z[0], Z[1]];  // 1 V rms or 1 A rms drive
+  return {w0, f0, Q, f: f0 * xF, Z, Y, absZ, theta: Math.atan2(Z[1], Z[0]) * 180 / Math.PI, locus, ph, S, series,
+          bw: f0 / Q, cur: plane.startsWith("imp") ? {re: Z[0], im: Z[1]} : {re: Y[0], im: Y[1]}};
+}
+```
+
+```{ojs}
+{
+  const s = rlcState;
+  const ext = Math.max(...s.locus.map(d => Math.hypot(d.re, d.im)).filter(isFinite));
+  const base = (plane.startsWith("imp") ? (s.series ? 6 * xR : xR) : (s.series ? 1 / xR : 6 / xR)) * 1.15;
+  const lim = Math.min(ext * 1.05, Math.max(base, 1.25 * Math.hypot(s.cur.re, s.cur.im)));
+  const locusPlot = Plot.plot({
+    width: 330, height: 320, marginLeft: 56, grid: true, style: {fontSize: "11px"},
+    x: {label: plane.startsWith("imp") ? "R (Ω)" : "G (S)", domain: [-0.05 * lim, 1.05 * lim]},
+    y: {label: plane.startsWith("imp") ? "X (Ω)" : "B (S)", domain: [-lim * 0.55, lim * 0.55]},
+    marks: [Plot.ruleX([0], {stroke: "#999"}), Plot.ruleY([0], {stroke: "#999"}),
+      Plot.line(s.locus.filter(d => Math.abs(d.im) < lim * 3), {x: "re", y: "im", stroke: "#1d4e89", strokeWidth: 2, clip: true}),
+      Plot.dot([s.cur], {x: "re", y: "im", fill: "#c1121f", r: 5})]
+  });
+  const a = s.ph.arrows;
+  const m = Math.max(1e-12, ...a.flatMap(d => [Math.abs(d.x1), Math.abs(d.x2), Math.abs(d.y1), Math.abs(d.y2)])) * 1.1;
+  const phasorPlot = Plot.plot({
+    width: 330, height: 320, marginLeft: 46, grid: true, style: {fontSize: "11px"},
+    x: {label: `Re (${s.ph.unit})`, domain: [-m, m]}, y: {label: `Im (${s.ph.unit})`, domain: [-m, m]},
+    color: {domain: a.map(d => d.name), range: ["#c1121f", "#2a7a2a", "#1d4e89", "#666"], legend: true},
+    marks: [Plot.ruleX([0], {stroke: "#bbb"}), Plot.ruleY([0], {stroke: "#bbb"}),
+      Plot.arrow(a, {x1: "x1", y1: "y1", x2: "x2", y2: "y2", stroke: "name", strokeWidth: 2.2, headLength: 10})]
+  });
+  const k = (t, v, sub) => html`<div><div class="k">${t}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+  return html`<div class="cf-panel">
+    <div style="display:flex;flex-wrap:wrap;gap:.5rem;justify-content:space-around">${locusPlot}${phasorPlot}</div>
+    <div class="cf-kpis">
+      ${k("Resonance f₀", engx(s.f0, "Hz"), `Q = ${s.Q.toPrecision(3)}, bandwidth ${engx(s.bw, "Hz")}`)}
+      ${k("At f", engx(s.f, "Hz"), `f / f₀ = ${xF.toFixed(3)}`)}
+      ${k("Impedance", `${engx(s.absZ, "Ω")} ∠ ${s.theta.toFixed(1)}°`, `R = ${engx(s.Z[0], "Ω")}, X = ${engx(s.Z[1], "Ω")}`)}
+      ${k("Admittance", `${engx(Math.hypot(...s.Y), "S")}`, `G = ${engx(s.Y[0], "S")}, B = ${engx(s.Y[1], "S")}`)}
+      ${k(s.series ? "Power at 1 V rms" : "Power at 1 A rms", `P = ${engx(s.S[0], "W")}`, `reactive ${engx(s.S[1], "var")}, pf ${Math.cos(s.theta * Math.PI / 180).toFixed(3)}`)}
+    </div></div>`;
+}
+```
+
+Things to try:
+
+- **Sweep through resonance.** In series, drag $f/f_0$ from 0.5 to 2. The dot runs up the vertical line $R = 10$ Ω, crossing the real axis at $f_0$. The voltage phasors $V_L$ and $V_C$ are each about 32 V at resonance, from a 1 V source, and cancel.
+- **Switch to admittance.** The straight line becomes a circle through the origin. Inversion in the complex plane maps lines to circles, and the circle's diameter is $1/R$. Its top and bottom points are the half-power frequencies.
+- **Go parallel.** Choose parallel and set $R$ to 10 kΩ. The $Q$ is again 31.6: by @eq-sp, a 10 Ω series loss and a 10 kΩ parallel loss are the same tank at this $Q$. Now the impedance locus is the circle and the currents in $L$ and $C$ are 32 times the drive.
+- **Watch the reactive power.** It changes sign at $f_0$. Below resonance the series circuit is capacitive: more energy is stored in the capacitor than in the inductor, and the reactive power is negative. Above resonance it is inductive.
+
+## Coupled coils and transformers
+
+When the magnetic field of one coil links another (@fig-coupled), each coil's voltage depends on both currents:
+
+$$
+v_1 = L_1\frac{di_1}{dt} + M\frac{di_2}{dt}, \qquad v_2 = M\frac{di_1}{dt} + L_2\frac{di_2}{dt},
+$$
+
+with **mutual inductance** $M$. The dots mark the ends where the two windings' voltages are in phase. The stored energy, $\tfrac12 L_1 i_1^2 + M i_1 i_2 + \tfrac12 L_2 i_2^2$, cannot be negative for any currents, and that requires $M^2 \le L_1 L_2$. The **coupling coefficient** $k = M/\sqrt{L_1L_2}$ therefore lies between 0 and 1.
+
+![(a) Two coupled coils with mutual inductance M. (b) A transformer with a load on the secondary, seen from the primary as an impedance Z_in.](p2_coupled.svg){#fig-coupled width=80% fig-alt="Two coupled inductors with dot markings, currents i1 and i2 and voltages v1 and v2; and a transformer with load ZL on the secondary and an arrow showing the input impedance at the primary."}
+
+Load the secondary with $Z_L$ and solve the phasor equations. The primary sees
+
+$$
+Z_\text{in} = j\omega L_1 + \frac{\omega^2 M^2}{Z_L + j\omega L_2} .
+$$
+
+The second term is the **reflected impedance**. A resistive load reflects as a resistance in the primary, which is how a loaded secondary damps the primary's $Q$. In the limit of perfect coupling ($k = 1$) and large inductances, this becomes the **ideal transformer**: $\mathbf V_2/\mathbf V_1 = n$, $\mathbf I_2/\mathbf I_1 = -1/n$ for a turns ratio $n = N_2/N_1$, and
+
+$$
+Z_\text{in} = \frac{Z_L}{n^2} .
+$$
+
+A tap on a coil is the same thing with one winding, so a load across a fraction $n$ of a tank's turns appears across the whole tank multiplied by $1/n^2$. That is why the crystal set taps its detector part-way down the coil, and why the NMR oscillator's JFET connects to a tap.
+
+### Double-tuned transformers
+
+A superhet's IF transformers, such as those at 470 kHz in the [Cossor](../../cossor-501ac/), use two identical tuned circuits coupled by $M$. With $x = 2Q\,\Delta f/f_0$ the normalised detuning, the response of a pair of high-$Q$ tanks is proportional to
+
+$$
+\frac{kQ}{\sqrt{\left(1 + k^2Q^2 - x^2\right)^2 + 4x^2}} .
+$$
+
+The product $kQ$ decides the shape. Below **critical coupling**, $kQ = 1$, there is a single peak. At $kQ = 1$ the top is maximally flat. Above it the peak splits into two at $x = \pm\sqrt{k^2Q^2 - 1}$. A flat top with steep sides is closer to the ideal channel filter than a single tuned circuit can give, which is the reason for the double-tuned design. The [superhet post](../../radio-4-superhet/) shows where these transformers sit in a receiver.
+
+## AC bridges
+
+The Wheatstone bridge of Part 1 works with impedances. With $Z_1$ from A to B, $Z_2$ from B to C, $Z_3$ from A to D and $Z_x$ from D to C, the detector reads zero when
+
+$$
+Z_1 Z_x = Z_2 Z_3 .
+$$ {#eq-acbal}
+
+This is one complex equation, so it is **two real conditions**, on the real and imaginary parts (or on magnitude and phase). An AC bridge needs two adjustable elements, and balancing it means converging on both conditions at once. The detector in the 19th century was a telephone earpiece; Max Wien used an "optical telephone", a vibrating membrane with a mirror, to find the null more precisely [@wien1891]. @fig-acbridges shows four classic bridges, each designed so that the two conditions separate cleanly.
+
+![Four AC bridges in a common layout: the source on the left, Z₁ over Z₂ in the left arm, Z₃ over Zₓ in the right arm, and the detector D between B and D. (a) Maxwell–Wien and (b) Hay measure inductance; (c) Schering measures capacitance and its loss; (d) Wien is frequency-selective.](p2_acbridges.svg){#fig-acbridges width=92% fig-alt="Four bridge circuits labelled Maxwell–Wien, Hay, Schering and Wien, each with a sinusoidal source, two arms of components and a detector."}
+
+**Maxwell–Wien bridge** (a). An inductor $L_x$ with loss $R_x$ is balanced against a capacitor $C_1$ in parallel with $R_1$. Then $Z_x = Z_2Z_3Y_1 = R_2R_3(1/R_1 + j\omega C_1)$, and the two conditions are
+
+$$
+R_x = \frac{R_2R_3}{R_1}, \qquad L_x = R_2R_3\,C_1 .
+$$
+
+Neither involves $\omega$, so the balance holds at every frequency and $R_1$ and $C_1$ adjust the two conditions independently. Maxwell described a bridge for comparing inductances in his 1865 paper on the electromagnetic field, using a battery and a ballistic galvanometer [@maxwell1865]; Wien's 1891 paper developed the AC version [@wien1891].
+
+**Hay bridge** (b). For a high-$Q$ inductor the Maxwell–Wien bridge needs an impractically large $R_1$. Putting $R_1$ in series with $C_1$ instead gives
+
+$$
+L_x = \frac{R_2R_3C_1}{1 + \omega^2R_1^2C_1^2}, \qquad R_x = \frac{\omega^2R_1C_1^2R_2R_3}{1 + \omega^2R_1^2C_1^2},
+$$
+
+which depend on frequency, but for a high-$Q$ coil $\omega R_1 C_1 \ll 1$ and $L_x \approx R_2R_3C_1$.
+
+**Schering bridge** (c). An unknown capacitor $C_x$ with series loss $R_x$ is compared with a loss-free standard $C_3$:
+
+$$
+C_x = \frac{R_1}{R_2}C_3, \qquad R_x = \frac{C_1}{C_3}R_2, \qquad \tan\delta = \omega C_x R_x = \omega R_1 C_1 .
+$$
+
+The **dissipation factor** $\tan\delta$ is read directly from $C_1$. This is the standard method for measuring the loss in cable and transformer insulation at high voltage.
+
+**Wien bridge** (d). A series $R_aC_a$ is compared with a parallel $R_bC_b$. Here the imaginary part of the balance condition can only vanish at one frequency:
+
+$$
+\omega_0^2 = \frac{1}{R_aR_bC_aC_b}, \qquad \frac{R_c}{R_d} = \frac{R_a}{R_b} + \frac{C_b}{C_a} .
+$$
+
+With equal parts, $\omega_0 = 1/RC$ and $R_c/R_d = 2$. The RC half of the bridge passes exactly one-third of the input, in phase, at $\omega_0$. Put an amplifier with a gain of 3 across it and the circuit sustains a sine wave at $\omega_0$: this is the **Wien bridge oscillator**, the basis of the audio oscillators of the 1930s onwards.
+
+@fig-acsweep shows the detector voltage in ngspice for a Maxwell–Wien bridge measuring a 10 mH, 50 Ω inductor ($R_2 = R_3 = 1$ kΩ, so $R_1 = 20$ kΩ and $C_1 = 10$ nF), and for a Wien bridge with 10 kΩ and 10 nF. When the Maxwell–Wien bridge is balanced the detector voltage is zero, to the simulator's precision, at every frequency. A 2 % error in $R_1$ leaves a residual that is flat up to a few kHz, because it upsets the real part of @eq-acbal; a 2 % error in $C_1$ leaves one that rises in proportion to frequency, because it upsets the imaginary part. That difference is what an operator uses to know which knob to turn. The Wien bridge, by contrast, balances only at 1.59 kHz.
+
+```{ojs}
+acb = FileAttachment("ac_bridges.csv").csv({typed: true})
+acbLong = [["maxwell_R1_dB", "Maxwell–Wien, R₁ 2 % high"], ["maxwell_C1_dB", "Maxwell–Wien, C₁ 2 % high"], ["wien_dB", "Wien bridge (balanced at f₀)"]]
+  .flatMap(([k, name]) => acb.map(d => ({f: d.f_Hz, dB: d[k], name})))
+```
+
+```{ojs}
+//| label: fig-acsweep
+//| fig-cap: "Detector voltage |V_B − V_D| for a 1 V source, from ngspice. The balanced Maxwell–Wien bridge gives zero at every frequency and is not plotted. An error in R₁ leaves a flat residual (the resistive condition); an error in C₁ leaves one rising at 20 dB per decade (the reactive condition). Above about 10 kHz both dividers approach the same ratio and the residuals fall. The Wien bridge has a single null at 1/(2πRC) = 1.59 kHz, limited in depth here only by the frequency grid."
+Plot.plot({
+  width: 760, height: 320, marginLeft: 56, grid: true, style: {fontSize: "12px"},
+  x: {type: "log", label: "frequency (Hz)", ticks: [10, 100, 1000, 1e4, 1e5], tickFormat: d => d >= 1000 ? `${d / 1000}k` : `${d}`}, y: {label: "detector voltage (dB re 1 V)", domain: [-110, 0]},
+  color: {legend: true, range: ["#c1121f", "#1d4e89", "#2a7a2a"]},
+  marks: [Plot.ruleX([1591.5], {stroke: "#b07d00", strokeDasharray: "4,3"}),
+          Plot.line(acbLong, {x: "f", y: "dB", stroke: "name", strokeWidth: 2})]
+})
+```
+
+### Bridges and the NMR spectrometer
+
+Bridges detect small changes in impedance, and that made them the first detectors in nuclear magnetic resonance. The 1948 paper by Bloembergen, Purcell and Pound observed the proton resonance with a radio-frequency bridge: the sample coil sat in the bridge, and absorption by the spins unbalanced it [@bpp1948]. The [marginal oscillator](../../nmr-marginal-oscillator/) on this blog does the same job differently. It puts the coil in an oscillator's tank and uses the oscillator's amplitude, which is very sensitive to the tank's $Q$ near the threshold of oscillation. Part 3 returns to the NMR tank to show how the spins' absorption and dispersion enter the coil's impedance.
+
+## Where this leads
+
+Phasor analysis answers one question: the steady response to a sinusoid. Real circuits are switched on, driven by pulses, and disturbed. Part 3 replaces $j\omega$ by a complex frequency $s$, which handles all of these, and shows how the resonance curves of this part and the transient responses of the next are two views of the same few numbers: $\omega_0$, $Q$ and the positions of the poles.
+
+## Reproducing this post
+
+The schematics (`circuits/`), netlists (`spice/`) and checks (`analysis/`) are in [`src/circuit_fundamentals`](https://github.com/paulmilne/paulmilne.github.io/tree/main/src/circuit_fundamentals).
+
+| File | Role |
+|---|---|
+| [`verify.py`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/circuit_fundamentals/analysis/verify.py) | SymPy and numerical checks: series–parallel conversion, the exact bandwidth, complex power and stored energy, the four bridge balances, reflected impedance and the double-tuned response. |
+| [`rlc_ac.cir`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/circuit_fundamentals/spice/rlc_ac.cir), [`maxwell.cir`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/circuit_fundamentals/spice/maxwell.cir), [`wien.cir`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/circuit_fundamentals/spice/wien.cir) | Netlists for the figures. |
+| [`run.sh`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/circuit_fundamentals/spice/run.sh), [`analyse.py`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/circuit_fundamentals/spice/analyse.py) | Run ngspice, compare with the closed forms and write the CSV files. |
+| [`build.sh`](https://github.com/paulmilne/paulmilne.github.io/blob/main/src/circuit_fundamentals/circuits/build.sh) | Compiles the schematics. |
+
+## References
+
+::: {#refs}
+:::

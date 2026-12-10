@@ -1,0 +1,72 @@
+\documentclass[border=6pt]{standalone}
+\usepackage[siunitx,american]{circuitikz}
+\usetikzlibrary{calc}
+\begin{document}
+\begin{circuitikz}[line width=0.6pt, font=\small]
+  \ctikzset{logic ports=ieee, logic ports/scale=0.8}
+  \ctikzset{tripoles/op amp/width=1.4}
+  % ----- input, series resistor and clamp -----
+  \draw (-1.2,5.0) node[ocirc]{} node[above]{DET} to[R, l={$R_{19}$ \SI{10}{k\ohm}}] (1.6,5.0) coordinate (DB);
+  \draw (DB) node[circ]{} to[D*, l={$D_6$}] (1.6,7.4) node[vcc]{$+5$\,V};
+  \node[font=\scriptsize, anchor=east] at (1.0,5.8) {BAT85};
+  % ----- threshold divider -----
+  \draw (3.6,10.8) node[vcc]{$+5$\,V} to[R, l_={$R_{20}$\\ \SI{150}{k\ohm}}, align=center] (3.6,9.3)
+        to[pR, n=VT, l_={$VR_2$\\ \SI{100}{k\ohm}\\ \scriptsize threshold}, align=center] (3.6,7.3)
+        to[R, l_={$R_{21}$\\ \SI{10}{k\ohm}}, align=center] (3.6,5.8) node[ground]{};
+  % ----- U2a comparator -----
+  \draw (7.4,6.9) node[op amp, noinv input up](CA){};
+  \node[font=\footnotesize] at ($(CA.out)+(-0.8,0.85)$) {$U_{2a}$};
+  \draw (VT.wiper) -- (5.2,6.9 |- VT.wiper) coordinate (THa);
+  \draw (THa) -- (THa |- CA.+) coordinate (TH) -- (CA.+);
+  \draw (TH) node[circ]{} -- ++(0,1.3) coordinate (THt);
+  \draw (THt) to[R, l={$R_{22}$ \SI{1}{M\ohm}}] (THt -| 9.3,0) coordinate (HY);
+  \draw (CA.out) -- (9.3,0 |- CA.out) coordinate (CMP);
+  \draw (HY) -- (CMP);
+  \draw (DB) -- (5.6,5.0) |- (CA.-);
+  % LED
+  \draw (CMP) node[circ]{} -- (10.4,0 |- CMP) coordinate (LK) node[circ]{};
+  \draw (10.4,10.2) node[vcc]{$+5$\,V} to[R, l={$R_{23}$ \SI{1}{k\ohm}}] (10.4,8.6) to[led, l={LED$_1$}] (LK);
+  % ----- U2b buffer -----
+  \draw (7.4,2.6) node[op amp, noinv input up](CB){};
+  \node[font=\footnotesize] at ($(CB.out)+(-0.8,0.85)$) {$U_{2b}$};
+  \draw (1.6,5.0) -- (1.6,0 |- CB.+) -- (CB.+);
+  \draw (CB.-) -- ++(-0.35,0) -- ++(0,-1.0) coordinate (FB) -| ($(CB.out)+(0.35,0)$) coordinate (BO);
+  \draw (CB.out) -- (BO) node[circ]{} to[R, l={$R_{24}$ \SI{100}{k\ohm}}] ++(2.3,0) coordinate (VI);
+  \draw (VI) node[circ]{} to[R, l_={$R_{26}$\\ \SI{120}{k\ohm}}, align=center] ++(0,-2.0) node[ground]{};
+  \draw (VI) -- ++(1.0,0) coordinate (VI2) node[circ]{};
+  \draw (VI2) to[R, l_={$R_{25}$\\ \SI{220}{k\ohm}}, align=center] ++(0,2.0) node[vcc]{$+5$\,V};
+  % ----- U4 74HC4046A VCO -----
+  \def\xL{15.2} \def\xR{18.2}
+  \draw (\xL,1.0) rectangle (\xR,7.6);
+  \node[font=\footnotesize, align=center] at (16.7,7.05) {$U_4$\\[-2pt]74HC4046A};
+  \foreach \y/\p/\n in {6.0/5/INH, 4.8/9/VCOIN, 3.6/3/COMPIN, 2.6/14/SIGIN}{
+     \draw (\xL,\y) -- ++(-0.4,0);
+     \node[font=\scriptsize, anchor=west] at (\xL,\y) {\n};
+     \node[font=\tiny, anchor=south east] at (\xL-0.02,\y) {\p};
+  }
+  \foreach \y/\p/\n in {6.0/4/VCOOUT, 4.6/6/C1A, 3.4/7/C1B, 2.0/11/R1}{
+     \draw (\xR,\y) -- ++(0.4,0);
+     \node[font=\scriptsize, anchor=east] at (\xR,\y) {\n};
+     \node[font=\tiny, anchor=south west] at (\xR+0.02,\y) {\p};
+  }
+  \draw (16.7,7.6) -- (16.7,8.4) node[vcc]{$+5$\,V}; \node[font=\tiny, anchor=west] at (16.72,7.8) {16};
+  \draw (16.7,1.0) -- (16.7,0.3) node[ground]{};  \node[font=\tiny, anchor=west] at (16.72,0.8) {8};
+  \draw (LK) -- (\xL-0.4,0 |- LK) -- (\xL-0.4,6.0);
+  \node[font=\scriptsize, anchor=south] at (12.4,0 |- LK) {$\overline{\mathrm{ON}}$};
+  \draw (VI2) -- (13.6,0 |- VI2) |- (\xL-0.4,4.8);
+  \draw (\xL-0.4,3.6) -- (14.4,3.6) coordinate (G3);
+  \draw (\xL-0.4,2.6) -- (14.4,2.6) node[circ]{};
+  \draw (G3) node[circ]{} -- (14.4,1.6) node[ground]{};
+  \draw (\xR+0.4,4.6) -- ++(0.6,0) to[C, l={$C_{17}$ \SI{47}{nF}}] ++(0,-1.2) -- (\xR+0.4,3.4);
+  \draw (\xR+0.4,2.0) -- ++(0.6,0) to[R, l={$R_{27}$ \SI{68}{k\ohm}}] ++(0,-1.6) node[ground]{};
+  % ----- sounder: bridge drive with U1e -----
+  \draw (\xR+0.4,6.0) -- (20.0,6.0) coordinate (P);
+  \draw (P) node[circ]{} -- (20.0,7.6) to[piezoelectric, l={BZ$_1$ piezo}] (22.8,7.6) -- (22.8,6.0) coordinate (PQ);
+  \node[not port] (E) at (21.4,6.0) {};
+  \node[font=\scriptsize, below] at (E.south) {$U_{1e}$};
+  \draw (P) -- (E.in 1);  \draw (E.out) -- (PQ);
+  \node[font=\footnotesize, align=left, anchor=north west] at (-1.2,-0.4)
+     {$U_2$ = MCP6002 (pin 8 to $+5$\,V, pin 4 to 0\,V), decoupled by $C_{19}$ \SI{100}{nF}; $U_4$ decoupled by $C_{20}$ \SI{100}{nF}.
+      $U_4$ pin 12 (R2) and the phase-comparator outputs are not connected. $U_{1e}$ is a spare gate of the injector's CD4069UB.};
+\end{circuitikz}
+\end{document}

@@ -1,0 +1,142 @@
+---
+title: "Limits to Growth, Part 1: World3 Rebuilt and Tested Against the Data"
+subtitle: "The computer model behind the 1972 Club of Rome report, run again in its original and 2004 versions and compared with what has happened to population, food, industry, resources and pollution since 1970"
+description: "World3, the system dynamics model behind The Limits to Growth (1972), rebuilt from open code and checked against the original STELLA model to within 1%. The 1972 standard run and five later runs are compared with world data from 1990 to 2025. Population, birth and death rates and human welfare track the runs closely. Industrial output per person does not: it reached a record in 2025, while the business-as-usual run and a 2024 recalibration have it 19% and 36% below their peaks. Food per person has also kept rising. No run fits best on every measure; the scenario with comprehensive technology fits best on four of ten. The data so far rule out an early industrial decline, not the later overshoot and collapse in the other runs."
+image: fig_scenarios_vs_data.png
+author: "Paul Milne"
+date: "2026-12-06"
+categories: [world, system dynamics, Limits to Growth, World3, population, resources, pollution]
+format:
+  html:
+    toc: true
+    page-layout: article
+publish: true
+series: limits
+---
+
+In 1972 a team at MIT led by Donella Meadows, Dennis Meadows, Jørgen Randers and William Behrens published *The Limits to Growth*, a report for the Club of Rome ([Dartmouth digital edition](https://www.library.dartmouth.edu/digital/digital-collections/limits-growth)). It used a computer model of the whole world, World3, to ask what would happen if population and industrial output kept growing on a planet with finite resources and a finite capacity to absorb pollution. In the "standard run", growth continued into the first decades of the twenty-first century and then the system overshot and declined. The team updated the model for *Beyond the Limits* (1992) and *Limits to Growth: The 30-Year Update* (2004) ([Chelsea Green](https://chelseagreen.com/?p=49515)).
+
+The [first post in this section](/world/uk-flows/) mapped the flows of energy, food, goods, money, people and data in and out of the UK. World3 models the stocks that those flows draw on, for the world as a whole. This part rebuilds the model, checks it against the original, runs the standard run of 1972 and the main scenarios of 2004, and compares them with world data from 1970 to 2025. [Part 2](/world/limits-2-simulator/) turns the model into an interactive simulator, tests which assumptions matter most and asks what it means for the UK.
+
+::: {.callout-tip title="Related posts"}
+- [Capitalism: A Stress Test, Part 4: Resources and limits](/economics/capitalism-4-resources/): the world's material footprint, and a stock-and-flow model of copper built the same way as World3's resource sector.
+- [Who We Are, Part 1: A century of population](/economics/population-1-a-century/) and [Part 2: Births](/economics/population-2-births/): the demographic transition that World3's population sector tries to capture.
+- [The Productivity Puzzle, Part 6: The long view](/economics/productivity-6-the-long-view/): long-run growth in output per person, which World3 drives through industrial capital.
+- [UK Energy, Part 1: The mix](/economics/energy-1-the-mix/): fossil fuels, the resource World3's depletion sector most resembles.
+- [The UK's flows, Part 1](/world/uk-flows/): the UK's imports of food and energy from the world system that World3 describes.
+:::
+
+## The model and the data
+
+- **World3, 1972 version.** The equations from *Dynamics of Growth in a Finite World* (Meadows et al., 1974), as implemented in [PyWorld3](https://github.com/cvanwynsberghe/pyworld3) by Charles Vanwynsberghe (CeCILL 2.1 licence), version 1.1 from PyPI.
+- **World3-03, 2004 version.** [PyWorld3-03](https://github.com/TimSchell98/PyWorld3-03) by Tim Schell, which updates PyWorld3 to the 2004 equations, pinned to commit `1f1b2f4` of March 2026.
+- **Population, birth and death rates, life expectancy, industry value added and GDP** for the world, from the World Bank's World Development Indicators ([World Bank](https://data.worldbank.org/indicator/SP.POP.TOTL)).
+- **Food supply** in kilocalories per person per day, FAO, 1961–2024, via Our World in Data ([OWID](https://ourworldindata.org/grapher/daily-per-capita-caloric-supply)).
+- **Fossil fuel consumption**, Energy Institute *Statistical Review*, 1965–2024, via Our World in Data's energy dataset ([GitHub](https://github.com/owid/energy-data)).
+- **Atmospheric CO₂** at Mauna Loa, NOAA Global Monitoring Laboratory, 1959–2025 ([NOAA](https://gml.noaa.gov/ccgg/trends/data.html)).
+- **Human Development Index and years of schooling**, UNDP *Human Development Report 2025*, 1990–2023 ([UNDP](https://hdr.undp.org/data-center/documentation-and-downloads)).
+
+The scripts are in `src/world3/`: `get_data.sh` downloads everything, `model72.py` and `model03.py` run the models, and `part1.py` compares them with the data, draws every figure and writes every number quoted here to `part1_results.json`.
+
+## How World3 works
+
+World3 divides the world into five sectors: population, industrial capital (with services), agriculture, non-renewable resources and persistent pollution. Each sector is built from stocks, such as people in four age groups, industrial capital or arable land, and the flows that fill and drain them. There are 12 main stocks; with the delays that the model uses to represent slow responses, it is a system of 29 differential equations, solved in half-year steps from 1900.
+
+![The main feedback loops in World3, much simplified. A "+" means the second quantity rises when the first rises; a "−" means it falls. Population and industrial capital each grow through a reinforcing loop. The balancing loops run through resources, food and pollution: as resources are used up, more capital is needed to extract them; pollution reduces land yields and raises deaths. Source: own drawing, after Meadows et al. (1974).](fig_loops.png){width=100%}
+
+Two reinforcing loops drive growth. More people mean more births, and more industrial capital means more output, part of which is reinvested as more capital. The model has no prices: limits act through physical quantities. As non-renewable resources are used up, a growing share of capital has to go into obtaining what remains, leaving less for investment; pollution accumulates with a delay and lowers land yields and life expectancy; and food per person falls when population grows faster than yields. Services, mainly health and education, lower death rates and, through birth control, birth rates. Overshoot comes from the delays: by the time the balancing loops bite, the stocks of people and capital have grown past what the resources and sinks can support.
+
+## Rebuilding the model
+
+I ran the model in two versions. The original World3 reproduces the 1972 standard run: population peaks at **7.06 billion** in **2027**, industrial output per person peaks in **2013** and food per person in **2009**.
+
+For the 2004 version, the code's authors compared it with output from STELLA, the system dynamics package the 2004 model was built in. With a time step of half a year, my runs match the STELLA ecological footprint series to within **0.9%** in every year from 1900 to 2100 for the reference scenario, and within **1.4%** for the doubled-resources scenario; the human welfare index matches to within **4.3%**. With a one-year step my runs reproduce the code authors' own results to within rounding, so the set-up is the same as theirs.
+
+The 2004 book has eleven scenarios. I rebuilt the first nine by switching on the policies the book describes, starting in 2002, the year the book's interventions begin ([Herrington, 2021](https://doi.org/10.1111/jiec.13084)):
+
+| Run | Assumption |
+|---|---|
+| 1. BAU | The reference scenario: no change from historical policies ("business as usual") |
+| 2. BAU2 | As 1, with twice the non-renewable resources |
+| 3 | As 2, with pollution control technology |
+| 4 | As 3, with technology to raise land yields |
+| 5 | As 4, with protection against land erosion |
+| 6. CT | As 5, with technology to use resources more efficiently ("comprehensive technology") |
+| 7 | As 2, with a desired family size of two and fully effective birth control |
+| 8 | As 7, with a cap on desired industrial output per person |
+| 9. SW | 8 plus all the technologies in 6 ("stabilised world") |
+| Recalibrated | The 2004 model with 21 parameters re-estimated to fit data from 1970 by Nebel, Kling, Willamowski and Schell (2024) |
+
+: The runs compared in this post. Policies in scenarios 3–9 start in 2002. Source: Meadows, Randers and Meadows (2004), as described by Herrington (2021); Nebel et al. (2024), table 2.
+
+Two cautions. First, the code's authors note that their scenarios 2 and 3 do not exactly match the curves printed in the book, because some parameter changes used for the book are not documented; my scenarios 3–9 are reconstructions from the book's descriptions, not copies of its runs. Second, the recalibrated parameters come from the published table, which has two inconsistencies: the paper's text gives the pollution transmission delay as 111.8 years while the table gives 116.38, and it reports a default lifetime of industrial capital of 2 years where the model's default is 14 ([Nebel et al., 2024](https://doi.org/10.1111/jiec.13442)). My run of the recalibrated model may therefore differ from the authors' own. Third, PyWorld3-03 leaves out one part of the 2004 model: in the book, adopting new technologies raises the capital needed per unit of output, so technology has a cost. Without it, my CT and SW runs are too favourable after about 2040; in the book's resource-efficiency scenario, welfare still declines because of the accumulated cost of the technologies and industrial output begins to fall around 2040 ([synopsis](https://donellameadows.org/archives/a-synopsis-limits-to-growth-the-30-year-update/)). Before 2025 the omission should matter less, because the model's technologies take about 20 years to develop, but it may flatter CT a little in the comparison below. My scenario 7 does match the book's: population peaks at **7.59 billion** in **2040**, against the 7.5 billion in 2040 that the authors report.
+
+## The 1972 standard run against what happened
+
+![The 1972 standard run, 1900–2100, with each variable shown as a share of its peak in the run (resources as the share remaining). Dots are world data, scaled to match the run in 1990 except for population, which is plotted directly: food supply in kilocalories per person, industry value added per person, and CO₂ above 297 ppm for persistent pollution. Sources: PyWorld3; World Bank; FAO via OWID; NOAA.](fig_standard_run.png){width=100%}
+
+Measured against its own peaks, the world has outgrown the 1972 standard run. World population was **8.22 billion** in 2025, against **7.05 billion** in the run and a peak of 7.06 billion. Food per person in the run peaked in 2009 and by 2024 was **14%** below that peak; FAO food supply per person rose **15%** between 1995 and 2024. Industrial output per person in the run peaked in 2013 and by 2025 had fallen **34%**; the world's industry value added per person reached a record in 2025. The pollution proxy has risen more slowly than the run's persistent pollution. The run's collapse was due to begin around now, and it has not.
+
+The run was not a forecast: its authors presented scenarios and trends rather than predictions ([Chelsea Green](https://chelseagreen.com/?p=49515)). What matters is whether the system has the structure the model gives it, and whether the timing is off because the parameters are. That is what the later comparisons test.
+
+## Six runs against fifty years of data
+
+![Ten World3 variables in six runs, 1960–2060, with world data as black dots. Population, birth and death rates and life expectancy are compared directly. The other data are proxies scaled to the reference run (BAU) in 1990: food supply in kilocalories per person; industry value added per person (from 1992); the UNDP education index for services per person; CO₂ above 297 ppm for persistent pollution; fossil fuel consumption for resource use; and the Human Development Index for human welfare. Sources: PyWorld3 and PyWorld3-03; World Bank; FAO via OWID; NOAA; Energy Institute via OWID; UNDP.](fig_scenarios_vs_data.png){width=100%}
+
+To compare the runs with data I followed Herrington (2021) and Nebel et al. (2024). Where the data are in different units from the model, I scaled them to match each run in 1990 (1992 for industrial output), then measured how far the run and the data diverge from 1990 to the latest year. The measure is the root mean square difference as a percentage of the data's average, so 0 means a perfect match.
+
+![Root mean square difference between each run and the data, 1990 to the latest year, as a percentage of the data's mean. Bold marks the closest run among the 2004-based runs for each variable. Sources: as for the previous figure.](fig_scorecard.png){width=90%}
+
+Four results stand out.
+
+- **Population and its drivers fit well.** Every 2004-based run is within **3–7%** of world population, and within **4–6%** of the Human Development Index. The comprehensive technology scenario (CT) fits best for population, birth rates and death rates. All runs understate population by 2025, by between **4.5%** (CT) and **11.5%** (SW).
+- **No run is best on everything.** CT is closest on four of the ten variables, the recalibrated run on three, BAU on two and SW on one. On equal weights the average error is **14.5%** for CT, **14.8%** for the recalibrated run, **15.5%** for BAU and **15.6%** for BAU2 and SW. With the weights Nebel et al. used, which count population most, the recalibrated run is best at **12.8%**. The differences are small: the data so far cannot rank the scenarios with confidence. Herrington (2021) found the same, with CT and BAU2 closest most often.
+- **Industrial output is the test that separates them.** The world's industry value added per person rose **9.6%** between 2019 and 2025 and was at a record in 2025. In BAU, industrial output per person peaked in **2016** and was already **18.5%** below its peak by 2025; in the recalibrated run it peaked in **2012** and was **36%** down. BAU2, CT and SW still had it rising, and BAU2 and CT fit this variable two to three times better than BAU and the recalibrated run. Nebel et al. concluded from UNIDO's industrial production index that industrial output may already be at its peak; the World Bank's value-added series does not show that.
+- **Pollution fits badly in every run.** All the runs are **35–58%** away from the CO₂ proxy. World3's persistent pollution stands for long-lived toxic substances, not greenhouse gases, and the proxy is a poor match for what the model means. The recalibrated run fits best, probably because its 116-year pollution delay slows the build-up.
+
+The data therefore rule out the runs in which industrial decline began before 2025, the 1972 standard run, BAU and the recalibration as I have reproduced it. They do not rule out the overshoot that comes later in BAU2, where twice the resources delay the peak to **2037** and pollution then drives the decline, or the gentler paths of CT and SW.
+
+## What the 2004 scenarios say about the rest of the century
+
+![Population and industrial output per person in the nine 2004 scenarios, 1950–2100, with world population as black dots. Thick lines are the four scenarios compared above: 1 (BAU), 2 (BAU2), 6 (CT) and 9 (SW). Source: PyWorld3-03.](fig_2004_scenarios.png){width=100%}
+
+The scenarios separate after about 2030. With doubled resources but no other change (scenario 2), population peaks at **8.22 billion** in **2039** and falls to **3.1 billion** by 2100. Each added technology delays and softens the decline: with all of them (scenario 6) population peaks at **8.56 billion** in **2050** and is still **8.1 billion** in 2100. In my run industrial output per person keeps rising, but that is the missing cost of technology at work; in the book it starts to fall around 2040. Limiting family size without the technologies (scenarios 7 and 8) is not enough to avoid decline. Only scenario 9, which combines both, holds population near **8 billion** and output per person steady to 2100, as in the book.
+
+The book's message from these runs was that technology and changes in behaviour each help but neither is enough alone, and that starting the scenario 9 policies 20 years earlier, in 1982, would have meant a lower final population, less pollution and more resources left ([synopsis](https://donellameadows.org/archives/a-synopsis-limits-to-growth-the-30-year-update/)). Part 2 tests that with the simulator, by moving the policy year and the size of the resource stock and seeing how the outcomes change.
+
+## What this shows and what it does not
+
+World3 is one aggregate world: one population, one stock of capital, one pollutant, one pool of resources. It has no prices, money, trade or inequality, so it cannot say how a shortage would be shared out or how markets would respond to one. Its comparisons with data depend on proxies, and for pollution and resources the proxies are weak. And fitting the past is a weak test of a model built to explore the future: several quite different runs fit 1990–2025 about equally well.
+
+With those limits, the comparison says three things. The demographic side of the model has held up well for fifty years. The world has not followed the early-collapse paths: industrial and food output per person are still rising. And the runs that fit best, BAU2 and CT, differ most after 2030, so the next decade of data will do more to sort them than the last three have.
+
+## Where World3 meets the Economics posts
+
+Each sector of World3 corresponds to series on this blog that measure the same quantity directly:
+
+| World3 sector | What the model assumes | What the data in the related post show |
+|---|---|---|
+| Population | Birth rates fall as services and food per person rise; BAU peaks at 7.6 billion in 2027 | World population 8.22 billion in 2025 and still rising; [Who We Are, Parts 1–5](/economics/population-1-a-century/) trace the same transition in the UK |
+| Non-renewable resources | One pool, 36% left in 2025 in BAU; use peaks in 2016 | World fossil fuel use was at a record in 2024; [Capitalism Part 4](/economics/capitalism-4-resources/) shows the material footprint doubling since 2000 |
+| Industrial capital and output | Output grows with reinvested capital until resource costs bite | World industry value added per person at a record in 2025; [Productivity Part 6](/economics/productivity-6-the-long-view/) and [Part 11](/economics/productivity-11-energy-and-people/) look at what drives output per person |
+| Agriculture and food | Yields rise with inputs, then fall with pollution and erosion; BAU food per person peaks in 1995 | FAO food supply per person up 15% since 1995; [The UK's flows](/world/uk-flows/) shows the UK growing 60% of its own food; [Land, Part 1](/economics/land-1-use/) shows that 84% of UK farmland feeds livestock |
+| Persistent pollution | One long-lived pollutant, lagging industrial output by decades | CO₂ concentration 427 ppm in 2025; the [Energy series](/economics/energy-1-the-mix/) and [Capitalism Part 4](/economics/capitalism-4-resources/) show some countries cutting emissions while growing |
+| Services, inequality and prices | Services only as health and education; no prices or distribution | Outside the model; the [Wealth series](/economics/wealth-1-the-facts/) and [Capitalism Part 2](/economics/capitalism-2-who-gets-the-gains/) cover what it leaves out |
+
+: World3's sectors and the related posts. Sources: PyWorld3-03 runs and world data as above.
+
+::: {.callout-note title="Connection: Capitalism Part 4"}
+The copper model in [Capitalism Part 4](/economics/capitalism-4-resources/) is a one-sector version of World3's resource loop: a finite stock, extraction driven by demand, and costs that rise as the stock runs down. It found that identified copper resources would be used up between 2058 and 2086 in growth scenarios, but that total estimated resources last beyond 2100 except under rapid electrification. World3 makes the same point at world scale: the size of the resource stock moves the date of the peak by decades (scenario 2 against scenario 1) without changing whether growth eventually stops.
+:::
+
+## References
+
+- Herrington, G. (2021). Update to limits to growth: Comparing the World3 model with empirical data. *Journal of Industrial Ecology*, 25(3), 614–626. [doi:10.1111/jiec.13084](https://doi.org/10.1111/jiec.13084).
+- Meadows, D. H., Meadows, D. L., Randers, J. and Behrens, W. W. (1972). *The Limits to Growth*. Universe Books. [Dartmouth digital edition](https://www.library.dartmouth.edu/digital/digital-collections/limits-growth).
+- Meadows, D. L., Behrens, W. W., Meadows, D. H., Naill, R. F., Randers, J. and Zahn, E. K. O. (1974). *Dynamics of Growth in a Finite World*. Wright-Allen Press. [Catalogue record](https://agris.fao.org/search/en/records/65ddf8500f3e94b9e5c86f29).
+- Meadows, D., Randers, J. and Meadows, D. (2004). *Limits to Growth: The 30-Year Update*. Chelsea Green. [Chelsea Green](https://chelseagreen.com/?p=49515); [synopsis](https://donellameadows.org/archives/a-synopsis-limits-to-growth-the-30-year-update/).
+- Nebel, A., Kling, A., Willamowski, R. and Schell, T. (2024). Recalibration of limits to growth: An update of the World3 model. *Journal of Industrial Ecology*, 28(1), 87–99. [doi:10.1111/jiec.13442](https://doi.org/10.1111/jiec.13442).
+- Schell, T. *PyWorld3-03* [software]. [GitHub](https://github.com/TimSchell98/PyWorld3-03).
+- Turner, G. M. (2008). A comparison of The Limits to Growth with 30 years of reality. *Global Environmental Change*, 18(3), 397–411. [doi:10.1016/j.gloenvcha.2008.05.001](https://doi.org/10.1016/j.gloenvcha.2008.05.001).
+- Vanwynsberghe, C. (2021). *PyWorld3: The World3 model revisited in Python* [software]. [GitHub](https://github.com/cvanwynsberghe/pyworld3).
+- Data: World Bank, [World Development Indicators](https://data.worldbank.org/indicator/SP.POP.TOTL); FAO via Our World in Data, [daily caloric supply](https://ourworldindata.org/grapher/daily-per-capita-caloric-supply); Energy Institute via Our World in Data, [energy dataset](https://github.com/owid/energy-data); NOAA GML, [Mauna Loa CO₂](https://gml.noaa.gov/ccgg/trends/data.html); UNDP, [Human Development Report 2025 data](https://hdr.undp.org/data-center/documentation-and-downloads).
