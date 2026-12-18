@@ -1,0 +1,221 @@
+---
+title: "Modelling the Earth, Part 12: Budyko–Sellers and Snowball Earth"
+subtitle: "Give the planet latitude and an ice cap, and the ice-albedo feedback creates several climates under the same Sun: a frozen Snowball, today's climate and an ice-free world, with tipping points and hysteresis between them"
+description: "A one-dimensional energy balance model in latitude, after Budyko, Sellers and North, with ice wherever the temperature falls below −10 °C. Under today's Sun it has five equilibria: a Snowball at −40 °C, today's climate with an ice edge at 75° and a global mean of 15 °C, an ice-free world at 16 °C, and two unstable states between them. Dim the Sun by 7.8% and the ice runs to the Equator once its edge passes 33°; getting out again needs a Sun 34% brighter, or about 49 W m⁻² of extra greenhouse forcing, which is why Snowball Earth episodes 700 million years ago are thought to have ended only after volcanic CO₂ built up for millions of years. The same feedback roughly doubles or triples the warming from small forcings and concentrates it at the poles; in this model today's small ice cap is so finely balanced that 0.3 W m⁻² removes it altogether, the small ice cap instability."
+image: fig_bifurcation.png
+author: "Paul Milne"
+date: "2026-12-17"
+categories: [world, earth system, climate models, ice-albedo feedback, Snowball Earth, bifurcation, hysteresis]
+format:
+  html:
+    toc: true
+    page-layout: article
+resources:
+  - snowball.js
+series: earth-system
+publish: true
+---
+
+[Part 3](/world/earth-3-energy-balance/) noted in passing that an ice-covered Earth with an albedo of 0.6 would sit stably at 250 K under today's Sun, without asking how the planet could enter or leave that state. Stretch the zero-dimensional energy balance of **Modelling the Earth** across latitude so that ice can form where it is cold and retreat where it is warm, and the climate ceases to have a single equilibrium: it acquires stable warm and frozen branches with sharp transitions between them. The model that shows this was published independently by Mikhail Budyko and William Sellers in 1969, and turned into an analytical theory by Gerald North in the 1970s.
+
+::: {.callout-note title="Modelling the Earth: the series" collapse="true"}
+**Forcing**
+
+1. [The variable Sun](/world/earth-1-sun/)
+2. [Orbits and ice ages](/world/earth-2-orbits/)
+3. [The planet as one number](/world/earth-3-energy-balance/)
+
+**Atmosphere**
+
+4. [Radiative–convective equilibrium](/world/earth-4-radiative-convective/)
+5. [Chaos and predictability](/world/earth-5-chaos/)
+6. [General circulation](/world/earth-6-circulation/)
+7. [Data assimilation](/world/earth-7-assimilation/)
+
+**Ocean**
+
+8. [Two-box ocean](/world/earth-8-two-box-ocean/)
+9. [Stommel's thermohaline model](/world/earth-9-stommel/)
+10. [ENSO](/world/earth-10-enso/)
+
+**Earth-system feedbacks**
+
+11. [The carbon cycle](/world/earth-11-carbon/)
+12. **Budyko–Sellers and Snowball Earth** (this post)
+13. [Daisyworld](/world/earth-13-daisyworld/)
+14. [Tipping points](/world/earth-14-tipping/)
+
+**Inference and the full machine**
+
+15. [Causality](/world/earth-15-causality/)
+16. [Inside a GCM](/world/earth-16-gcm/)
+17. [Closing the loop](/world/earth-17-closing-the-loop/)
+
+**Case study**
+
+18. [The Atlantic overturning](/world/earth-18-amoc/)
+
+**Wrap-up:** [What the models tell us](/world/earth-conclusions/)
+:::
+
+::: {.callout-tip title="Related posts"}
+- [Modelling the Earth, Part 3: The Planet as One Number](/world/earth-3-energy-balance/): the global energy balance and feedbacks that this model spreads over latitude.
+- [Bifurcation vs. Langevin Dynamics](/explainers/bifurcation-vs-langevin/): fold bifurcations and what noise does near them.
+- [Cybernetics and Control, Part 1: Two Sciences of Steering](/complexity/cybernetics-1-two-sciences/): positive feedback, and why a loop gain above one runs away.
+:::
+
+## The model
+
+::: {.callout-tip title="Plain English" collapse="true"}
+The planet is now divided into bands of latitude, from the Equator to the pole. Each band is heated by the Sun (more at the Equator, less at the pole), loses heat to space (more when it's warmer), and swaps heat with its neighbours, since winds and ocean currents carry heat from the tropics towards the poles.
+
+Wherever a band is colder than −10 °C, it is covered in ice, and ice reflects much more sunlight than land or sea. That is the key ingredient. More ice means more sunlight reflected, which means colder, which means more ice: a feedback that can run away.
+:::
+
+The model treats each latitude band as a column with the heat capacity of 10 m of water. With $x = \sin(\text{latitude})$, so that equal steps in $x$ are equal areas, the temperature $T(x,t)$ in °C obeys
+
+$$
+C\,\frac{\partial T}{\partial t} = Q\,s(x)\,\bigl(1 - \alpha(x, T)\bigr) - (A + BT) + D\,\frac{\partial}{\partial x}\left[(1 - x^2)\,\frac{\partial T}{\partial x}\right].
+$$
+
+The terms are:
+
+- **Sunlight**: $Q = S_0/4$ = 341.3 W m⁻², distributed in latitude by $s(x) = 1 - 0.48\,P_2(x)$, where $P_2(x) = (3x^2 - 1)/2$ is the second Legendre polynomial. This gives the annual mean well.
+- **Albedo**: $0.3 + 0.078\,P_2(x)$ where there is no ice, higher near the poles where sunlight arrives at a low angle, and **0.62** wherever $T < -10$ °C.
+- **Outgoing radiation**: Budyko's linear fit to satellite data, $A + BT$, with $A$ = 210 W m⁻² and $B$ = 2 W m⁻² K⁻¹. The greenhouse effect is inside $A$.
+- **Heat transport**: diffusion towards the poles, with $D$ = 0.555 W m⁻² K⁻¹. The factor $(1 - x^2)$ is the geometry of a sphere.
+
+These are the default parameters of the energy balance model in [climlab](https://doi.org/10.21105/joss.00659), which follow North, Cahalan and Coakley (1981). With them, the model's ice edge today sits at **75°** and its global mean temperature at **15 °C**, with the Equator at 28.5 °C and the pole at −13.6 °C. climlab's own coarser version of the same model puts the edge at 71°.
+
+## Many climates under one Sun
+
+::: {.callout-tip title="Plain English" collapse="true"}
+Ask the model what climates are possible with today's Sun and you get five answers. Three can last: today's climate, with ice near the poles; an ice-free world a little warmer than today; and a frozen Snowball, with ice down to the Equator and an average temperature of −40 °C. The other two are knife-edge states: nudge them and they fall into one of the three stable ones.
+
+Which one the planet is in depends on its history, not just on the Sun. And if today's planet loses too much ice, or gains too much, it can tip over into another state.
+:::
+
+An equilibrium with the ice edge at $x_s$ needs $T(x_s) = -10$ °C. For a fixed ice edge the equation is linear in $T$ and in $Q$, so for every ice-edge latitude there is exactly one value of $Q$ that makes it an equilibrium. Tracing that out gives every equilibrium the model has, stable or not, in one sweep. North (1975) used the same idea to solve the model analytically.
+
+![Equilibrium ice-edge latitude against sunlight. Solid: stable ice caps; dashed: unstable equilibria; orange: the ice-free state; grey: the Snowball. Arrows mark the two tipping points. Source: own calculation.](fig_bifurcation.png){width=90%}
+
+The curve has two turning points, two **fold bifurcations**:
+
+- **Into the Snowball.** As the Sun dims, the ice edge advances, slowly at first. Its lowest stable position is **33°**, at **92.2%** of today's sunlight. Dim the Sun by **7.8%** and there is no equilibrium with a partial ice cap: the ice runs to the Equator. Budyko found the same: once ice reaches a critical latitude, it goes on to cover the Earth.
+- **Out of the Snowball.** A frozen planet reflects so much sunlight that it stays frozen until the Equator reaches −10 °C, which needs **134%** of today's sunlight.
+
+Under today's Sun there are five equilibria:
+
+![Temperature against latitude for the equilibria that exist under today's Sun. Source: own calculation.](fig_states.png){width=85%}
+
+| State | Ice edge | Global mean | Stable? |
+|---|---|---:|---|
+| Snowball | Equator | −40.2 °C | yes |
+| Large ice cap | 14° | −22.4 °C | no |
+| Today | 75° | 14.9 °C | yes |
+| Small ice cap | 84° | – | no |
+| Ice-free | none | 15.7 °C | yes |
+
+: The equilibria of the model under today's Sun. Source: own calculation.
+
+The large ice cap is the boundary between today's climate and the Snowball: start with the ice edge equatorward of 14° and the planet freezes; start poleward and it recovers. The small cap at 84° separates today's climate from the ice-free one.
+
+## Hysteresis
+
+::: {.callout-tip title="Plain English" collapse="true"}
+Run the model forward in time while slowly turning the Sun down, then up again, and the path back is not the path out. Once the planet has frozen, you have to turn the Sun up far beyond today's level to melt it. Then, when you turn the Sun back down to today's level, the planet doesn't return to today's climate: it stays ice-free. The same Sun, three different outcomes, depending on what happened before.
+:::
+
+The equilibrium curve says what states exist. A time-dependent version of the model shows what the planet does. It is the same equation, stepped forward 60 years at each value of the Sun, with the albedo changing smoothly over about 1 K around −10 °C:
+
+![Ice-edge latitude in the time-dependent model as the Sun is dimmed from today's level, brightened to 145%, and returned to today's level. Source: own calculation.](fig_hysteresis.png){width=90%}
+
+Dimming the Sun, the ice edge advances steadily to **41.5°** at 93% of today's sunlight, then the planet freezes at **92%**. Brightening it again, the Snowball holds until **133.5%** and then melts all the way: at that brightness the ice-free state is the only one. Returning to today's Sun, the planet stays ice-free, at **15.7 °C**, because the ice-free state is stable down to 99.5% of today's sunlight. This path dependence is **hysteresis**, and it is the general signature of a system with more than one stable state. Part 14 looks at how such tipping points can be anticipated.
+
+## Snowball Earth
+
+::: {.callout-tip title="Plain English" collapse="true"}
+This isn't only a mathematical curiosity. Rocks from about 700 and 640 million years ago show glacial deposits laid down at sea level near the Equator, topped by thick layers of limestone that formed in warm water. The best explanation is that the whole planet froze, then thawed abruptly.
+
+The model explains why escape is so hard: it would take an enormous greenhouse effect. On a frozen planet, rocks stop weathering, so the carbon dioxide from volcanoes isn't removed; it builds up over millions of years until the ice finally melts.
+:::
+
+Budyko's result was long treated as a flaw in the model: the planet had obviously never frozen over, and if it had, how could it have thawed? Geology now suggests it did. Hoffman et al. (1998) argued from carbonate rocks in Namibia that a Neoproterozoic glaciation had been global, and the same is now thought of two glaciations, around 720 and 640 million years ago. In their account, the frozen state ended abruptly when CO₂ from volcanoes, building up with no weathering to remove it, reached **about 350 times** the modern level, and the "cap carbonates" laid down on top of the glacial deposits record the aftermath.
+
+The model gives a sense of scale. To escape the Snowball under today's Sun takes **48.6 W m⁻²** of extra greenhouse forcing, more than twelve times the forcing of a doubling of CO₂. 650 million years ago the Sun was about 5% fainter (by Gough's formula from Part 3), and the forcing needed rises to **56.2 W m⁻²**. Going the other way, today's climate would only freeze after a cooling of **16 W m⁻²**.
+
+The logarithmic formula for CO₂ forcing from Part 4 doesn't hold at hundreds of times today's concentration, so these forcings can't be turned into CO₂ amounts with it. Real Snowball conditions also differ from the model in many ways, from dust building up on the equatorial ice to the behaviour of the ice sheets, as Hoffman et al.'s (2017) review discusses. But the essential point survives: the Snowball is a deep, stable trap, and getting out of it takes a very large push.
+
+## The ice-albedo feedback today
+
+::: {.callout-tip title="Plain English" collapse="true"}
+The same feedback is at work in today's climate, on a much smaller scale. When the planet warms, the ice edge retreats, exposing darker ground or sea that absorbs more sunlight, which adds to the warming, especially near the poles. In this model, this doubles or triples the warming from a small push, and the poles warm several times faster than the Equator.
+
+This simple model's ice cap is very fragile: a small push removes it altogether. That's partly an artefact of how sharply the model switches from ice to no ice, but the real Arctic sea ice has been shrinking fast.
+:::
+
+Hold the ice edge fixed and the model's response to a forcing is the same at every latitude: diffusion and the linear outgoing radiation spread it evenly. Let the edge move and the response concentrates where the ice was:
+
+![Equilibrium warming against latitude for a forcing of 0.25 W m⁻² (left) and 3.93 W m⁻², the forcing of doubled CO₂ (right), with the ice edge held fixed and free to move. Source: own calculation.](fig_feedback.png){width=100%}
+
+For a forcing of 0.25 W m⁻², the global warming is **0.13 K** with the ice edge fixed and **0.38 K** with it free: the ice-albedo feedback triples it. The ice edge retreats from 75° to **77°**. The pole warms by **1.1 K** and the Equator by **0.23 K**, nearly five times less. That is **polar amplification**, which Budyko described in the same 1969 paper.
+
+But a forcing of just **0.3 W m⁻²** removes the ice cap altogether. This is the **small ice cap instability**: a small cap sits on the unstable branch near the pole, between 79° and 84° in this model, and once the edge reaches it, the cap collapses. North et al. (1981) considered it probably an artefact of the sharp step in albedo. Spreading the change in albedo over about ±3 K instead of ±0.5 K makes the response to small forcings gradual: 0.5 W m⁻² moves the edge from 73° to **76°** and warms the planet by **0.51 K**, twice the fixed-ice response. But 2 W m⁻² still removes the cap. Doubled CO₂ removes it in every version of the model, with a global warming of **2.8–2.9 K**.
+
+That fragility is a property of this model, whose pole is only a few degrees below the freezing threshold, more than of the real climate. The real Antarctic ice sheet is kilometres thick and sits on a high, cold continent; the real Arctic sea ice responds to many processes this model leaves out. The lesson that carries over is the direction and the pattern: the ice-albedo feedback amplifies warming, and it amplifies it most at high latitudes.
+
+## Try it
+
+::: {.callout-tip title="Plain English" collapse="true"}
+The left-hand diagram shows every climate the model allows, for each brightness of the Sun. Click anywhere on it to create a planet with that Sun and that much ice, then watch the red dot move to wherever that planet ends up. The globe on the right shows the planet as it changes.
+
+The buttons turn the Sun up or down by 1% from wherever the planet is now, so you can walk it into the Snowball and see how far you have to go to get it out again.
+:::
+
+The diagram is the equilibrium curve above. Clicking a point creates a planet with that Sun and that ice edge, in equilibrium with its ice held fixed, then releases the ice and runs the time-dependent model until it settles. The red trail shows the path.
+
+```{ojs}
+//| echo: false
+snowball = {
+  const host = htl.html`<div></div>`;
+  const m = await import(new URL("snowball.js", document.baseURI).href);
+  m.mount(host);
+  return host;
+}
+```
+
+A few things to try, with the results they give:
+
+- **Click at today's Sun, just above and below 14°.** Start with the ice at 20° and the planet recovers to today's climate, with its edge at 75°. Start at 10° and it freezes, settling at −40 °C.
+- **Click at today's Sun near 85°.** The small cap collapses and the planet ends up ice-free, at 15.7 °C.
+- **Walk into the Snowball.** From today, press **Sun −1%** repeatedly. The ice edge moves to 67°, 63°, 59°, 55°, 51°, 46° and 42° as the Sun dims, then at 92% the planet freezes.
+- **Walk out again.** From the Snowball, press **Sun +1%** until it melts: the planet stays frozen until about **133%** of today's sunlight, then jumps straight to ice-free.
+- **Snowball under today's Sun.** It stays frozen: the Equator is at −34 °C, far below the −10 °C needed to start melting.
+
+## Limits of the exercise
+
+::: {.callout-tip title="Plain English" collapse="true"}
+This model has no seasons, no continents or oceans, no clouds and no ice sheets that take thousands of years to grow or melt. It shows why the ice-albedo feedback can create several possible climates, and how the planet can tip between them. It is not a forecast of when or whether today's ice will go.
+:::
+
+- **Annual mean.** No seasons: the real ice edge moves thousands of kilometres between summer and winter.
+- **One temperature per latitude.** No land and ocean, no continents, no mountains, and no difference between sea ice and ice sheets.
+- **Diffusive heat transport.** Real transport is by winds, eddies and ocean currents, and it changes as the climate changes.
+- **A fixed greenhouse effect.** $A + BT$ holds the greenhouse effect fixed apart from the slope $B$, so there is no water-vapour or carbon-cycle response, and no weathering thermostat to end a Snowball (Part 11).
+- **A sharp ice threshold.** The ice-albedo switch at −10 °C makes the small-cap behaviour more abrupt than it would be with a gradual transition, as shown above.
+
+## The code
+
+- `src/earth/part12.py` finds the equilibrium curve by solving the linear steady-state problem for each ice-edge position, runs the time-dependent model for the hysteresis loop, the escape forcings and the feedback experiments, draws the figures, writes every number in this post to `part12_results.json`, and builds the interactive from `snowball_template.js`. It needs only numpy and matplotlib.
+- `world/earth-12-snowball/snowball.js` is the interactive: the same model on 90 latitude bands, stepped implicitly with a tridiagonal solver, with the equilibrium curve from the Python script for reference.
+
+## References
+
+- Budyko, M. I. (1969). The effect of solar radiation variations on the climate of the Earth. *Tellus*, 21(5), 611–619. [doi:10.3402/tellusa.v21i5.10109](https://doi.org/10.3402/tellusa.v21i5.10109).
+- Sellers, W. D. (1969). A global climatic model based on the energy balance of the earth–atmosphere system. *Journal of Applied Meteorology*, 8(3), 392–400. [doi:10.1175/1520-0450(1969)008<0392:AGCMBO>2.0.CO;2](https://doi.org/10.1175/1520-0450(1969)008%3C0392:AGCMBO%3E2.0.CO;2).
+- North, G. R. (1975). Theory of energy-balance climate models. *Journal of the Atmospheric Sciences*, 32(11), 2033–2043. [doi:10.1175/1520-0469(1975)032<2033:TOEBCM>2.0.CO;2](https://doi.org/10.1175/1520-0469(1975)032%3C2033:TOEBCM%3E2.0.CO;2).
+- North, G. R., Cahalan, R. F. and Coakley, J. A. (1981). Energy balance climate models. *Reviews of Geophysics and Space Physics*, 19(1), 91–121. [PDF](https://eisenman.ucsd.edu/courses/2024-sioc224/files/north-1981.pdf); [NASA NTRS](https://ntrs.nasa.gov/citations/19810008165).
+- Rose, B. E. J. (2018). CLIMLAB: a Python toolkit for interactive, process-oriented climate modeling. *Journal of Open Source Software*, 3(24), 659. [doi:10.21105/joss.00659](https://doi.org/10.21105/joss.00659).
+- Hoffman, P. F., Kaufman, A. J., Halverson, G. P. and Schrag, D. P. (1998). A Neoproterozoic snowball Earth. *Science*, 281(5381), 1342–1346. [PDF](https://dschrag.scholars.harvard.edu/file_url/279).
+- Hoffman, P. F., Abbot, D. S., Ashkenazy, Y. et al. (2017). Snowball Earth climate dynamics and Cryogenian geology-geobiology. *Science Advances*, 3(11), e1600983. [doi:10.1126/sciadv.1600983](https://doi.org/10.1126/sciadv.1600983).
+- Gough, D. O. (1981). Solar interior structure and luminosity variations. *Solar Physics*, 74, 21–34. [doi:10.1007/BF00151270](https://doi.org/10.1007/BF00151270).

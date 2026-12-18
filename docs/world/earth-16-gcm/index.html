@@ -1,0 +1,1249 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.7.29">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Paul Milne">
+<meta name="dcterms.date" content="2026-12-17">
+<meta name="description" content="SpeedyWeather.jl’s moist primitive-equation model with simple physics, a 50 m slab ocean, sea ice, land and real continents, at T31 (96 × 48 grid, 8 levels, 40-minute time step). Its control climate is 10.6 °C at the surface, rains 2.16 mm per day (85% from the convection scheme) and reflects 32% of sunlight. Doubling CO₂ gives 3.1 K of warming after ten years; a Gregory regression gives a forcing of 5.1 W m⁻², a feedback of 0.72 W m⁻² K⁻¹ and an equilibrium climate sensitivity of 7.1 K, driven by a strong shortwave feedback from sea ice and cloud. Rainfall rises 4.3% per kelvin. A 60-minute time step blows up after 21 days, 80 minutes within a day. Without the convection scheme the model rains 7% less, makes more cloud and cools by 1.2 K in three years, still falling.">
+
+<title>Modelling the Earth, Part 16: Inside a GCM – math-blog</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-0815c480559380816a4d1ea211a47e91.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-c1fac2584b48ed01fb6e278e36375074.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script type="module" src="../../site_libs/quarto-ojs/quarto-ojs-runtime.js"></script>
+<link href="../../site_libs/quarto-ojs/quarto-ojs.css" rel="stylesheet">
+<script data-goatcounter="https://pmilne.goatcounter.com/count" async="" src="//gc.zgo.at/count.js"></script>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN") {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content="Modelling the Earth, Part 16: Inside a GCM – math-blog">
+<meta property="og:description" content="SpeedyWeather.jl’s moist primitive-equation model with simple physics, a 50 m slab ocean, sea ice, land and real continents, at T31 (96 × 48 grid, 8 levels, 40-minute time step). Its control climate is 10.6 °C at the surface, rains 2.16 mm per day (85% from the convection scheme) and reflects 32% of sunlight. Doubling CO₂ gives 3.1 K of warming after ten years; a Gregory regression gives a forcing of 5.1 W m⁻², a feedback of 0.72 W m⁻² K⁻¹ and an equilibrium climate sensitivity of 7.1 K, driven by a strong shortwave feedback from sea ice and cloud. Rainfall rises 4.3% per kelvin. A 60-minute time step blows up after 21 days, 80 minutes within a day. Without the convection scheme the model rains 7% less, makes more cloud and cools by 1.2 K in three years, still falling.">
+<meta property="og:image" content="https://paulmilne.github.io/world/earth-16-gcm/fig_climate.png">
+<meta property="og:site_name" content="math-blog">
+<meta property="og:image:height" content="794">
+<meta property="og:image:width" content="1502">
+<meta name="twitter:title" content="Modelling the Earth, Part 16: Inside a GCM – math-blog">
+<meta name="twitter:description" content="SpeedyWeather.jl’s moist primitive-equation model with simple physics, a 50 m slab ocean, sea ice, land and real continents, at T31 (96 × 48 grid, 8 levels, 40-minute time step). Its control climate is 10.6 °C at the surface, rains 2.16 mm per day (85% from the convection scheme) and reflects 32% of sunlight. Doubling CO₂ gives 3.1 K of warming after ten years; a Gregory regression gives a forcing of 5.1 W m⁻², a feedback of 0.72 W m⁻² K⁻¹ and an equilibrium climate sensitivity of 7.1 K, driven by a strong shortwave feedback from sea ice and cloud. Rainfall rises 4.3% per kelvin. A 60-minute time step blows up after 21 days, 80 minutes within a day. Without the convection scheme the model rains 7% less, makes more cloud and cools by 1.2 K in three years, still falling.">
+<meta name="twitter:image" content="https://paulmilne.github.io/world/earth-16-gcm/fig_climate.png">
+<meta name="twitter:image-height" content="794">
+<meta name="twitter:image-width" content="1502">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+
+<body class="nav-fixed quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top quarto-banner">
+    <nav class="navbar navbar-expand-xl " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">math-blog</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../index.html"> 
+<span class="menu-text">Posts</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../explainers/index.html"> 
+<span class="menu-text">Explainers</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../papers/index.html"> 
+<span class="menu-text">Papers</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-maths" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Maths</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-maths">    
+        <li>
+    <a class="dropdown-item" href="../../maths/index.html">
+ <span class="dropdown-text">Group Theory</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../probability/index.html">
+ <span class="dropdown-text">Probability</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../geb/index.html">
+ <span class="dropdown-text">GEB</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../intelligence/index.html">
+ <span class="dropdown-text">Intelligence</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../information/index.html">
+ <span class="dropdown-text">Information</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../complexity/index.html">
+ <span class="dropdown-text">Complexity</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-physics--space" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Physics &amp; Space</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-physics--space">    
+        <li>
+    <a class="dropdown-item" href="../../cosmology/index.html">
+ <span class="dropdown-text">Cosmology</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../astronomy/index.html">
+ <span class="dropdown-text">Astronomy</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../space/index.html">
+ <span class="dropdown-text">Space</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../mechanics/index.html">
+ <span class="dropdown-text">Mechanics</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../sailing/index.html">
+ <span class="dropdown-text">Sailing</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-engineering" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Engineering</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-engineering">    
+        <li>
+    <a class="dropdown-item" href="../../electronics/index.html">
+ <span class="dropdown-text">Electronics</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../ai/index.html">
+ <span class="dropdown-text">AI</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../../economics/index.html"> 
+<span class="menu-text">Economics</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../world/index.html"> 
+<span class="menu-text">World</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../datasets.html"> 
+<span class="menu-text">Datasets</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../sci-fi/index.html"> 
+<span class="menu-text">Sci-Fi</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../advent/index.html"> 
+<span class="menu-text">Advent</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../about.html"> 
+<span class="menu-text">About</span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://www.linkedin.com/in/paulmilne/"> <i class="bi bi-linkedin" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/paulmilne"> <i class="bi bi-github" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<header id="title-block-header" class="quarto-title-block default page-columns page-full">
+  <div class="quarto-title-banner page-columns page-full">
+    <div class="quarto-title column-body">
+      <h1 class="title">Modelling the Earth, Part 16: Inside a GCM</h1>
+            <p class="subtitle lead">A general circulation model is the dynamical core of Part 6 plus a set of approximate rules for everything it can’t resolve: clouds, rain, radiation, turbulence, sea ice, soil. Run a complete one in Julia on a laptop, double its CO₂, take one of its rules away, and see what those rules decide</p>
+                  <div>
+        <div class="description">
+          SpeedyWeather.jl’s moist primitive-equation model with simple physics, a 50 m slab ocean, sea ice, land and real continents, at T31 (96 × 48 grid, 8 levels, 40-minute time step). Its control climate is 10.6 °C at the surface, rains 2.16 mm per day (85% from the convection scheme) and reflects 32% of sunlight. Doubling CO₂ gives 3.1 K of warming after ten years; a Gregory regression gives a forcing of 5.1 W m⁻², a feedback of 0.72 W m⁻² K⁻¹ and an equilibrium climate sensitivity of 7.1 K, driven by a strong shortwave feedback from sea ice and cloud. Rainfall rises 4.3% per kelvin. A 60-minute time step blows up after 21 days, 80 minutes within a day. Without the convection scheme the model rains 7% less, makes more cloud and cools by 1.2 K in three years, still falling.
+        </div>
+      </div>
+                          <div class="quarto-categories">
+                <div class="quarto-category">world</div>
+                <div class="quarto-category">earth system</div>
+                <div class="quarto-category">climate models</div>
+                <div class="quarto-category">GCM</div>
+                <div class="quarto-category">Julia</div>
+                <div class="quarto-category">SpeedyWeather</div>
+                <div class="quarto-category">parameterisation</div>
+                <div class="quarto-category">climate sensitivity</div>
+              </div>
+                  </div>
+  </div>
+    
+  
+  <div class="quarto-title-meta">
+
+      <div>
+      <div class="quarto-title-meta-heading">Author</div>
+      <div class="quarto-title-meta-contents">
+               <p>Paul Milne </p>
+            </div>
+    </div>
+      
+      <div>
+      <div class="quarto-title-meta-heading">Published</div>
+      <div class="quarto-title-meta-contents">
+        <p class="date">December 17, 2026</p>
+      </div>
+    </div>
+    
+      
+    </div>
+    
+  
+  </header><div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#what-is-inside" id="toc-what-is-inside" class="nav-link active" data-scroll-target="#what-is-inside">What is inside</a></li>
+  <li><a href="#the-models-climate" id="toc-the-models-climate" class="nav-link" data-scroll-target="#the-models-climate">The model’s climate</a></li>
+  <li><a href="#doubling-co₂" id="toc-doubling-co₂" class="nav-link" data-scroll-target="#doubling-co₂">Doubling CO₂</a></li>
+  <li><a href="#what-the-rules-decide" id="toc-what-the-rules-decide" class="nav-link" data-scroll-target="#what-the-rules-decide">What the rules decide</a></li>
+  <li><a href="#try-it" id="toc-try-it" class="nav-link" data-scroll-target="#try-it">Try it</a></li>
+  <li><a href="#limits-of-the-exercise" id="toc-limits-of-the-exercise" class="nav-link" data-scroll-target="#limits-of-the-exercise">Limits of the exercise</a></li>
+  <li><a href="#the-code" id="toc-the-code" class="nav-link" data-scroll-target="#the-code">The code</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content quarto-banner-title-block" id="quarto-document-content">
+
+
+
+
+
+<p>Fifteen parts into <strong>Modelling the Earth</strong>, the pieces meet in a full atmospheric general circulation model. <a href="../../world/earth-6-circulation/">Part 6</a> ran such a model’s dynamical core—the equations that move air around a rotating sphere—with radiation, moisture and clouds replaced by a simple relaxation towards a prescribed temperature profile. Here the physical parameterisations go back in.</p>
+<p>Norman Phillips ran the first general circulation model in 1956, on a two-level, quasi-geostrophic grid, and Syukuro Manabe and Richard Wetherald made the first estimate of the effect of doubling CO₂ with one in 1975. The model here is <a href="https://speedyweather.github.io/SpeedyWeatherDocumentation/">SpeedyWeather.jl</a>, a Julia model built for speed and for being taken apart, whose physics descends from the SPEEDY model of Franco Molteni. Its authors say plainly that it isn’t meant to rival the models used for forecasts and projections. That makes it a good place to see what such models contain, and how much the parts no model can resolve decide.</p>
+<div class="callout callout-style-default callout-note callout-titled" title="Modelling the Earth: the series">
+<div class="callout-header d-flex align-content-center" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Modelling the Earth: the series
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-1" class="callout-1-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p><strong>Forcing</strong></p>
+<ol type="1">
+<li><a href="../../world/earth-1-sun/">The variable Sun</a></li>
+<li><a href="../../world/earth-2-orbits/">Orbits and ice ages</a></li>
+<li><a href="../../world/earth-3-energy-balance/">The planet as one number</a></li>
+</ol>
+<p><strong>Atmosphere</strong></p>
+<ol start="4" type="1">
+<li><a href="../../world/earth-4-radiative-convective/">Radiative–convective equilibrium</a></li>
+<li><a href="../../world/earth-5-chaos/">Chaos and predictability</a></li>
+<li><a href="../../world/earth-6-circulation/">General circulation</a></li>
+<li><a href="../../world/earth-7-assimilation/">Data assimilation</a></li>
+</ol>
+<p><strong>Ocean</strong></p>
+<ol start="8" type="1">
+<li><a href="../../world/earth-8-two-box-ocean/">Two-box ocean</a></li>
+<li><a href="../../world/earth-9-stommel/">Stommel’s thermohaline model</a></li>
+<li><a href="../../world/earth-10-enso/">ENSO</a></li>
+</ol>
+<p><strong>Earth-system feedbacks</strong></p>
+<ol start="11" type="1">
+<li><a href="../../world/earth-11-carbon/">The carbon cycle</a></li>
+<li><a href="../../world/earth-12-snowball/">Budyko–Sellers and Snowball Earth</a></li>
+<li><a href="../../world/earth-13-daisyworld/">Daisyworld</a></li>
+<li><a href="../../world/earth-14-tipping/">Tipping points</a></li>
+</ol>
+<p><strong>Inference and the full machine</strong></p>
+<ol start="15" type="1">
+<li><a href="../../world/earth-15-causality/">Causality</a></li>
+<li><strong>Inside a GCM</strong> (this post)</li>
+<li><a href="../../world/earth-17-closing-the-loop/">Closing the loop</a></li>
+</ol>
+<p><strong>Case study</strong></p>
+<ol start="18" type="1">
+<li><a href="../../world/earth-18-amoc/">The Atlantic overturning</a></li>
+</ol>
+<p><strong>Wrap-up:</strong> <a href="../../world/earth-conclusions/">What the models tell us</a></p>
+</div>
+</div>
+</div>
+<div class="callout callout-style-default callout-tip callout-titled" title="Related posts">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Related posts
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<ul>
+<li><a href="../../world/earth-6-circulation/">Modelling the Earth, Part 6: General Circulation</a>: the same model’s dynamical core alone.</li>
+<li><a href="../../world/earth-4-radiative-convective/">Modelling the Earth, Part 4: Radiative–Convective Equilibrium</a>: what the convection and radiation schemes do in a single column.</li>
+<li><a href="../../world/earth-8-two-box-ocean/">Modelling the Earth, Part 8: The Two-Box Ocean</a>: the Gregory method and climate sensitivity, from the simplest model.</li>
+<li><a href="../../world/earth-12-snowball/">Modelling the Earth, Part 12: Budyko–Sellers and Snowball Earth</a>: the ice-albedo feedback that dominates this model’s response.</li>
+</ul>
+</div>
+</div>
+<section id="what-is-inside" class="level2">
+<h2 class="anchored" data-anchor-id="what-is-inside">What is inside</h2>
+<div class="callout callout-style-default callout-tip callout-titled" title="Plain English">
+<div class="callout-header d-flex align-content-center" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Plain English
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>A climate model splits the atmosphere into boxes, here about 400 km across and eight layers deep, and steps forward in time, 40 minutes at a time, using the laws of motion and of heat. Anything smaller than a box, such as a thunderstorm, a cloud or a gust of wind, can’t be calculated directly. Instead each box gets a rule, a <em>parameterisation</em>, that estimates the combined effect of all the small things going on inside it. Those rules are where most of the uncertainty in climate models lives.</p>
+</div>
+</div>
+</div>
+<p>Like every atmospheric general circulation model, SpeedyWeather splits into resolved fluid dynamics and sub-grid physics.</p>
+<p><strong>The dynamical core</strong> solves the primitive equations (momentum, mass, the first law of thermodynamics and the hydrostatic balance) for vorticity, divergence, temperature, humidity and surface pressure. As in Part 6, the horizontal fields are spherical harmonics truncated at wavenumber 31 (T31), transformed to a 96 × 48 grid for the physics, with 8 levels in <span class="math inline">\(\sigma = p/p_s\)</span>. Time stepping is leapfrog with a semi-implicit treatment of gravity waves, which lets the step be much longer than the fastest waves would otherwise allow.</p>
+<p><strong>The parameterisations</strong> supply the sub-grid processes that the 400 km grid cannot resolve, called once per time step in every vertical column:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Process</th>
+<th>Scheme in SpeedyWeather</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Deep convection</td>
+<td>Betts–Miller relaxation towards a moist-adiabatic profile at 70% humidity over 4 hours</td>
+</tr>
+<tr class="even">
+<td>Large-scale rain</td>
+<td>Condensation of any supersaturation in a grid box</td>
+</tr>
+<tr class="odd">
+<td>Clouds</td>
+<td>Diagnosed from humidity and convection</td>
+</tr>
+<tr class="even">
+<td>Radiation</td>
+<td>Shortwave with cloud and ozone absorption; gray longwave with water vapour and a CO₂ term</td>
+</tr>
+<tr class="odd">
+<td>Boundary layer and surface</td>
+<td>Bulk formulae for momentum, heat and moisture fluxes; vertical diffusion</td>
+</tr>
+<tr class="even">
+<td>Ocean</td>
+<td>A 50 m slab: one layer of water that stores heat but doesn’t move</td>
+</tr>
+<tr class="odd">
+<td>Sea ice and land</td>
+<td>Thermodynamic sea ice; soil temperature and moisture, snow, vegetation, rivers</td>
+</tr>
+</tbody>
+</table>
+<p>Boundary conditions (continents, orography, vegetation, ozone) come from data files. The runs here use the defaults, change one thing at a time, and record global means and seasonal maps every six hours:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Run</th>
+<th>What changes</th>
+<th>Length</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Control</td>
+<td>CO₂ 360 ppm</td>
+<td>2 years spin-up, 10 years analysed</td>
+</tr>
+<tr class="even">
+<td>2×CO₂</td>
+<td>CO₂ doubled to 720 ppm at the start of year 3</td>
+<td>same, compared year by year with the control</td>
+</tr>
+<tr class="odd">
+<td>No convection</td>
+<td>convection scheme removed</td>
+<td>1 + 3 years</td>
+</tr>
+<tr class="even">
+<td>T63</td>
+<td>twice the horizontal resolution</td>
+<td>1 year</td>
+</tr>
+<tr class="odd">
+<td>Time step</td>
+<td>40, 60, 80, 120, 160 minutes</td>
+<td>90 days each</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="the-models-climate" class="level2">
+<h2 class="anchored" data-anchor-id="the-models-climate">The model’s climate</h2>
+<div class="callout callout-style-default callout-tip callout-titled" title="Plain English">
+<div class="callout-header d-flex align-content-center" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Plain English
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>The model gets the broad pattern right: warm tropics, frozen poles, a rain belt along the equator, deserts at the edges of the tropics and storm tracks over the oceans. But in detail it is too cold, too dry and too cloudy compared with the real Earth, and its tropical rain belt doesn’t move north and south with the seasons the way the real one does. Every climate model has biases like these; better models have smaller ones.</p>
+</div>
+</div>
+</div>
+<div id="fig-climate" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-climate-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="fig_climate.png" class="img-fluid figure-img">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-climate-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;1: The control climate, years 8–12: surface air temperature, precipitation, the change in precipitation from December–February to June–August, and cloud cover.
+</figcaption>
+</figure>
+</div>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Model</th>
+<th>Observed (approximate)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Global surface air temperature</td>
+<td>10.6 °C</td>
+<td>about 14 °C</td>
+</tr>
+<tr class="even">
+<td>Planetary albedo</td>
+<td>0.32</td>
+<td>0.29</td>
+</tr>
+<tr class="odd">
+<td>Outgoing longwave radiation</td>
+<td>238.7 W m⁻²</td>
+<td>about 240 W m⁻²</td>
+</tr>
+<tr class="even">
+<td>Precipitation</td>
+<td>2.16 mm/day</td>
+<td>2.70 mm/day (GPCP)</td>
+</tr>
+<tr class="odd">
+<td>Share of rain from convection</td>
+<td>85%</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Sea-ice cover</td>
+<td>12.9% of the globe</td>
+<td>about 5%</td>
+</tr>
+</tbody>
+</table>
+<p>The model is about 3.5 K too cold and reflects too much sunlight, partly through too much sea ice. Its top-of-atmosphere budget doesn’t close either: averaged over the control run, the planet loses 7.3 W m⁻² more than it receives while its temperature drifts down by only 0.06 K a year, so energy is not conserved exactly somewhere in the simple physics. Because the doubled-CO₂ run is compared with the control year by year, these biases largely cancel in the response, but they are a reminder that a model’s climate has to be checked before its climate change is believed. The tropical rain belt peaks near the equator in December–February and south of it (5.6°S) in June–August, the reverse of the observed migration towards the summer hemisphere.</p>
+</section>
+<section id="doubling-co₂" class="level2">
+<h2 class="anchored" data-anchor-id="doubling-co₂">Doubling CO₂</h2>
+<div class="callout callout-style-default callout-tip callout-titled" title="Plain English">
+<div class="callout-header d-flex align-content-center" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Plain English
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Doubling CO₂ in the model warms it by about 3 °C in ten years, and it is still warming. Projecting to where it would settle gives about 7 °C, more than twice the best estimate for the real world. The reason is that as the model warms, its sea ice melts and its clouds thin, so it absorbs more sunlight, which warms it further. Real-world evidence rules out such a strong response, which shows why each model’s feedbacks have to be tested against observations.</p>
+</div>
+</div>
+</div>
+<div id="fig-co2" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-co2-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="fig_co2.png" class="img-fluid figure-img">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-co2-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;2: Left: the Gregory plot, change in top-of-atmosphere imbalance against warming for each of the ten years after doubling, with the fitted line. Centre and right: the change in surface temperature and precipitation, years 8–12.
+</figcaption>
+</figure>
+</div>
+<p>In the first year after doubling, the planet’s energy imbalance rises by 4.35 W m⁻² and it warms by 0.92 K; after ten years it has warmed by 3.1 K and still has 2.85 W m⁻² to lose. Gregory et al.&nbsp;(2004) showed how to get equilibrium from a run like this: regress the change in imbalance against the warming, <span class="math inline">\(\Delta N = F - \lambda\,\Delta T\)</span>, as in <a href="../../world/earth-8-two-box-ocean/">Part 8</a>. The fit gives a forcing <span class="math inline">\(F\)</span> = 5.1 W m⁻², a feedback parameter <span class="math inline">\(\lambda\)</span> = 0.72 W m⁻² K⁻¹ and an equilibrium climate sensitivity of <span class="math inline">\(F/\lambda\)</span> = 7.1 K. That is far above AR6’s very likely range of 2 to 5 K, and the regression splits into its causes:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Part of the budget</th>
+<th>Forcing (W m⁻²)</th>
+<th>Feedback (W m⁻² K⁻¹)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Longwave (outgoing longwave rises with warming)</td>
+<td>6.0</td>
+<td>+2.29 (stabilising)</td>
+</tr>
+<tr class="even">
+<td>Shortwave (reflected sunlight falls with warming)</td>
+<td>−0.9</td>
+<td>−1.57 (destabilising)</td>
+</tr>
+</tbody>
+</table>
+<p>The longwave feedback is ordinary: Planck cooling partly offset by water vapour. What makes the model so sensitive is the shortwave: as it warms, its sea ice retreats (by 3.4% of the globe) and its cloud cover falls by a percentage point, so it reflects 4.0 W m⁻² less sunlight after ten years. A model that starts too cold, with too much ice, has more ice to lose; the ice-albedo feedback of <a href="../../world/earth-12-snowball/">Part 12</a> is doing much of the work.</p>
+<p>Warming is fairly even: 3.4 K over land, 3.0 K over the ocean, 3.6 K in the Arctic against 3.0 K in the tropics. The Arctic amplification of 1.2 is weaker than in comprehensive models, which typically give 2 to 4. Precipitation rises by 0.29 mm/day, 4.3% per kelvin; comprehensive models give 1 to 3% per kelvin, held well below the 7% per kelvin increase in water vapour by the energy needed to evaporate it (Held and Soden 2006).</p>
+</section>
+<section id="what-the-rules-decide" class="level2">
+<h2 class="anchored" data-anchor-id="what-the-rules-decide">What the rules decide</h2>
+<div class="callout callout-style-default callout-tip callout-titled" title="Plain English">
+<div class="callout-header d-flex align-content-center" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Plain English
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-6" class="callout-6-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Taking out the convection rule, rain can only fall when a whole grid box becomes saturated. Heat and moisture are no longer carried up from the surface efficiently, the air becomes cloudier, the planet reflects more sunlight and cools, and the tropical rain belt weakens. Doubling the resolution changes the details, and the model’s climate, but not its main faults. And the time step can’t be made longer than the fastest motions allow: too long a step and the model blows up.</p>
+</div>
+</div>
+</div>
+<div id="fig-physics" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-physics-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="fig_physics.png" class="img-fluid figure-img">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-physics-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;3: Annual-mean precipitation with and without the convection scheme, and zonal means including the T63 run.
+</figcaption>
+</figure>
+</div>
+<p><strong>Without convection.</strong> With the convection scheme removed, the large-scale condensation scheme must make all the rain, and it only acts once a grid box is saturated. Over three years global rainfall falls from 2.16 to 2.01 mm/day, cloud cover rises from 0.63 to 0.67, reflected sunlight rises by 2.9 W m⁻², and the surface cools by 1.2 K, still dropping at 0.4 K a year at the end. The equatorial rain belt is weaker (a zonal-mean peak of 3.4 against 4.6 mm/day) and more rain falls in the subtropics. In December–February the wettest grid box averages 14.2 mm/day, against 11.9 with convection. A convection scheme exists to remove instability before a grid box saturates, carrying heat and moisture upwards and raining it out as it goes; leaving it out changes the clouds, and through them the whole planet’s energy budget. Differences between convection schemes are one of the main reasons climate models differ.</p>
+<p><strong>At twice the resolution.</strong> At T63 (192 × 96 grid, 20-minute time step), the one-year run is 0.4 K warmer than the control’s first year (11.7 °C against 11.4 °C), has less cloud (0.59 against 0.65) and rains more (2.30 against 2.13 mm/day), 84% of it from convection. Its energy budget is closer to closing (−3.4 W m⁻² against −6.1 in the same year of the control), which suggests that some of the imbalance comes from the numerics at coarse resolution. The rain belt is sharper, with the wettest seasonal grid box at 14.4 mm/day, but it still sits south of the equator in June–August: resolution doesn’t fix what the parameterisations get wrong.</p>
+<p><strong>The time step.</strong> The semi-implicit scheme removes the limit set by gravity waves, but not the one set by the wind. The Courant–Friedrichs–Lewy condition requires that nothing moves more than about one grid spacing per step: at T31, with grid boxes about 400 km wide and jets near 60 m s⁻¹, that is about 110 minutes, and less where the grid converges towards the poles. In practice:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 16%">
+<col style="width: 16%">
+<col style="width: 16%">
+<col style="width: 16%">
+<col style="width: 16%">
+<col style="width: 16%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Time step</th>
+<th>40 min (default)</th>
+<th>60 min</th>
+<th>80 min</th>
+<th>120 min</th>
+<th>160 min</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Result after 90 days</td>
+<td>stable</td>
+<td>blows up on day 21</td>
+<td>blows up on day 1</td>
+<td>blows up on day 1</td>
+<td>blows up on day 1</td>
+</tr>
+</tbody>
+</table>
+<p>The usable step is shorter than the simple estimate, because the physics and the strongest winds set it; at T63 the model halves the step automatically.</p>
+</section>
+<section id="try-it" class="level2">
+<h2 class="anchored" data-anchor-id="try-it">Try it</h2>
+<div class="callout callout-style-default callout-tip callout-titled" title="Plain English">
+<div class="callout-header d-flex align-content-center" data-bs-toggle="collapse" data-bs-target=".callout-7-contents" aria-controls="callout-7" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Plain English
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-7" class="callout-7-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Pick a run, something to look at and a season. Hover over the map to read the value at any point. “2×CO₂ minus control” shows how the doubled-CO₂ world differs.</p>
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code hidden" id="cb1" data-startfrom="167" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 166;"><span id="cb1-167"><a href="#cb1-167" aria-hidden="true" tabindex="-1"></a>gcm <span class="op">=</span> {</span>
+<span id="cb1-168"><a href="#cb1-168" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> host <span class="op">=</span> htl<span class="op">.</span><span class="fu">html</span><span class="vs">`&lt;div&gt;&lt;/div&gt;`</span><span class="op">;</span></span>
+<span id="cb1-169"><a href="#cb1-169" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> m <span class="op">=</span> <span class="cf">await</span> <span class="im">import</span>(<span class="kw">new</span> <span class="fu">URL</span>(<span class="st">"gcm.js"</span><span class="op">,</span> <span class="bu">document</span><span class="op">.</span><span class="at">baseURI</span>)<span class="op">.</span><span class="at">href</span>)<span class="op">;</span></span>
+<span id="cb1-170"><a href="#cb1-170" aria-hidden="true" tabindex="-1"></a>  m<span class="op">.</span><span class="fu">mount</span>(host)<span class="op">;</span></span>
+<span id="cb1-171"><a href="#cb1-171" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> host<span class="op">;</span></span>
+<span id="cb1-172"><a href="#cb1-172" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-display">
+<div id="ojs-cell-1" data-nodetype="declaration">
+
+</div>
+</div>
+</div>
+<p>A few things to try, with the results they give:</p>
+<ul>
+<li><strong>Control, Rainfall, Dec–Feb then Jun–Aug.</strong> Some rain moves north over South Asia in June–August, but over the open ocean the rain belt shifts south, the reverse of the real seasonal march.</li>
+<li><strong>2×CO₂ minus control, Sea ice, Sep–Nov.</strong> The ice edge retreats around Antarctica and in the Arctic; that is the shortwave feedback behind the high sensitivity.</li>
+<li><strong>2×CO₂ minus control, Temperature, Year.</strong> The largest warming, over 5 K, is over northern Eurasia and around the edge of the Antarctic sea ice.</li>
+<li><strong>No convection scheme, Cloud, then Temperature.</strong> More cloud almost everywhere, and a colder planet.</li>
+</ul>
+</section>
+<section id="limits-of-the-exercise" class="level2">
+<h2 class="anchored" data-anchor-id="limits-of-the-exercise">Limits of the exercise</h2>
+<div class="callout callout-style-default callout-tip callout-titled" title="Plain English">
+<div class="callout-header d-flex align-content-center" data-bs-toggle="collapse" data-bs-target=".callout-8-contents" aria-controls="callout-8" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Plain English
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-8" class="callout-8-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>This model is simple, coarse and runs on one laptop core. The models behind IPCC projections have grid boxes a quarter of the size or smaller, dozens of layers, a full ocean that moves, chemistry, aerosols and carbon cycles, and they are tested against decades of observations. Their sensitivity ranges from about 2 to 5.5 °C, and observations narrow the likely value to 2.5 to 4 °C.</p>
+</div>
+</div>
+</div>
+<ul>
+<li><strong>Slab ocean.</strong> No ocean circulation, so no El Niño (<a href="../../world/earth-10-enso/">Part 10</a>), no overturning (<a href="../../world/earth-9-stommel/">Part 9</a>), and only ten years to approach equilibrium; the Gregory extrapolation assumes the feedback stays constant.</li>
+<li><strong>Simple radiation and clouds.</strong> Gray longwave radiation and diagnostic clouds are far cruder than the schemes in comprehensive models, and the budget doesn’t close.</li>
+<li><strong>One realisation, short runs.</strong> Year-to-year variability of 0.19 K in the control means each annual point on the Gregory plot carries noise of that size.</li>
+<li><strong>Untuned.</strong> The model has not been tuned to match the observed climate, which every comprehensive model is, mainly through cloud and convection parameters.</li>
+</ul>
+</section>
+<section id="the-code" class="level2">
+<h2 class="anchored" data-anchor-id="the-code">The code</h2>
+<ul>
+<li><code>src/earth/part16.jl</code> sets up and runs each configuration (<code>CONFIG=control</code>, <code>co2x2</code>, <code>noconv</code>, <code>t64</code> or <code>dt</code>), accumulating annual global means and seasonal maps every six hours through a SpeedyWeather callback, and writes <code>part16_&lt;config&gt;.json</code>. Install the packages with <code>] add SpeedyWeather JSON NCDatasets</code>; the first run downloads the boundary conditions. The control and 2×CO₂ runs take about 45 minutes each on one core, the others less.</li>
+<li><code>src/earth/part16_plot.py</code> reads the five JSON files, computes the climate statistics, the Gregory regression and every other number in this post (written to <code>part16_results.json</code>), draws the figures and builds the interactive from <code>gcm_template.js</code>. It needs only numpy and matplotlib.</li>
+<li><code>world/earth-16-gcm/gcm.js</code> is the interactive.</li>
+</ul>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<ul>
+<li>Klöwer, M. et al.&nbsp;(2024). SpeedyWeather.jl: reinventing atmospheric general circulation models towards interactivity and extensibility. <em>Journal of Open Source Software</em>, 9(98), 6323. <a href="https://doi.org/10.21105/joss.06323">doi:10.21105/joss.06323</a>. <a href="https://speedyweather.github.io/SpeedyWeatherDocumentation/">Documentation</a>; <a href="https://github.com/SpeedyWeather/SpeedyWeather.jl">repository</a>.</li>
+<li>Molteni, F. (2003). Atmospheric simulations using a GCM with simplified physical parametrizations. I: model climatology and variability in multi-decadal experiments. <em>Climate Dynamics</em>, 20, 175–191. <a href="https://doi.org/10.1007/s00382-002-0268-2">doi:10.1007/s00382-002-0268-2</a>.</li>
+<li>Phillips, N. A. (1956). The general circulation of the atmosphere: a numerical experiment. <em>Quarterly Journal of the Royal Meteorological Society</em>, 82(352), 123–164. <a href="https://doi.org/10.1002/qj.49708235202">doi:10.1002/qj.49708235202</a>.</li>
+<li>Manabe, S. and Wetherald, R. T. (1975). The effects of doubling the CO₂ concentration on the climate of a general circulation model. <em>Journal of the Atmospheric Sciences</em>, 32(1), 3–15. <a href="https://doi.org/10.1175/1520-0469(1975)032%3C0003:TEODTC%3E2.0.CO;2">doi:10.1175/1520-0469(1975)032&lt;0003:TEODTC&gt;2.0.CO;2</a>.</li>
+<li>Betts, A. K. and Miller, M. J. (1986). A new convective adjustment scheme. Part II: single column tests using GATE wave, BOMEX, ATEX and arctic air-mass data sets. <em>Quarterly Journal of the Royal Meteorological Society</em>, 112(473), 693–709. <a href="https://doi.org/10.1002/qj.49711247308">doi:10.1002/qj.49711247308</a>.</li>
+<li>Gregory, J. M. et al.&nbsp;(2004). A new method for diagnosing radiative forcing and climate sensitivity. <em>Geophysical Research Letters</em>, 31, L03205. <a href="https://doi.org/10.1029/2003GL018747">doi:10.1029/2003GL018747</a>.</li>
+<li>Held, I. M. and Soden, B. J. (2006). Robust responses of the hydrological cycle to global warming. <em>Journal of Climate</em>, 19(21), 5686–5699. <a href="https://doi.org/10.1175/JCLI3990.1">doi:10.1175/JCLI3990.1</a>.</li>
+<li>Courant, R., Friedrichs, K. and Lewy, H. (1928). Über die partiellen Differenzengleichungen der mathematischen Physik. <em>Mathematische Annalen</em>, 100, 32–74. <a href="https://doi.org/10.1007/BF01448839">doi:10.1007/BF01448839</a>.</li>
+<li>Adler, R. F. et al.&nbsp;(2018). The Global Precipitation Climatology Project (GPCP) monthly analysis (new version 2.3) and a review of 2017 global precipitation. <em>Atmosphere</em>, 9(4), 138. <a href="https://doi.org/10.3390/atmos9040138">doi:10.3390/atmos9040138</a>.</li>
+<li>Forster, P. et al.&nbsp;(2021). The Earth’s energy budget, climate feedbacks, and climate sensitivity. In <em>Climate Change 2021: The Physical Science Basis</em>, Chapter 7. <a href="https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-7/">ipcc.ch/report/ar6/wg1/chapter/chapter-7</a>.</li>
+</ul>
+
+
+</section>
+
+</main> <!-- /main -->
+<script type="ojs-module-contents">
+eyJjb250ZW50cyI6W3sibWV0aG9kTmFtZSI6ImludGVycHJldCIsImNlbGxOYW1lIjoib2pzLWNlbGwtMSIsImlubGluZSI6ZmFsc2UsInNvdXJjZSI6ImdjbSA9IHtcbiAgY29uc3QgaG9zdCA9IGh0bC5odG1sYDxkaXY+PC9kaXY+YDtcbiAgY29uc3QgbSA9IGF3YWl0IGltcG9ydChuZXcgVVJMKFwiZ2NtLmpzXCIsIGRvY3VtZW50LmJhc2VVUkkpLmhyZWYpO1xuICBtLm1vdW50KGhvc3QpO1xuICByZXR1cm4gaG9zdDtcbn1cbiJ9XX0=
+</script>
+<script type="module">
+if (window.location.protocol === "file:") { alert("The OJS runtime does not work with file:// URLs. Please use a web server to view this document."); }
+window._ojs.paths.runtimeToDoc = "../../world/earth-16-gcm";
+window._ojs.paths.runtimeToRoot = "../..";
+window._ojs.paths.docToRoot = "../..";
+window._ojs.selfContained = false;
+window._ojs.runtime.interpretFromScriptTags();
+</script>
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+        const codeEl = trigger.previousElementSibling.cloneNode(true);
+        for (const childEl of codeEl.children) {
+          if (isCodeAnnotation(childEl)) {
+            childEl.remove();
+          }
+        }
+        return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/paulmilne\.github\.io");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

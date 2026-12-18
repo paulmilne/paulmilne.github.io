@@ -1,0 +1,247 @@
+---
+title: "Modelling the Earth, Part 5: Chaos and Predictability"
+subtitle: "Lorenz's three equations show why the weather can't be forecast more than a couple of weeks ahead, why forecasts are now run as ensembles, and why the climate can still be predicted when the weather can't"
+description: "Edward Lorenz's 1963 model of convection: three equations whose solutions never repeat and never settle. Two runs that start 10⁻⁸ apart part company after 21 time units; the separation grows as e^(0.90 t), so each tenfold cut in the starting error buys only 2.55 more time units. In Lorenz's 40-variable model of 1996, tuned so that one unit is five days, errors double every 2.1 days and a 50-member ensemble stays useful for about 9 days, gaining only 1.5 days for each halving of the starting error. Yet the long-run statistics respond smoothly to the forcing: the mean of z rises by 1.00 for each unit of the heating parameter, and a push on one variable changes how often each regime occurs (49% to 58% on one wing) while barely moving the regimes themselves. That is the difference between weather and climate prediction."
+image: fig_butterfly.png
+author: "Paul Milne"
+date: "2026-12-17"
+categories: [world, earth system, climate models, chaos, Lorenz, predictability, ensemble forecasting]
+format:
+  html:
+    toc: true
+    page-layout: article
+resources:
+  - chaos.js
+series: earth-system
+publish: true
+---
+
+[Part 4](/world/earth-4-radiative-convective/) gave the atmosphere vertical structure and let convection carry heat upwards, yet left it motionless in every other respect. A real atmosphere moves, and its motion is turbulent. Before **Modelling the Earth** puts that motion onto a rotating sphere, this part asks what turbulence does to prediction, using the smallest system that shows it: three equations Edward Lorenz derived from convection in 1963. They explain why a weather forecast runs out after a couple of weeks however good the model is, and why that does not stop anyone predicting the climate.
+
+::: {.callout-note title="Modelling the Earth: the series" collapse="true"}
+**Forcing**
+
+1. [The variable Sun](/world/earth-1-sun/)
+2. [Orbits and ice ages](/world/earth-2-orbits/)
+3. [The planet as one number](/world/earth-3-energy-balance/)
+
+**Atmosphere**
+
+4. [Radiative–convective equilibrium](/world/earth-4-radiative-convective/)
+5. **Chaos and predictability** (this post)
+6. [General circulation](/world/earth-6-circulation/)
+7. [Data assimilation](/world/earth-7-assimilation/)
+
+**Ocean**
+
+8. [Two-box ocean](/world/earth-8-two-box-ocean/)
+9. [Stommel's thermohaline model](/world/earth-9-stommel/)
+10. [ENSO](/world/earth-10-enso/)
+
+**Earth-system feedbacks**
+
+11. [The carbon cycle](/world/earth-11-carbon/)
+12. [Budyko–Sellers and Snowball Earth](/world/earth-12-snowball/)
+13. [Daisyworld](/world/earth-13-daisyworld/)
+14. [Tipping points](/world/earth-14-tipping/)
+
+**Inference and the full machine**
+
+15. [Causality](/world/earth-15-causality/)
+16. [Inside a GCM](/world/earth-16-gcm/)
+17. [Closing the loop](/world/earth-17-closing-the-loop/)
+
+**Case study**
+
+18. [The Atlantic overturning](/world/earth-18-amoc/)
+
+**Wrap-up:** [What the models tell us](/world/earth-conclusions/)
+:::
+
+::: {.callout-tip title="Related posts"}
+- [Modelling the Earth, Part 4: Radiative–Convective Equilibrium](/world/earth-4-radiative-convective/): the convection that Lorenz's equations describe in miniature.
+- [Eigenvectors](/explainers/eigenvectors/) and [Diagonalisation](/explainers/diagonalisation/): the linear algebra behind the stability of the fixed points and the Lyapunov exponents.
+- [Bifurcation vs. Langevin Dynamics](/explainers/bifurcation-vs-langevin/): what noise and forcing do to a system with more than one state.
+- [Modelling the Earth, Part 12: Budyko–Sellers and Snowball Earth](/world/earth-12-snowball/): a model with several climates, where this one has a single climate made of two regimes.
+:::
+
+## Lorenz's three equations
+
+::: {.callout-tip title="Plain English" collapse="true"}
+Heat a shallow layer of fluid from below and it starts to overturn: warm fluid rises, cools and sinks again, in rolls. Lorenz cut the full equations for this down to three numbers: how fast the fluid is turning over, and two numbers describing how the temperature is spread out.
+
+He found by accident that this tiny system is unpredictable. He restarted a computer run from numbers he had rounded off, expecting the same result, and after a while got a completely different one. The rounding error, far smaller than anything you could measure, had grown until it was as big as the weather itself.
+:::
+
+In 1961 Lorenz was running a small weather model on a computer at MIT. To look at one run again he restarted it partway through, from numbers taken from the printout. The printout was rounded to three decimal places, where the computer held six significant figures. The new run tracked the old one for a while, then drifted off and soon bore no resemblance to it ([NWS Western Region, 1990](https://www.weather.gov/media/wrh/online_publications/TAs/ta9026.pdf)). [Slingo and Palmer (2011)](https://pmc.ncbi.nlm.nih.gov/articles/PMC3270390/) open their review of uncertainty in forecasting with Lorenz's remark that one flap of a sea-gull's wing might change the course of the weather for ever.
+
+To study the effect he took Barry Saltzman's equations for convection in a layer heated from below and kept only three modes. The result, published in 1963, is
+
+$$
+\dot x = \sigma (y - x), \qquad
+\dot y = x(\rho - z) - y, \qquad
+\dot z = xy - \beta z.
+$$
+
+Here $x$ is the speed of the overturning (its sign says which way the rolls turn), $y$ the temperature difference between rising and sinking fluid, and $z$ how far the vertical temperature profile departs from a straight line. Lorenz chose $\sigma = 10$ (the Prandtl number), $\beta = 8/3$ (set by the shape of the rolls) and $\rho = 28$, the heating measured against the amount needed to start convection. This post uses the same values.
+
+None of this is a weather model in any practical sense. It is three numbers standing in for a fluid. But it has the property that matters: it is deterministic, with no randomness anywhere, and still unpredictable.
+
+## The butterfly
+
+::: {.callout-tip title="Plain English" collapse="true"}
+Plot the three numbers as a point in space and follow it. The point loops round one side of a butterfly shape for a while, then flips to the other side, then back, never quite repeating itself and never settling down.
+
+Two points that start almost on top of each other follow the same path at first, but the gap between them keeps growing, doubling roughly every three-quarters of a time unit. On the left of the next figure, two runs that started a hundred-millionth apart are still together at time 15 and have gone their separate ways by time 24. On the right, the gap grows in a straight line on a log scale, which means it is multiplying by a fixed factor in each interval, until it is as big as the butterfly and can grow no more.
+:::
+
+The system has three equilibria. Convection stops at the origin, which is unstable once $\rho > 1$: its eigenvalues are −22.83, −2.67 and +11.83, and the positive one sends any small disturbance off along its eigenvector. The other two are steady rolls turning one way or the other, at $x = y = \pm 8.49$ and $z = 27$. Their eigenvalues are −13.86 and a complex pair $0.094 \pm 10.19\,i$. The small positive real part means a point near either one spirals slowly outwards, completing a turn every 0.62 time units and gaining a factor of $e$ in distance every 10.6 units. Steady rolls lose their stability at $\rho \approx 24.74$, so at 28 nothing is stable and the flow wanders for ever.
+
+Where it wanders is the Lorenz attractor. Over a long run $x$ stays between −19.1 and 18.7 and $z$ between 2.5 and 46.9, and the trajectory loops round one steady state, then the other, switching at irregular times.
+
+![Left: the attractor (grey) and two runs that started 10⁻⁸ apart, shown from t = 15, when they still coincide, to t = 24, by which time they are on different wings. Right: the separation of 400 such pairs started from random points on the attractor (grey, ten shown), their geometric mean (blue) and the growth $e^{\lambda_1 t}$ predicted by the largest Lyapunov exponent (dashed).](fig_butterfly.png){fig-alt="Two panels. The left shows the butterfly-shaped Lorenz attractor in grey with two coloured trajectories that overlap and then separate. The right shows separation on a log scale rising in a straight line from 10 to the minus 8 at time 0 to about 10 at time 22, then levelling off, with a dashed line following the straight part."}
+
+The rate of separation has a name. A small displacement $\delta$ grows on average as $\delta(t) \approx \delta_0 e^{\lambda_1 t}$, and $\lambda_1$ is the largest **Lyapunov exponent**. There is one exponent for each direction in which a small displacement can point, and they are computed by following a set of tangent vectors along the trajectory and re-orthonormalising them every few steps, as Benettin and colleagues showed in 1980. For Lorenz's values the script finds
+
+| Exponent | Value | Meaning |
+|---|---|---|
+| $\lambda_1$ | **0.902** | stretching: errors grow |
+| $\lambda_2$ | −0.006 | along the flow: neither grows nor shrinks |
+| $\lambda_3$ | −14.56 | squeezing onto the attractor |
+
+The middle exponent should be exactly zero (a displacement along the trajectory is just a shift in time), and −0.006 is the size of the numerical error. The three add up to −13.667, which equals $-(\sigma + 1 + \beta)$, the rate at which any volume in this state space shrinks: the flow compresses volumes in one direction much faster than it stretches them in another, and that combination of stretching and folding is what makes the attractor a fractal. Its Kaplan–Yorke dimension, $2 + \lambda_1/|\lambda_3|$, is **2.06**: a little more than a surface.
+
+The growth rate seen in the right-hand panel is 0.885, close to $\lambda_1$. The error doubles every $\ln 2/\lambda_1$ = **0.77** time units, and the two runs on the left, started $10^{-8}$ apart, are more than 5 apart by t = 21.4. After that the separation stops growing, at a root-mean-square value of 20.7. By then the two runs are as different as two random points on the attractor, so the forecast is no better than picking a state at random from the climate.
+
+## A horizon that moves slowly
+
+::: {.callout-tip title="Plain English" collapse="true"}
+If errors grow by a fixed factor in each interval, then making the starting error ten times smaller only buys a fixed extra amount of time. In this model every tenfold improvement in the starting data adds the same 2.55 time units. A million-fold improvement adds only six times that.
+
+The real atmosphere is worse than this. Small eddies and storms are less predictable than big weather systems, and their errors spread to the big ones. Lorenz argued in 1969 that this sets a hard limit of about two weeks for day-to-day weather, however precise the measurements. Forecasts today are good to about nine or ten days, and recent tests with the best models put the hard limit at about two weeks, as Lorenz thought.
+:::
+
+Exponential growth makes predictability a logarithmic resource. If the forecast becomes useless once the error reaches some size $\Delta$, the time taken from a starting error $\delta_0$ is
+
+$$
+t_{\text{useful}} \approx \frac{1}{\lambda_1}\,\ln\frac{\Delta}{\delta_0},
+$$
+
+so a tenfold cut in $\delta_0$ adds $\ln 10/\lambda_1$ = 2.55 time units, whatever the starting error. The script checks this directly by timing how long pairs of runs take to separate by 1, for starting errors from $10^{-1}$ down to $10^{-12}$:
+
+![Median time for the separation of 400 pairs of runs to exceed 1, against the starting separation. Each tenfold reduction adds the same 2.55 time units.](fig_horizon.png){fig-alt="A straight line rising from about 2 time units at an initial error of 0.1 to about 30 time units at 10 to the minus 12, plotted against initial error on a log scale."}
+
+From $10^{-1}$ to $10^{-12}$, eleven orders of magnitude, the horizon goes from 1.7 to 29.6 time units. The measured slope is **2.55** per decade, as predicted.
+
+In the Lorenz equations the horizon at least keeps moving: make the data good enough and you can forecast as far as you like. Lorenz argued in 1969 that a real fluid is worse. It has motion on every scale, from planetary waves to gusts, and small scales have short time scales, so errors on them grow fastest and saturate first, then pass on to the next larger scale. Each halving of the initial error buys less time than the last, and the total converges: there is a limit, which he estimated at about two weeks, that no improvement in the observations can pass. This is **intrinsic** predictability, as distinct from the **practical** predictability that today's observations and models achieve.
+
+The two have been measured in modern models. Zhang and colleagues (2019) used ECMWF's 9-km operational model and NOAA's 3-km model and concluded that the limit exists and is intrinsic to the dynamics, even with a nearly perfect model and initial conditions, while the practical limit for midlatitude weather is currently around 10 days. They found that cutting today's initial-condition uncertainty by an order of magnitude would extend deterministic forecasts of day-to-day weather by up to 5 days, with much less to gain for small-scale phenomena such as thunderstorms. Emanuel, a coauthor, put the horizon at around two weeks, remarkably close to Lorenz's estimate.
+
+## Ensembles
+
+::: {.callout-tip title="Plain English" collapse="true"}
+Since the starting data are never perfect, weather centres don't run one forecast: they run fifty or so, each starting from slightly different but equally plausible data. Where the runs agree, the forecast is confident; where they spread out, it isn't, and the spread itself is useful information.
+
+The example here uses a slightly bigger model Lorenz invented in 1996, with forty numbers arranged round a circle of latitude. Its time scale is set so that one unit is five days. Fifty runs start close together; after about nine days their average is no better than half-way to useless, and by about three weeks it is no better than guessing from the climate. Halving the starting error adds about one and a half days.
+:::
+
+Three variables are too few to show how real forecasts behave, so this section turns to the model Lorenz introduced in 1996 and studied with Kerry Emanuel in 1998: 40 variables $x_i$ spaced round a circle of latitude, with
+
+$$
+\dot x_i = (x_{i+1} - x_{i-2})\,x_{i-1} - x_i + F, \qquad F = 8.
+$$
+
+The quadratic term moves energy round the circle and conserves it, the $-x_i$ term is damping and $F$ is the forcing, which is all a model of the atmosphere needs in outline. With this forcing and 40 variables, one model time unit is taken to correspond to 5 days. The script finds **13** positive Lyapunov exponents, the largest 1.65, and an attractor of Kaplan–Yorke dimension 26.6, in line with the 13 positive exponents and dimension of about 27.1 reported by Lorenz and Emanuel, whose leading exponent corresponds to a doubling time of 0.42 units. That is an error doubling time of **2.1 days**.
+
+The forecast experiment treats one run as the truth and starts a 50-member ensemble from the true state plus random errors with a standard deviation of 0.2, against a natural variability (the climatological standard deviation of each $x_i$) of 3.56.
+
+![Left: the truth (black) for one of the 40 variables, the 50 ensemble members (blue) and their mean (orange). Right: the error of the ensemble mean and the spread of the ensemble, root-mean-square over all 40 variables. The forecast is counted useful until the error passes half the climatological standard deviation, at 9.0 days.](fig_ensemble.png){fig-alt="Two panels. On the left, fifty thin blue lines start together, follow a black truth line for about ten days, then fan out across the range while their orange mean flattens. On the right, an orange error curve and a dashed blue spread curve rise from near zero, cross a threshold near day 9 and level off near 3.6 by day 20."}
+
+Three things show up:
+
+- **The ensemble mean is better than any single member.** When the members disagree, averaging them cancels the unpredictable part. At five days the error of the mean is 0.55; by three weeks the mean has relaxed towards the long-run average, and its error levels off at about the climatological standard deviation, 3.56, where a forecast that simply predicts the average does as well.
+- **The spread tracks the error.** After the first few days the two curves follow each other. The ensemble knows, roughly, how wrong it is likely to be, and that is what makes probabilistic forecasts possible. (Early on the spread is larger than the error because the true state sits at the centre of the starting cloud by construction.)
+- **Better data buys little.** With starting errors of 0.4, 0.2, 0.1 and 0.05, the forecast stays useful for 7.8, 9.4, 11.1 and 12.3 days (averages of six trials each). Each halving buys about 1.5 days, less than the 2.1-day doubling time, because the error growth slows as the error saturates.
+
+Operational forecasting followed the same path. ECMWF has run ensembles since 1992, and its current system runs 51 members. Bauer, Thorpe and Brunet (2015) show that forecast skill from 3 to 10 days ahead has improved by about one day per decade: a 6-day forecast today is as accurate as a 5-day forecast ten years earlier. That steady gain is consistent with the logarithm above. Better observations, models and data assimilation (the subject of Part 7) cut the errors by a roughly constant factor each decade, and each such factor adds roughly the same amount of time.
+
+## Weather is unpredictable; climate is not
+
+::: {.callout-tip title="Plain English" collapse="true"}
+If the weather can't be forecast beyond two weeks, how can anyone forecast the climate in fifty years? Because the climate is not the weather on a particular day. It is the statistics: the average, the spread, how often each kind of weather happens.
+
+In the Lorenz model, you can't say where the point will be at time 100. But you can say, very precisely, how much time it will spend on each wing over a long run, and how that changes if you turn the heating up. Turn the heating up by one unit and the average of $z$ rises by one unit, smoothly and predictably. Push the system towards one side and it spends more time on that wing: 58% instead of 49%. The wings themselves hardly move. What changes is how often each one is visited.
+:::
+
+Lorenz distinguished two kinds of predictability. A weather forecast is an **initial-value problem**: given today's state, where will the system be next week? Chaos limits it. A climate projection is a **boundary-value problem**: given a change in the forcing (more CO₂, a brighter Sun), how do the statistics of the system change? The starting state is forgotten, so chaos does not limit it in the same way.
+
+The Lorenz model shows both at once. Each point in the next figure is a long-run average over 60 trajectories, each started on the attractor and followed for 150 to 300 time units:
+
+![Left: the long-run mean of $z$ against the heating parameter $\rho$. Right: the fraction of time spent on the $x > 0$ wing against a steady forcing $f$ added to the $x$ equation.](fig_climate.png){fig-alt="Two panels. The left shows a straight line of points rising from about 20.6 at rho 25 to 35.6 at rho 40. The right shows the percentage of time on one wing rising from about 49 at zero forcing to about 63 at a forcing of 10."}
+
+On the left, the climate responds smoothly and almost linearly to the forcing: the mean of $z$ rises by **1.00** for each unit increase in $\rho$, from 20.6 at $\rho = 25$ to 35.6 at 40. No individual trajectory is predictable, yet the statistics are.
+
+On the right is a subtler result, due to Tim Palmer. He added a small steady forcing to the Lorenz equations, as a stand-in for an imposed climate change, and found that the response took a particular form. Whatever the forcing, the two regimes stayed where they were (the wings of the butterfly did not move in state space), but the amount of time the system spent in each one changed. In this experiment a forcing $f$ added to the $x$ equation raises the time spent on the right-hand wing from 49% with no forcing to 54% at $f = 3$, 58% at $f = 6$ and 63% at $f = 10$. Meanwhile the centre of the right-hand wing moves only from $(6.43, 6.43, 23.46)$ to $(6.77, 6.18, 23.74)$ at $f = 6$, a shift of less than half a unit on an attractor nearly 40 units across.
+
+Palmer's 1999 paper argued from this that the climate can be treated as the attractor of a nonlinear system with distinct quasi-stationary regimes, with anthropogenic climate change as its response to a small imposed forcing. If he is right, the first signs of a forced change appear as changes in how often familiar weather patterns occur, such as blocking highs or a particular phase of the North Atlantic Oscillation, rather than as new patterns. Corti, Molteni and Palmer (1999) found evidence for this in the frequencies of Northern Hemisphere circulation regimes. It also means a forced change can look like natural variability, which matters for the attribution questions of Part 15.
+
+## Try it
+
+::: {.callout-tip title="Plain English" collapse="true"}
+The grey butterfly is the Lorenz attractor. Click anywhere on it to drop a cloud of 400 starting points, all very close together, and watch the cloud get stretched out and folded until it covers the whole butterfly. You can't say where any one point will be, but you can watch the percentage on the right-hand wing settle down to about half.
+
+**Race two runs** starts two trajectories that differ by a tiny amount (choose how tiny with the gap buttons). The lower chart shows the gap between them growing, on a log scale, and marks the moment they part company. **Nudge right** pushes the system towards the right-hand wing, so you can see the cloud spend more of its time there.
+:::
+
+The interactive solves the same equations with a fourth-order Runge–Kutta step of 0.004 time units. Clicking drops 400 points with a scatter of 0.4 round the click; **Race two runs** starts from a point on the attractor and a copy displaced along $x$ by the chosen gap. The dashed line on the separation chart is $e^{\lambda_1 t}$ with $\lambda_1 = 0.902$.
+
+```{ojs}
+//| echo: false
+lorenz = {
+  const host = htl.html`<div></div>`;
+  const m = await import(new URL("chaos.js", document.baseURI).href);
+  m.mount(host);
+  return host;
+}
+```
+
+A few things to try, with the results they give:
+
+- **Race with each gap.** With a gap of 10⁻³ the runs part company (separate by more than 5) at t = 8.4; with 10⁻⁶ at t = 16.0; with 10⁻⁹ at t = 23.5. Each thousandfold improvement buys about 7.6 time units, as the logarithm predicts.
+- **Drop a cloud near the edge of a wing**, say at $x = -3$, $z = 18$. Within 10 time units the cloud has spread right across the attractor, with points on average 11 units from their centre and 53% of them on the right-hand wing.
+- **Drop a cloud in the eye of the right-hand wing**, near $x = 8.5$, $z = 27$. This is the unstable steady roll. The cloud spirals out slowly, gaining a factor of $e$ only every 10.6 time units, so after 10 units it is still all on the right-hand wing and still compact (points average 1.4 units from their centre). Some places on the attractor are more predictable than others, which is why ensemble spread varies from day to day.
+- **Nudge right with a cloud on the attractor.** The percentage on the right-hand wing drifts up, towards about 54% for this forcing, while the butterfly keeps its shape.
+
+## Limits of the exercise
+
+::: {.callout-tip title="Plain English" collapse="true"}
+These are toy models, chosen because they show the ideas clearly. They are far too simple to say how many days ahead the real weather can be forecast, and the climate experiments use made-up forcings, not real ones. The real atmosphere's limit of about two weeks comes from studies with full weather models, which are cited rather than reproduced here.
+:::
+
+- **Three modes.** Lorenz's truncation keeps none of the scale interactions that set the real two-week limit; in his equations the horizon keeps moving as the data improve.
+- **Time units.** The Lorenz 1963 time unit has no fixed meaning in days. The Lorenz 1996 calibration of one unit to five days is a convention, set by matching the damping time to the atmosphere's.
+- **A perfect model.** Every forecast here uses exactly the equations that made the truth. Real forecasts also suffer from model error, which ensembles represent with stochastic physics and multiple models.
+- **Random perturbations.** Operational ensembles do not perturb at random; they choose the directions that grow fastest (singular vectors) or that the data assimilation is unsure of. Random perturbations spread more slowly at first.
+- **Toy forcings.** The forcing $f$ and the heating parameter $\rho$ are stand-ins for climate change, not models of it.
+
+## The code
+
+- `src/earth/part5.py` integrates both Lorenz models with fourth-order Runge–Kutta, computes the Lyapunov spectra by QR re-orthonormalisation of the tangent vectors, runs the pair, horizon, ensemble and forcing experiments, draws the figures, writes every number in this post to `part5_results.json`, and builds the interactive from `chaos_template.js`. It needs only numpy and matplotlib.
+- `world/earth-5-chaos/chaos.js` is the interactive, with a thinned copy of the attractor from the Python script as the background.
+
+## References
+
+- Lorenz, E. N. (1963). Deterministic nonperiodic flow. *Journal of the Atmospheric Sciences*, 20(2), 130–141. [doi:10.1175/1520-0469(1963)020<0130:DNF>2.0.CO;2](https://doi.org/10.1175/1520-0469(1963)020%3C0130:DNF%3E2.0.CO;2).
+- Saltzman, B. (1962). Finite amplitude free convection as an initial value problem. *Journal of the Atmospheric Sciences*, 19(4), 329–341. [doi:10.1175/1520-0469(1962)019<0329:FAFCAA>2.0.CO;2](https://doi.org/10.1175/1520-0469(1962)019%3C0329:FAFCAA%3E2.0.CO;2).
+- Lorenz, E. N. (1969). The predictability of a flow which possesses many scales of motion. *Tellus*, 21(3), 289–307. [doi:10.3402/tellusa.v21i3.10086](https://doi.org/10.3402/tellusa.v21i3.10086).
+- Lorenz, E. N. (1996). Predictability: a problem partly solved. *Proceedings of the Seminar on Predictability, 4–8 September 1995*, vol. 1, 1–18. ECMWF, Reading. [ECMWF e-library](https://www.ecmwf.int/en/elibrary/75462-predictability-problem-partly-solved); reprinted in Palmer, T. and Hagedorn, R. (eds) (2006), *Predictability of Weather and Climate*, Cambridge University Press, [chapter 3](https://www.cambridge.org/core/books/predictability-of-weather-and-climate/predictability-a-problem-partly-solved/3221BDE379DEB669BA52C66263AF3206).
+- Lorenz, E. N. and Emanuel, K. A. (1998). Optimal sites for supplementary weather observations: simulation with a small model. *Journal of the Atmospheric Sciences*, 55(3), 399–414. [doi:10.1175/1520-0469(1998)055<0399:OSFSWO>2.0.CO;2](https://doi.org/10.1175/1520-0469(1998)055%3C0399:OSFSWO%3E2.0.CO;2).
+- Benettin, G., Galgani, L., Giorgilli, A. and Strelcyn, J.-M. (1980). Lyapunov characteristic exponents for smooth dynamical systems and for Hamiltonian systems; a method for computing all of them. *Meccanica*, 15, 9–20. [doi:10.1007/BF02128236](https://doi.org/10.1007/BF02128236).
+- Kaplan, J. L. and Yorke, J. A. (1979). Chaotic behavior of multidimensional difference equations. In *Functional Differential Equations and Approximation of Fixed Points*, Lecture Notes in Mathematics 730, 204–227. [doi:10.1007/BFb0064319](https://doi.org/10.1007/BFb0064319).
+- Palmer, T. N. (1999). A nonlinear dynamical perspective on climate prediction. *Journal of Climate*, 12(2), 575–591. [doi:10.1175/1520-0442(1999)012<0575:ANDPOC>2.0.CO;2](https://doi.org/10.1175/1520-0442(1999)012%3C0575:ANDPOC%3E2.0.CO;2).
+- Corti, S., Molteni, F. and Palmer, T. N. (1999). Signature of recent climate change in frequencies of natural atmospheric circulation regimes. *Nature*, 398, 799–802. [doi:10.1038/19745](https://doi.org/10.1038/19745).
+- Strommen, K. On the response of Euro-Atlantic regimes to forcing and the Palmer Hypothesis. ECMWF. [ecmwf.int](https://www.ecmwf.int/node/28655).
+- Slingo, J. and Palmer, T. (2011). Uncertainty in weather and climate prediction. *Philosophical Transactions of the Royal Society A*, 369(1956), 4751–4767. [doi:10.1098/rsta.2011.0161](https://doi.org/10.1098/rsta.2011.0161); [PMC](https://pmc.ncbi.nlm.nih.gov/articles/PMC3270390/).
+- National Weather Service Western Region (1990). Technical Attachment 90-26, on chaos and ensemble forecasting. [PDF](https://www.weather.gov/media/wrh/online_publications/TAs/ta9026.pdf).
+- Bauer, P., Thorpe, A. and Brunet, G. (2015). The quiet revolution of numerical weather prediction. *Nature*, 525, 47–55. [doi:10.1038/nature14956](https://doi.org/10.1038/nature14956).
+- Zhang, F., Sun, Y. Q., Magnusson, L., Buizza, R., Lin, S.-J., Chen, J.-H. and Emanuel, K. (2019). What is the predictability limit of midlatitude weather? *Journal of the Atmospheric Sciences*, 76(4), 1077–1091. [doi:10.1175/JAS-D-18-0269.1](https://doi.org/10.1175/JAS-D-18-0269.1); [Penn State news release](https://www.psu.edu/news/research/story/predictability-limit-scientists-find-bounds-weather-forecasting).

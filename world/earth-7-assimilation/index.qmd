@@ -1,0 +1,208 @@
+---
+title: "Modelling the Earth, Part 7: Data Assimilation"
+subtitle: "A forecast is only as good as its starting point, and the atmosphere is never fully observed. Data assimilation blends a model's forecast with sparse, noisy observations, weighting each by how much it can be trusted"
+description: "Twin experiments with the 40-variable Lorenz (1996) model of Part 5, observing every other variable every 6 hours with an error of 1. Without assimilation the error saturates at 5.07; nudging the model towards the observations brings it to 1.22; optimal interpolation with a fixed covariance, 1.15; an ensemble Kalman filter with 20 members, 0.41, less than half the observation error, with an ensemble spread (0.46) that tracks its error. Localisation is essential with 20 members (4.66 without it) but not with 40 (0.32). Observing all 40 variables gives 0.26, 10 of them 1.54 and 5 of them 3.54. Forecasts from the ensemble analyses stay useful for 3.5 days, against 1.5 days from optimal interpolation."
+image: fig_methods.png
+author: "Paul Milne"
+date: "2026-12-17"
+categories: [world, earth system, climate models, data assimilation, Kalman filter, Lorenz 96]
+format:
+  html:
+    toc: true
+    page-layout: article
+resources:
+  - assim.js
+series: earth-system
+publish: true
+---
+
+A weather forecast is an initial-value problem whose errors double every couple of days ([Part 5](/world/earth-5-chaos/)), run on a three-dimensional model of the atmosphere's circulation ([Part 6](/world/earth-6-circulation/)). This seventh part of **Modelling the Earth** joins the two: how do you find the starting state of a chaotic fluid model from observations that are sparse, noisy and often of the wrong quantities?
+
+The answer, **data assimilation**, is how every weather forecast begins, and it is also how the climate reanalyses that describe the past 80 years are made.
+
+::: {.callout-note title="Modelling the Earth: the series" collapse="true"}
+**Forcing**
+
+1. [The variable Sun](/world/earth-1-sun/)
+2. [Orbits and ice ages](/world/earth-2-orbits/)
+3. [The planet as one number](/world/earth-3-energy-balance/)
+
+**Atmosphere**
+
+4. [Radiative–convective equilibrium](/world/earth-4-radiative-convective/)
+5. [Chaos and predictability](/world/earth-5-chaos/)
+6. [General circulation](/world/earth-6-circulation/)
+7. **Data assimilation** (this post)
+
+**Ocean**
+
+8. [Two-box ocean](/world/earth-8-two-box-ocean/)
+9. [Stommel's thermohaline model](/world/earth-9-stommel/)
+10. [ENSO](/world/earth-10-enso/)
+
+**Earth-system feedbacks**
+
+11. [The carbon cycle](/world/earth-11-carbon/)
+12. [Budyko–Sellers and Snowball Earth](/world/earth-12-snowball/)
+13. [Daisyworld](/world/earth-13-daisyworld/)
+14. [Tipping points](/world/earth-14-tipping/)
+
+**Inference and the full machine**
+
+15. [Causality](/world/earth-15-causality/)
+16. [Inside a GCM](/world/earth-16-gcm/)
+17. [Closing the loop](/world/earth-17-closing-the-loop/)
+
+**Case study**
+
+18. [The Atlantic overturning](/world/earth-18-amoc/)
+
+**Wrap-up:** [What the models tell us](/world/earth-conclusions/)
+:::
+
+::: {.callout-tip title="Related posts"}
+- [Modelling the Earth, Part 5: Chaos and Predictability](/world/earth-5-chaos/): the Lorenz 96 model and why errors in the starting state grow.
+- [Eigenvectors](/explainers/eigenvectors/) and [Diagonalisation](/explainers/diagonalisation/): the covariance matrices that data assimilation manipulates.
+- [Quadcopters and the Kalman filter](/electronics/quadcopters-kalman/): the same filter, estimating a drone's attitude from noisy sensors.
+:::
+
+## One number
+
+::: {.callout-tip title="Plain English" collapse="true"}
+Suppose yesterday's forecast says it's 3 °C now, give or take 2, and a thermometer says 5, give or take 1. What's your best guess? Neither: you trust the thermometer more, so you move most of the way towards it, to 4.6. And you're now more certain than either source alone: give or take 0.9.
+
+That is all data assimilation is. The rest of this post is about doing the same thing for millions of numbers at once, when you only measure some of them and have to work out how errors in one place relate to errors in another.
+:::
+
+Take a forecast $x_f$ with error variance $\sigma_f^2$ and an observation $y$ of the same quantity with error variance $\sigma_o^2$, the errors independent and unbiased. The combination with the smallest expected error is
+
+$$
+x_a = x_f + K\,(y - x_f), \qquad K = \frac{\sigma_f^2}{\sigma_f^2 + \sigma_o^2}, \qquad \sigma_a^2 = (1 - K)\,\sigma_f^2 .
+$$
+
+The gain $K$ says how far to move from the forecast towards the observation: all the way if the forecast is useless, not at all if the observation is. With $x_f$ = 3 ± 2 and $y$ = 5 ± 1, $K$ = **0.8**, the analysis is **4.6** and its uncertainty **0.89**, smaller than either.
+
+For a state vector $\mathbf{x}$ observed through an operator $\mathbf{H}$ (which picks out, or computes, the observed quantities), the same result is
+
+$$
+\mathbf{x}_a = \mathbf{x}_f + \mathbf{K}(\mathbf{y} - \mathbf{H}\mathbf{x}_f), \qquad \mathbf{K} = \mathbf{B}\mathbf{H}^\mathsf{T}\left(\mathbf{H}\mathbf{B}\mathbf{H}^\mathsf{T} + \mathbf{R}\right)^{-1},
+$$
+
+with $\mathbf{B}$ the covariance of the forecast (background) errors and $\mathbf{R}$ that of the observation errors. Rudolf Kálmán derived it in 1960, along with the rule for carrying $\mathbf{B}$ forward in time for a linear model. Everything difficult about data assimilation is in $\mathbf{B}$: an $n \times n$ matrix for a model with $n$ variables, which for a weather model means about $10^9$ variables. $\mathbf{B}$ is what spreads an observation's influence to the unobserved variables nearby, and to other quantities (a pressure observation implies something about the wind).
+
+## A twin experiment
+
+::: {.callout-tip title="Plain English" collapse="true"}
+To test the methods fairly, the experiment uses a made-up world where the truth is known. One run of the model plays the real weather. Fake weather stations read half of its 40 numbers every 6 hours, adding random errors. Then each method tries to track the truth using only those readings and the model.
+
+Without using the readings at all, the model soon loses track: its error grows to about 5. Simply nudging the model towards each reading gets the error down to about 1.2, a bit worse than the readings themselves. The best method, the ensemble Kalman filter, gets it down to 0.4: better than the stations, because it combines each reading with what the model knows about how the weather evolves.
+:::
+
+The test bed is the 40-variable model of [Part 5](/world/earth-5-chaos/), in which one time unit is about 5 days and errors double every 2.1 days. A long run plays the truth. Every 6 hours (0.05 time units), the 20 even-numbered variables are observed with independent errors of standard deviation 1. Each method starts from the truth plus errors of standard deviation 2 and runs for 2000 cycles (500 days); errors are averaged over the last 1800. For scale, each variable has a natural standard deviation of 3.64.
+
+The four methods are:
+
+- **None**: run the model from its starting state and ignore the observations.
+- **Nudging**: after each forecast, move each observed variable a fixed fraction of the way towards its observation. The best fraction, tried among 0.1, 0.3, 0.5 and 0.8, is 0.3.
+- **Optimal interpolation**: apply the gain formula with a fixed $\mathbf{B}$, built from the long-run correlations between variables, cut off beyond a few neighbours and scaled by a variance tuned to (0.8)². The unobserved variables now get corrected through their correlations with observed ones. This is roughly how operational centres worked until the 1990s.
+- **Ensemble Kalman filter** (EnKF): run 20 forecasts and estimate $\mathbf{B}$ afresh each cycle from their spread, so that it follows the flow. Following Burgers, van Leeuwen and Evensen (1998), each member is updated with its own randomly perturbed copy of the observations. Two practical fixes are needed: the spread is inflated by 5% each cycle to stop it collapsing, and the sample covariances are tapered with distance (the Gaspari–Cohn function, half-width 4 variables) to suppress spurious long-range correlations from a small sample. This is **localisation**.
+
+![Left: the scalar update. Right: RMS error of the analysis for each method over the first 100 days, with each method's mean over days 50–500 in brackets.](fig_methods.png){fig-alt="Left: three bell curves, a wide grey forecast centred at 3, a narrow gold observation at 5, and a narrower orange analysis at 4.6. Right: error on a log scale over 100 days; no assimilation rises to about 5; nudging and optimal interpolation fluctuate around 1; the ensemble Kalman filter stays around 0.4."}
+
+| Method | Analysis error | Forecast error, 6 hours later |
+|---|---|---|
+| None | 5.07 | 5.07 |
+| Nudging | 1.22 | 1.33 |
+| Optimal interpolation | 1.15 | 1.25 |
+| Ensemble Kalman filter | **0.41** | 0.45 |
+
+Without assimilation the error grows to that of a random state, 5.07. Nudging and optimal interpolation hold it near 1.2, about the size of the observation error. The EnKF does much better, **0.41**, less than half the error of the observations themselves, and the unobserved half of the variables are known almost as well as the observed half. It can do this because the forecast carries information from all previous observations, and the ensemble works out, cycle by cycle, which way the current errors are likely to point.
+
+The EnKF also knows how well it is doing: the spread of its ensemble averages **0.46**, close to its actual forecast error of 0.45. In an operational system, that spread is what turns a single forecast into a probabilistic one, as in Part 5.
+
+## What the filter needs
+
+::: {.callout-tip title="Plain English" collapse="true"}
+The ensemble filter needs enough ensemble members to estimate how errors are related. With 5 members it fails; with 10 or more it works. With few members it also needs to be told that distant places are unrelated (localisation), or it picks up chance correlations and makes things worse.
+
+The observations matter too. Halving the stations from 20 to 10 makes the error nearly four times worse, and with only 5 stations the filter barely beats no stations at all. And the better the starting point, the longer the forecast stays useful.
+:::
+
+![Left: analysis error against ensemble size, with and without localisation. Centre: analysis error against the number of variables observed. Right: error of 30-day forecasts started from the EnKF and optimal-interpolation analyses, averaged over 50 start dates.](fig_sensitivity.png){fig-alt="Left: error falling steeply from about 3.2 with 5 members to 0.46 with 10 and about 0.4 beyond; without localisation, 4.7 with 20 members and 0.32 with 40. Centre: error rising from 0.26 with all 40 variables observed to 0.41 with 20, 1.5 with 10 and 3.5 with 5. Right: forecast error growing from 0.43 and 1.2 at day zero to saturation near 5 by about day 20, the EnKF-started forecasts staying lower throughout."}
+
+- **Ensemble size.** With 5 members the filter loses track (3.19); with 10 it works (0.46), and more members help only slowly (0.41 with 20, 0.40 with 40). The 40-variable model has 13 growing directions (Part 5), and the ensemble needs enough members to span the ones that matter at any moment.
+- **Localisation.** Without it, 20 members fail completely (**4.66**): chance correlations between distant variables let each observation corrupt the whole state. With 40 members, as many as there are variables, the sample covariances are good enough that localisation is no longer needed, and dropping it gives the best result of all, 0.32. Localisation is a remedy for small ensembles, and operational ensembles are always small compared with the number of variables.
+- **Observing network.** Observing all 40 variables gives 0.26; 20 of them, 0.41; 10, **1.54**; 5, 3.54, which is little better than no observations. Below a certain density, the observations cannot keep up with error growth between them.
+- **Forecasts.** Thirty-day forecasts were started from the analyses at 50 dates. Taking the forecast as useful until its error passes half the natural variability (1.82), forecasts from the EnKF analyses last **3.5 days** and those from optimal interpolation **1.5 days**.
+
+The forecasts last less long than the ensemble forecasts of Part 5, which started from random errors of a similar size. Two reasons: here a single forecast is scored rather than an ensemble mean, and the errors left in an analysis are not random. They are concentrated in the directions the observations failed to pin down, and those include the directions in which errors grow fastest.
+
+## Operational data assimilation
+
+::: {.callout-tip title="Plain English" collapse="true"}
+Real weather centres do the same thing on a vastly bigger scale. Every day ECMWF, the European weather centre, receives hundreds of millions of observations, mostly from satellites, and uses tens of millions of them to correct a model with hundreds of millions of numbers. Most of the observations aren't direct measurements of temperature or wind but of things like the brightness of the atmosphere at particular wavelengths, which the system has to translate.
+:::
+
+Operational systems face the same problem at a different scale. ECMWF processes data from around 90 satellite instruments, receiving 800 million observations a day of which 60 million, mostly satellite measurements, are available for use after quality control. Most are not measurements of the model's variables at all but of radiances at particular wavelengths, so $\mathbf{H}$ is a radiative transfer model of the kind in [Part 4](/world/earth-4-radiative-convective/).
+
+ECMWF moved from optimal interpolation to variational methods in the 1990s: 3D-Var became operational there in 1996, after the US National Centers for Environmental Prediction in 1995, followed by 4D-Var in 1997. 4D-Var finds the model trajectory over a 12-hour window that best fits all the observations in it, using the model's adjoint to compute the gradient, which brings in the dynamics that the EnKF gets from its ensemble. Today's systems are hybrids: an ensemble of data assimilations supplies a flow-dependent $\mathbf{B}$ to a variational analysis.
+
+The same machinery, run over decades with a fixed model, produces **reanalyses** such as ECMWF's ERA5, which reconstruct the atmosphere hour by hour since 1940. Much of what is known about the observed climate, including the circulation statistics that Part 6 compares its model with, comes from them.
+
+## Try it
+
+::: {.callout-tip title="Plain English" collapse="true"}
+The ring shows the 40 numbers of the toy weather model going round a circle of latitude. The black line is the truth and the orange line is the best estimate; gold dots are weather stations, which you can add or remove by clicking around the outside. The chart on the right shows how far the estimate is from the truth.
+
+Switch between the methods, and try taking stations away until the estimate loses track of the truth.
+:::
+
+The interactive runs the same twin experiment in your browser, one assimilation cycle (6 hours) per frame: the truth, observations with errors of ±1 at the gold stations, and the chosen method. Changing the method restarts the estimate from the truth plus errors of 2. The faint blue lines are the 20 ensemble members.
+
+```{ojs}
+//| echo: false
+assim = {
+  const host = htl.html`<div></div>`;
+  const m = await import(new URL("assim.js", document.baseURI).href);
+  m.mount(host);
+  return host;
+}
+```
+
+A few things to try, with the results the experiments above give (the interactive uses its own random numbers, so expect values close to these rather than equal):
+
+- **Every other station, each method in turn.** About 5 with none, 1.2 with nudging or optimal interpolation, 0.4 with the ensemble Kalman filter.
+- **Every 4th station, then every 8th**, with the ensemble Kalman filter. The error rises to about 1.5, then 3.5, and the orange line visibly loses the truth between stations.
+- **Remove a run of neighbouring stations.** The estimate degrades in the gap first, and errors spread round the ring in the direction the model carries them.
+- **All 40 stations, optimal interpolation versus the ensemble filter.** Even with every variable observed, the flow-dependent filter does better.
+
+## Limits of the exercise
+
+::: {.callout-tip title="Plain English" collapse="true"}
+In this experiment the model is perfect: it's exactly the same model that made the truth. Real forecast models are not, and dealing with their errors is one of the hardest problems in data assimilation. The observations here are also simpler than real ones: they measure the model's own numbers directly, with errors that are exactly known.
+:::
+
+- **A perfect model.** The twin experiment uses the same model for truth and forecast. With model error, the filter needs more inflation or explicit model-error terms, and the analysis error is larger.
+- **Ideal observations.** Errors here are Gaussian, unbiased, uncorrelated and of known size, and $\mathbf{H}$ just selects variables. Real observations have biases that must be corrected, often by the assimilation itself.
+- **Hand tuning.** The nudging strength, the scale of the static covariance, the inflation and the localisation radius were set by short searches on this experiment. Operational systems estimate them adaptively.
+- **Size.** The ensemble here has 20 members for 40 variables. Operational ensembles have about 50 to 100 members for about $10^9$ variables, which is why localisation and hybrid methods matter so much there.
+- **No 4D-Var.** The variational methods that dominate operational practice are described but not implemented here.
+
+## The code
+
+- `src/earth/part7.py` generates the truth and observations, runs the four methods and the sensitivity experiments, launches the forecasts, draws the figures, writes every number in this post to `part7_results.json` and builds the interactive from `assim_template.js`. It needs only numpy and matplotlib.
+- `world/earth-7-assimilation/assim.js` is the interactive: the Lorenz 96 model, nudging, optimal interpolation and a 20-member stochastic EnKF with Gaspari–Cohn localisation, all in about 200 lines of JavaScript.
+
+## References
+
+- Kalman, R. E. (1960). A new approach to linear filtering and prediction problems. *Journal of Basic Engineering*, 82(1), 35–45. [doi:10.1115/1.3662552](https://doi.org/10.1115/1.3662552).
+- Evensen, G. (1994). Sequential data assimilation with a nonlinear quasi-geostrophic model using Monte Carlo methods to forecast error statistics. *Journal of Geophysical Research: Oceans*, 99(C5), 10143–10162. [doi:10.1029/94JC00572](https://doi.org/10.1029/94JC00572).
+- Burgers, G., van Leeuwen, P. J. and Evensen, G. (1998). Analysis scheme in the ensemble Kalman filter. *Monthly Weather Review*, 126, 1719–1724. [doi:10.1175/1520-0493(1998)126<1719:ASITEK>2.0.CO;2](https://doi.org/10.1175/1520-0493(1998)126%3C1719:ASITEK%3E2.0.CO;2).
+- Houtekamer, P. L. and Mitchell, H. L. (1998). Data assimilation using an ensemble Kalman filter technique. *Monthly Weather Review*, 126, 796–811. [doi:10.1175/1520-0493(1998)126<0796:DAUAEK>2.0.CO;2](https://doi.org/10.1175/1520-0493(1998)126%3C0796:DAUAEK%3E2.0.CO;2).
+- Gaspari, G. and Cohn, S. E. (1999). Construction of correlation functions in two and three dimensions. *Quarterly Journal of the Royal Meteorological Society*, 125, 723–757. [doi:10.1002/qj.49712555417](https://doi.org/10.1002/qj.49712555417).
+- Anderson, J. L. (2001). An ensemble adjustment Kalman filter for data assimilation. *Monthly Weather Review*, 129, 2884–2903. [doi:10.1175/1520-0493(2001)129<2884:AEAKFF>2.0.CO;2](https://doi.org/10.1175/1520-0493(2001)129%3C2884:AEAKFF%3E2.0.CO;2).
+- Lorenz, E. N. and Emanuel, K. A. (1998). Optimal sites for supplementary weather observations: simulation with a small model. *Journal of the Atmospheric Sciences*, 55(3), 399–414. [doi:10.1175/1520-0469(1998)055<0399:OSFSWO>2.0.CO;2](https://doi.org/10.1175/1520-0469(1998)055%3C0399:OSFSWO%3E2.0.CO;2).
+- Rabier, F., Järvinen, H., Klinker, E., Mahfouf, J.-F. and Simmons, A. (2000). The ECMWF operational implementation of four-dimensional variational assimilation. I: Experimental results with simplified physics. *Quarterly Journal of the Royal Meteorological Society*, 126, 1143–1170. [doi:10.1002/qj.49712656415](https://doi.org/10.1002/qj.49712656415).
+- ECMWF. Observations. [ecmwf.int](https://www.ecmwf.int/node/21031).
+- ECMWF. Fifty years of data assimilation at ECMWF. [PDF](https://www.ecmwf.int/sites/default/files/elibrary/81650-fifty-years-of-data-assimilation-at-ecmwf.pdf).
+- Hersbach, H., Bell, B., Berrisford, P. et al. (2020). The ERA5 global reanalysis. *Quarterly Journal of the Royal Meteorological Society*, 146, 1999–2049. [doi:10.1002/qj.3803](https://doi.org/10.1002/qj.3803).

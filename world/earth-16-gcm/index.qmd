@@ -1,0 +1,211 @@
+---
+title: "Modelling the Earth, Part 16: Inside a GCM"
+subtitle: "A general circulation model is the dynamical core of Part 6 plus a set of approximate rules for everything it can't resolve: clouds, rain, radiation, turbulence, sea ice, soil. Run a complete one in Julia on a laptop, double its CO₂, take one of its rules away, and see what those rules decide"
+description: "SpeedyWeather.jl's moist primitive-equation model with simple physics, a 50 m slab ocean, sea ice, land and real continents, at T31 (96 × 48 grid, 8 levels, 40-minute time step). Its control climate is 10.6 °C at the surface, rains 2.16 mm per day (85% from the convection scheme) and reflects 32% of sunlight. Doubling CO₂ gives 3.1 K of warming after ten years; a Gregory regression gives a forcing of 5.1 W m⁻², a feedback of 0.72 W m⁻² K⁻¹ and an equilibrium climate sensitivity of 7.1 K, driven by a strong shortwave feedback from sea ice and cloud. Rainfall rises 4.3% per kelvin. A 60-minute time step blows up after 21 days, 80 minutes within a day. Without the convection scheme the model rains 7% less, makes more cloud and cools by 1.2 K in three years, still falling."
+image: fig_climate.png
+author: "Paul Milne"
+date: "2026-12-17"
+categories: [world, earth system, climate models, GCM, Julia, SpeedyWeather, parameterisation, climate sensitivity]
+format:
+  html:
+    toc: true
+    page-layout: article
+resources:
+  - gcm.js
+series: earth-system
+publish: true
+---
+
+Fifteen parts into **Modelling the Earth**, the pieces meet in a full atmospheric general circulation model. [Part 6](/world/earth-6-circulation/) ran such a model's dynamical core—the equations that move air around a rotating sphere—with radiation, moisture and clouds replaced by a simple relaxation towards a prescribed temperature profile. Here the physical parameterisations go back in.
+
+Norman Phillips ran the first general circulation model in 1956, on a two-level, quasi-geostrophic grid, and Syukuro Manabe and Richard Wetherald made the first estimate of the effect of doubling CO₂ with one in 1975. The model here is [SpeedyWeather.jl](https://speedyweather.github.io/SpeedyWeatherDocumentation/), a Julia model built for speed and for being taken apart, whose physics descends from the SPEEDY model of Franco Molteni. Its authors say plainly that it isn't meant to rival the models used for forecasts and projections. That makes it a good place to see what such models contain, and how much the parts no model can resolve decide.
+
+::: {.callout-note title="Modelling the Earth: the series" collapse="true"}
+**Forcing**
+
+1. [The variable Sun](/world/earth-1-sun/)
+2. [Orbits and ice ages](/world/earth-2-orbits/)
+3. [The planet as one number](/world/earth-3-energy-balance/)
+
+**Atmosphere**
+
+4. [Radiative–convective equilibrium](/world/earth-4-radiative-convective/)
+5. [Chaos and predictability](/world/earth-5-chaos/)
+6. [General circulation](/world/earth-6-circulation/)
+7. [Data assimilation](/world/earth-7-assimilation/)
+
+**Ocean**
+
+8. [Two-box ocean](/world/earth-8-two-box-ocean/)
+9. [Stommel's thermohaline model](/world/earth-9-stommel/)
+10. [ENSO](/world/earth-10-enso/)
+
+**Earth-system feedbacks**
+
+11. [The carbon cycle](/world/earth-11-carbon/)
+12. [Budyko–Sellers and Snowball Earth](/world/earth-12-snowball/)
+13. [Daisyworld](/world/earth-13-daisyworld/)
+14. [Tipping points](/world/earth-14-tipping/)
+
+**Inference and the full machine**
+
+15. [Causality](/world/earth-15-causality/)
+16. **Inside a GCM** (this post)
+17. [Closing the loop](/world/earth-17-closing-the-loop/)
+
+**Case study**
+
+18. [The Atlantic overturning](/world/earth-18-amoc/)
+
+**Wrap-up:** [What the models tell us](/world/earth-conclusions/)
+:::
+
+::: {.callout-tip title="Related posts"}
+- [Modelling the Earth, Part 6: General Circulation](/world/earth-6-circulation/): the same model's dynamical core alone.
+- [Modelling the Earth, Part 4: Radiative–Convective Equilibrium](/world/earth-4-radiative-convective/): what the convection and radiation schemes do in a single column.
+- [Modelling the Earth, Part 8: The Two-Box Ocean](/world/earth-8-two-box-ocean/): the Gregory method and climate sensitivity, from the simplest model.
+- [Modelling the Earth, Part 12: Budyko–Sellers and Snowball Earth](/world/earth-12-snowball/): the ice-albedo feedback that dominates this model's response.
+:::
+
+## What is inside
+
+::: {.callout-tip title="Plain English" collapse="true"}
+A climate model splits the atmosphere into boxes, here about 400 km across and eight layers deep, and steps forward in time, 40 minutes at a time, using the laws of motion and of heat. Anything smaller than a box, such as a thunderstorm, a cloud or a gust of wind, can't be calculated directly. Instead each box gets a rule, a *parameterisation*, that estimates the combined effect of all the small things going on inside it. Those rules are where most of the uncertainty in climate models lives.
+:::
+
+Like every atmospheric general circulation model, SpeedyWeather splits into resolved fluid dynamics and sub-grid physics.
+
+**The dynamical core** solves the primitive equations (momentum, mass, the first law of thermodynamics and the hydrostatic balance) for vorticity, divergence, temperature, humidity and surface pressure. As in Part 6, the horizontal fields are spherical harmonics truncated at wavenumber 31 (T31), transformed to a 96 × 48 grid for the physics, with 8 levels in $\sigma = p/p_s$. Time stepping is leapfrog with a semi-implicit treatment of gravity waves, which lets the step be much longer than the fastest waves would otherwise allow.
+
+**The parameterisations** supply the sub-grid processes that the 400 km grid cannot resolve, called once per time step in every vertical column:
+
+| Process | Scheme in SpeedyWeather |
+|---|---|
+| Deep convection | Betts–Miller relaxation towards a moist-adiabatic profile at 70% humidity over 4 hours |
+| Large-scale rain | Condensation of any supersaturation in a grid box |
+| Clouds | Diagnosed from humidity and convection |
+| Radiation | Shortwave with cloud and ozone absorption; gray longwave with water vapour and a CO₂ term |
+| Boundary layer and surface | Bulk formulae for momentum, heat and moisture fluxes; vertical diffusion |
+| Ocean | A 50 m slab: one layer of water that stores heat but doesn't move |
+| Sea ice and land | Thermodynamic sea ice; soil temperature and moisture, snow, vegetation, rivers |
+
+Boundary conditions (continents, orography, vegetation, ozone) come from data files. The runs here use the defaults, change one thing at a time, and record global means and seasonal maps every six hours:
+
+| Run | What changes | Length |
+|---|---|---|
+| Control | CO₂ 360 ppm | 2 years spin-up, 10 years analysed |
+| 2×CO₂ | CO₂ doubled to 720 ppm at the start of year 3 | same, compared year by year with the control |
+| No convection | convection scheme removed | 1 + 3 years |
+| T63 | twice the horizontal resolution | 1 year |
+| Time step | 40, 60, 80, 120, 160 minutes | 90 days each |
+
+## The model's climate
+
+::: {.callout-tip title="Plain English" collapse="true"}
+The model gets the broad pattern right: warm tropics, frozen poles, a rain belt along the equator, deserts at the edges of the tropics and storm tracks over the oceans. But in detail it is too cold, too dry and too cloudy compared with the real Earth, and its tropical rain belt doesn't move north and south with the seasons the way the real one does. Every climate model has biases like these; better models have smaller ones.
+:::
+
+![The control climate, years 8–12: surface air temperature, precipitation, the change in precipitation from December–February to June–August, and cloud cover.](fig_climate.png){#fig-climate}
+
+| Quantity | Model | Observed (approximate) |
+|---|---|---|
+| Global surface air temperature | 10.6 °C | about 14 °C |
+| Planetary albedo | 0.32 | 0.29 |
+| Outgoing longwave radiation | 238.7 W m⁻² | about 240 W m⁻² |
+| Precipitation | 2.16 mm/day | 2.70 mm/day (GPCP) |
+| Share of rain from convection | 85% | — |
+| Sea-ice cover | 12.9% of the globe | about 5% |
+
+The model is about 3.5 K too cold and reflects too much sunlight, partly through too much sea ice. Its top-of-atmosphere budget doesn't close either: averaged over the control run, the planet loses 7.3 W m⁻² more than it receives while its temperature drifts down by only 0.06 K a year, so energy is not conserved exactly somewhere in the simple physics. Because the doubled-CO₂ run is compared with the control year by year, these biases largely cancel in the response, but they are a reminder that a model's climate has to be checked before its climate change is believed. The tropical rain belt peaks near the equator in December–February and south of it (5.6°S) in June–August, the reverse of the observed migration towards the summer hemisphere.
+
+## Doubling CO₂
+
+::: {.callout-tip title="Plain English" collapse="true"}
+Doubling CO₂ in the model warms it by about 3 °C in ten years, and it is still warming. Projecting to where it would settle gives about 7 °C, more than twice the best estimate for the real world. The reason is that as the model warms, its sea ice melts and its clouds thin, so it absorbs more sunlight, which warms it further. Real-world evidence rules out such a strong response, which shows why each model's feedbacks have to be tested against observations.
+:::
+
+![Left: the Gregory plot, change in top-of-atmosphere imbalance against warming for each of the ten years after doubling, with the fitted line. Centre and right: the change in surface temperature and precipitation, years 8–12.](fig_co2.png){#fig-co2}
+
+In the first year after doubling, the planet's energy imbalance rises by 4.35 W m⁻² and it warms by 0.92 K; after ten years it has warmed by 3.1 K and still has 2.85 W m⁻² to lose. Gregory et al. (2004) showed how to get equilibrium from a run like this: regress the change in imbalance against the warming, $\Delta N = F - \lambda\,\Delta T$, as in [Part 8](/world/earth-8-two-box-ocean/). The fit gives a forcing $F$ = 5.1 W m⁻², a feedback parameter $\lambda$ = 0.72 W m⁻² K⁻¹ and an equilibrium climate sensitivity of $F/\lambda$ = 7.1 K. That is far above AR6's very likely range of 2 to 5 K, and the regression splits into its causes:
+
+| Part of the budget | Forcing (W m⁻²) | Feedback (W m⁻² K⁻¹) |
+|---|---|---|
+| Longwave (outgoing longwave rises with warming) | 6.0 | +2.29 (stabilising) |
+| Shortwave (reflected sunlight falls with warming) | −0.9 | −1.57 (destabilising) |
+
+The longwave feedback is ordinary: Planck cooling partly offset by water vapour. What makes the model so sensitive is the shortwave: as it warms, its sea ice retreats (by 3.4% of the globe) and its cloud cover falls by a percentage point, so it reflects 4.0 W m⁻² less sunlight after ten years. A model that starts too cold, with too much ice, has more ice to lose; the ice-albedo feedback of [Part 12](/world/earth-12-snowball/) is doing much of the work.
+
+Warming is fairly even: 3.4 K over land, 3.0 K over the ocean, 3.6 K in the Arctic against 3.0 K in the tropics. The Arctic amplification of 1.2 is weaker than in comprehensive models, which typically give 2 to 4. Precipitation rises by 0.29 mm/day, 4.3% per kelvin; comprehensive models give 1 to 3% per kelvin, held well below the 7% per kelvin increase in water vapour by the energy needed to evaporate it (Held and Soden 2006).
+
+## What the rules decide
+
+::: {.callout-tip title="Plain English" collapse="true"}
+Taking out the convection rule, rain can only fall when a whole grid box becomes saturated. Heat and moisture are no longer carried up from the surface efficiently, the air becomes cloudier, the planet reflects more sunlight and cools, and the tropical rain belt weakens. Doubling the resolution changes the details, and the model's climate, but not its main faults. And the time step can't be made longer than the fastest motions allow: too long a step and the model blows up.
+:::
+
+![Annual-mean precipitation with and without the convection scheme, and zonal means including the T63 run.](fig_physics.png){#fig-physics}
+
+**Without convection.** With the convection scheme removed, the large-scale condensation scheme must make all the rain, and it only acts once a grid box is saturated. Over three years global rainfall falls from 2.16 to 2.01 mm/day, cloud cover rises from 0.63 to 0.67, reflected sunlight rises by 2.9 W m⁻², and the surface cools by 1.2 K, still dropping at 0.4 K a year at the end. The equatorial rain belt is weaker (a zonal-mean peak of 3.4 against 4.6 mm/day) and more rain falls in the subtropics. In December–February the wettest grid box averages 14.2 mm/day, against 11.9 with convection. A convection scheme exists to remove instability before a grid box saturates, carrying heat and moisture upwards and raining it out as it goes; leaving it out changes the clouds, and through them the whole planet's energy budget. Differences between convection schemes are one of the main reasons climate models differ.
+
+**At twice the resolution.** At T63 (192 × 96 grid, 20-minute time step), the one-year run is 0.4 K warmer than the control's first year (11.7 °C against 11.4 °C), has less cloud (0.59 against 0.65) and rains more (2.30 against 2.13 mm/day), 84% of it from convection. Its energy budget is closer to closing (−3.4 W m⁻² against −6.1 in the same year of the control), which suggests that some of the imbalance comes from the numerics at coarse resolution. The rain belt is sharper, with the wettest seasonal grid box at 14.4 mm/day, but it still sits south of the equator in June–August: resolution doesn't fix what the parameterisations get wrong.
+
+**The time step.** The semi-implicit scheme removes the limit set by gravity waves, but not the one set by the wind. The Courant–Friedrichs–Lewy condition requires that nothing moves more than about one grid spacing per step: at T31, with grid boxes about 400 km wide and jets near 60 m s⁻¹, that is about 110 minutes, and less where the grid converges towards the poles. In practice:
+
+| Time step | 40 min (default) | 60 min | 80 min | 120 min | 160 min |
+|---|---|---|---|---|---|
+| Result after 90 days | stable | blows up on day 21 | blows up on day 1 | blows up on day 1 | blows up on day 1 |
+
+The usable step is shorter than the simple estimate, because the physics and the strongest winds set it; at T63 the model halves the step automatically.
+
+## Try it
+
+::: {.callout-tip title="Plain English" collapse="true"}
+Pick a run, something to look at and a season. Hover over the map to read the value at any point. "2×CO₂ minus control" shows how the doubled-CO₂ world differs.
+:::
+
+```{ojs}
+//| echo: false
+gcm = {
+  const host = htl.html`<div></div>`;
+  const m = await import(new URL("gcm.js", document.baseURI).href);
+  m.mount(host);
+  return host;
+}
+```
+
+A few things to try, with the results they give:
+
+- **Control, Rainfall, Dec–Feb then Jun–Aug.** Some rain moves north over South Asia in June–August, but over the open ocean the rain belt shifts south, the reverse of the real seasonal march.
+- **2×CO₂ minus control, Sea ice, Sep–Nov.** The ice edge retreats around Antarctica and in the Arctic; that is the shortwave feedback behind the high sensitivity.
+- **2×CO₂ minus control, Temperature, Year.** The largest warming, over 5 K, is over northern Eurasia and around the edge of the Antarctic sea ice.
+- **No convection scheme, Cloud, then Temperature.** More cloud almost everywhere, and a colder planet.
+
+## Limits of the exercise
+
+::: {.callout-tip title="Plain English" collapse="true"}
+This model is simple, coarse and runs on one laptop core. The models behind IPCC projections have grid boxes a quarter of the size or smaller, dozens of layers, a full ocean that moves, chemistry, aerosols and carbon cycles, and they are tested against decades of observations. Their sensitivity ranges from about 2 to 5.5 °C, and observations narrow the likely value to 2.5 to 4 °C.
+:::
+
+- **Slab ocean.** No ocean circulation, so no El Niño ([Part 10](/world/earth-10-enso/)), no overturning ([Part 9](/world/earth-9-stommel/)), and only ten years to approach equilibrium; the Gregory extrapolation assumes the feedback stays constant.
+- **Simple radiation and clouds.** Gray longwave radiation and diagnostic clouds are far cruder than the schemes in comprehensive models, and the budget doesn't close.
+- **One realisation, short runs.** Year-to-year variability of 0.19 K in the control means each annual point on the Gregory plot carries noise of that size.
+- **Untuned.** The model has not been tuned to match the observed climate, which every comprehensive model is, mainly through cloud and convection parameters.
+
+## The code
+
+- `src/earth/part16.jl` sets up and runs each configuration (`CONFIG=control`, `co2x2`, `noconv`, `t64` or `dt`), accumulating annual global means and seasonal maps every six hours through a SpeedyWeather callback, and writes `part16_<config>.json`. Install the packages with `] add SpeedyWeather JSON NCDatasets`; the first run downloads the boundary conditions. The control and 2×CO₂ runs take about 45 minutes each on one core, the others less.
+- `src/earth/part16_plot.py` reads the five JSON files, computes the climate statistics, the Gregory regression and every other number in this post (written to `part16_results.json`), draws the figures and builds the interactive from `gcm_template.js`. It needs only numpy and matplotlib.
+- `world/earth-16-gcm/gcm.js` is the interactive.
+
+## References
+
+- Klöwer, M. et al. (2024). SpeedyWeather.jl: reinventing atmospheric general circulation models towards interactivity and extensibility. *Journal of Open Source Software*, 9(98), 6323. [doi:10.21105/joss.06323](https://doi.org/10.21105/joss.06323). [Documentation](https://speedyweather.github.io/SpeedyWeatherDocumentation/); [repository](https://github.com/SpeedyWeather/SpeedyWeather.jl).
+- Molteni, F. (2003). Atmospheric simulations using a GCM with simplified physical parametrizations. I: model climatology and variability in multi-decadal experiments. *Climate Dynamics*, 20, 175–191. [doi:10.1007/s00382-002-0268-2](https://doi.org/10.1007/s00382-002-0268-2).
+- Phillips, N. A. (1956). The general circulation of the atmosphere: a numerical experiment. *Quarterly Journal of the Royal Meteorological Society*, 82(352), 123–164. [doi:10.1002/qj.49708235202](https://doi.org/10.1002/qj.49708235202).
+- Manabe, S. and Wetherald, R. T. (1975). The effects of doubling the CO₂ concentration on the climate of a general circulation model. *Journal of the Atmospheric Sciences*, 32(1), 3–15. [doi:10.1175/1520-0469(1975)032<0003:TEODTC>2.0.CO;2](https://doi.org/10.1175/1520-0469(1975)032%3C0003:TEODTC%3E2.0.CO;2).
+- Betts, A. K. and Miller, M. J. (1986). A new convective adjustment scheme. Part II: single column tests using GATE wave, BOMEX, ATEX and arctic air-mass data sets. *Quarterly Journal of the Royal Meteorological Society*, 112(473), 693–709. [doi:10.1002/qj.49711247308](https://doi.org/10.1002/qj.49711247308).
+- Gregory, J. M. et al. (2004). A new method for diagnosing radiative forcing and climate sensitivity. *Geophysical Research Letters*, 31, L03205. [doi:10.1029/2003GL018747](https://doi.org/10.1029/2003GL018747).
+- Held, I. M. and Soden, B. J. (2006). Robust responses of the hydrological cycle to global warming. *Journal of Climate*, 19(21), 5686–5699. [doi:10.1175/JCLI3990.1](https://doi.org/10.1175/JCLI3990.1).
+- Courant, R., Friedrichs, K. and Lewy, H. (1928). Über die partiellen Differenzengleichungen der mathematischen Physik. *Mathematische Annalen*, 100, 32–74. [doi:10.1007/BF01448839](https://doi.org/10.1007/BF01448839).
+- Adler, R. F. et al. (2018). The Global Precipitation Climatology Project (GPCP) monthly analysis (new version 2.3) and a review of 2017 global precipitation. *Atmosphere*, 9(4), 138. [doi:10.3390/atmos9040138](https://doi.org/10.3390/atmos9040138).
+- Forster, P. et al. (2021). The Earth's energy budget, climate feedbacks, and climate sensitivity. In *Climate Change 2021: The Physical Science Basis*, Chapter 7. [ipcc.ch/report/ar6/wg1/chapter/chapter-7](https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-7/).

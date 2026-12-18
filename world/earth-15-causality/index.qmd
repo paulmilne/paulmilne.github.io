@@ -1,0 +1,218 @@
+---
+title: "Modelling the Earth, Part 15: Causality"
+subtitle: "There is only one Earth and we can't rerun it, so how do we know that carbon dioxide caused the warming? Natural experiments, Granger causality, convergent cross mapping and fingerprint regression each answer a different version of the question, and each fails in an instructive way"
+description: "Four approaches to cause and effect in the climate record. Volcanoes are a natural experiment: after Krakatoa, Agung, El Chichón and Pinatubo the world cooled by 0.14 to 0.25 K, 0.16 K on average a year after peak forcing, against 0.24 K in a two-box model. Granger causality on annual changes finds forcing → temperature only at some lag orders (p 0.02 to 0.46) and never the reverse; on raw levels it finds temperature 'causing' forcing (p = 2×10⁻⁶), a spurious result from shared trends. In 800,000 years of ice cores, temperature and CO₂ correlate at r = 0.89 and convergent cross mapping finds influence in both directions, a feedback loop. Fingerprint regression of NOAA temperatures on a two-box model's response to each forcing attributes 1.42 ± 0.13 K to greenhouse gases, −0.27 ± 0.10 K to other human forcing and 0.11 K to natural forcing, of 1.26 K observed in 2015–2024. Natural forcing alone explains 15% of the variance and leaves a 0.20 K per decade trend; noise with the residual's memory produced a rise of at most 0.24 K in 20,000 tries."
+image: fig_attribution.png
+author: "Paul Milne"
+date: "2026-12-17"
+categories: [world, earth system, climate models, causality, attribution, Granger causality, convergent cross mapping, ice cores]
+format:
+  html:
+    toc: true
+    page-layout: article
+resources:
+  - attribution.js
+series: earth-system
+publish: true
+---
+
+The first fourteen parts of **Modelling the Earth** built mechanisms forward from physical laws. This part turns the problem round and asks a question about evidence: when the observed temperature record rises alongside carbon dioxide, what entitles anyone to say that one caused the other?
+
+The question has a precise form. In Judea Pearl's notation, the claim is about $P(T \mid do(F))$, the temperature we would get if we *set* the forcing $F$, not $P(T \mid F)$, the temperature we happen to see alongside it. The two differ whenever something else moves both, or when $T$ also moves $F$. With a lab system we would intervene and compare. With the Earth there is one run, so every method here replaces the missing experiment with something else: an accident of nature, an assumption about time order, an assumption about dynamics, or a physical model. Which one you trust depends on which assumption you believe.
+
+The sceptic's version of the question, whether the warming might be one of the Earth's natural cycles, gets a direct answer in the last section.
+
+::: {.callout-note title="Modelling the Earth: the series" collapse="true"}
+**Forcing**
+
+1. [The variable Sun](/world/earth-1-sun/)
+2. [Orbits and ice ages](/world/earth-2-orbits/)
+3. [The planet as one number](/world/earth-3-energy-balance/)
+
+**Atmosphere**
+
+4. [Radiative–convective equilibrium](/world/earth-4-radiative-convective/)
+5. [Chaos and predictability](/world/earth-5-chaos/)
+6. [General circulation](/world/earth-6-circulation/)
+7. [Data assimilation](/world/earth-7-assimilation/)
+
+**Ocean**
+
+8. [Two-box ocean](/world/earth-8-two-box-ocean/)
+9. [Stommel's thermohaline model](/world/earth-9-stommel/)
+10. [ENSO](/world/earth-10-enso/)
+
+**Earth-system feedbacks**
+
+11. [The carbon cycle](/world/earth-11-carbon/)
+12. [Budyko–Sellers and Snowball Earth](/world/earth-12-snowball/)
+13. [Daisyworld](/world/earth-13-daisyworld/)
+14. [Tipping points](/world/earth-14-tipping/)
+
+**Inference and the full machine**
+
+15. **Causality** (this post)
+16. [Inside a GCM](/world/earth-16-gcm/)
+17. [Closing the loop](/world/earth-17-closing-the-loop/)
+
+**Case study**
+
+18. [The Atlantic overturning](/world/earth-18-amoc/)
+
+**Wrap-up:** [What the models tell us](/world/earth-conclusions/)
+:::
+
+::: {.callout-tip title="Related posts"}
+- [Modelling the Earth, Part 8: The Two-Box Ocean](/world/earth-8-two-box-ocean/): the model whose response to each forcing is the fingerprint here.
+- [Modelling the Earth, Part 2: Orbits and Ice Ages](/world/earth-2-orbits/): the ice-core records and the orbital pacing behind them.
+- [Modelling the Earth, Part 1: The Variable Sun](/world/earth-1-sun/): why the solar contribution to recent warming is small.
+- [Modelling the Earth, Part 11: The Carbon Cycle](/world/earth-11-carbon/): how the CO₂ that does the forcing gets into the air.
+:::
+
+## Volcanoes: nature's experiment
+
+::: {.callout-tip title="Plain English" collapse="true"}
+The cleanest test of cause and effect is an experiment: change one thing and see what happens. We can't do that to the planet, but large volcanic eruptions do it for us. They throw a veil of sulphur droplets into the stratosphere that reflects sunlight for a year or two. Temperature can't cause a volcano, so if the world cools after eruptions, the cooling was caused by the reduced sunlight.
+
+It did cool after each of the four largest eruptions since 1850, by about a sixth to a quarter of a degree, and recovered within a few years, much as a simple climate model predicts.
+:::
+
+An eruption is what statisticians call an instrument: a change in forcing whose timing has nothing to do with the climate's own state. Here are the four best-known large eruptions since 1850, each with effective radiative forcing below −0.7 W m⁻² in the [IGCC forcing series](https://github.com/ClimateIndicator/forcing-timeseries). For each one, take the observed global temperature (NOAA), remove the best-fitting response to every other forcing (from the attribution in the last section), and line the eruptions up on the year of peak forcing:
+
+| Eruption | Peak forcing (W m⁻²) | Observed cooling (K) | Two-box model (K) |
+|---|---|---|---|
+| Krakatoa, 1883 | −2.21 (1884) | −0.22 | −0.37 |
+| Agung, 1963 | −1.08 (1964) | −0.20 | −0.20 |
+| El Chichón, 1982 | −0.74 (1983) | −0.14 | −0.14 |
+| Pinatubo, 1991 | −1.87 (1992) | −0.25 | −0.27 |
+
+![Temperature after the four largest eruptions since 1850, relative to the five years before, with all other forcings removed. Thin lines: each eruption; black: their mean; dashed: the two-box model of Part 8 driven by volcanic forcing alone.](fig_volcanoes.png){#fig-volcanoes}
+
+On average the world was 0.16 K cooler a year after peak forcing and recovered half of that within four years. The two-box model of [Part 8](/world/earth-8-two-box-ocean/), calibrated to an equilibrium sensitivity of 3 K, predicts 0.24 K. The direction and timing agree; the observed size is a little smaller, partly because El Chichón and Pinatubo both coincided with El Niño warming. The experiment is clean but small: a forcing of a year or two tests the fast response of the climate system, not the slow one that matters for centuries of CO₂.
+
+## Granger causality and its traps
+
+::: {.callout-tip title="Plain English" collapse="true"}
+Clive Granger proposed a test that uses only the order of events: if knowing the past of one series helps you predict another, beyond what that series' own past tells you, the first is said to "Granger-cause" the second. It is a test of predictive information, not of cause.
+
+Applied carelessly to the climate record it gives absurd answers, such as temperature causing the forcing, because both rise over time. Applied carefully, it finds only a weak signal, because most of the effect of forcing on temperature builds up slowly over decades. A third factor that drives two series at different delays can also make one appear to cause the other.
+:::
+
+Granger (1969) compared two regressions for $y_t$: one on its own past, $y_{t-1},\ldots,y_{t-p}$, and one that adds the past of $x$. If the second predicts significantly better (an $F$ test), $x$ "Granger-causes" $y$. Three experiments on climate and synthetic series show how easily that test misleads:
+
+**On levels, it gets the direction wrong.** Testing annual global temperature against total forcing, 1850–2024, with two lags: forcing → temperature, $p$ = 0.003; temperature → forcing, $p$ = 2 × 10⁻⁶. Forcing here is computed from emissions, eruptions and the Sun; temperature has no route back into it. Both series trend upwards, and regressions on trending series find relationships that aren't there.
+
+**On year-to-year changes, the signal is weak.** Differencing removes the trends. Then forcing → temperature has $p$ between 0.02 and 0.46 depending on whether 1 to 6 lags are used, and temperature → forcing has $p \geq$ 0.28 throughout. The direction is right but the evidence is marginal, because year-to-year changes in forcing are mostly the four volcanic spikes above, while the slow, accumulating response to greenhouse gases is exactly what differencing throws away.
+
+**A hidden common driver creates a false arrow.** In a simulated system, $Z$ drives $X$ after one step and $Y$ after two; $X$ has no effect on $Y$. Granger finds $X \to Y$ with $F$ = 143 ($p$ = 5 × 10⁻⁴⁴), because $X$ carries early news of $Z$. Adding $Z$'s past to both regressions removes it ($p$ = 0.73). In the language of causal graphs, $Z$ is a confounder, and conditioning on it closes the back-door path. Granger causality is only as good as the list of variables included, and in the climate system that list is never complete.
+
+## Ice cores: which came first?
+
+::: {.callout-tip title="Plain English" collapse="true"}
+Antarctic ice holds 800,000 years of temperature and carbon dioxide, and the two rise and fall together through the ice ages. A familiar argument says that because temperature rose first, CO₂ can't have caused the warming. The record actually shows a feedback loop: changes in the Earth's orbit start the warming, the warming releases CO₂ from the ocean, and the extra CO₂ amplifies the warming. Each causes the other.
+
+Working out which moved first by a few hundred years is also harder than it sounds, because the air bubbles are younger than the ice around them, and the two have to be dated separately.
+:::
+
+Over 800,000 years the EPICA Dome C temperature reconstruction (Jouzel et al. 2007) and the CO₂ composite of Bereiter et al. (2015) correlate at $r$ = 0.89, with 7.9 ppm of CO₂ per kelvin of Antarctic temperature. Averaging both records into 1,000-year steps allows three tests of which drove which:
+
+- **Lead and lag.** The correlation between the two rates of change peaks when CO₂ is shifted one step *earlier* (0.32, against 0.28 with no shift). Taken at face value that says CO₂ led. It shouldn't be taken at face value: the temperature file is dated on the EDC3 age scale and the CO₂ file on AICC2012, which differ by more than 1,000 years in places, and the gas in an ice core is younger than the ice that holds it by an amount that itself has to be modelled. Parrenin et al. (2013), with a dedicated age scale for the last deglaciation, found the two synchronous to within about two centuries, overturning the earlier view that temperature led by 800 years. Shakun et al. (2012) found that *global* temperature, unlike Antarctic, lagged CO₂.
+- **Granger causality** on the rates finds both directions: temperature → CO₂ with $F$ = 9.3 ($p$ = 5 × 10⁻⁶) and CO₂ → temperature with $F$ = 30.7 ($p$ = 10⁻¹⁸).
+- **Convergent cross mapping** (Sugihara et al. 2012) takes a different route. If $X$ drives $Y$, then $Y$'s history contains a trace of $X$, so the reconstructed state space of $Y$ can be used to estimate $X$, and the estimate improves as more of $Y$'s history is used. Ye et al. (2015) added a lag: for a real cause, the estimate works best for $X$'s *past*.
+
+![Left: Antarctic temperature and CO₂ over 800,000 years. Centre: correlation of their rates of change with CO₂ shifted by a whole number of thousands of years (negative: CO₂ earlier). Right: cross-map skill for each direction against the cross-map lag; the dotted line is the best of 40 runs with the supposed cause shuffled in time.](fig_icecore.png){#fig-icecore}
+
+Both directions cross-map well above shuffled data (0.34 and 0.26, against at most 0.08 when shuffled), both are best at a lag of −2,000 years (the cause earlier), and the temperature → CO₂ skill rises with library length from 0.23 to 0.34, the convergence that is the method's signature of causation; the CO₂ → temperature skill converges less clearly. van Nes et al. (2015) found the same with the Vostok core: a strong effect of temperature on greenhouse gases, the feedback, alongside the greenhouse effect. A feedback loop is not evidence against either arrow.
+
+## Fingerprints: detection and attribution
+
+::: {.callout-tip title="Plain English" collapse="true"}
+The method the IPCC relies on combines a physical model with the data. A climate model works out the pattern of warming each cause should produce on its own: greenhouse gases, pollution particles, the Sun and volcanoes. Then the observations are fitted as a mix of those patterns, letting the data decide how much of each is needed.
+
+Fitted this way, greenhouse gases explain more than all of the warming, pollution has masked a little of it, and the Sun and volcanoes contribute almost nothing. A fit using only the natural causes misses the rise completely, and random natural ups and downs of the size seen in the record could not produce it.
+:::
+
+Detection and attribution (Hasselmann 1993; Allen and Stott 2003) models the observed temperature as a weighted sum of the responses to each forcing, plus noise:
+
+$$
+T_{\text{obs}}(t) = \sum_i \beta_i\, x_i(t) + c + \varepsilon(t),
+$$
+
+where $x_i$ is a model's response to forcing $i$ alone. A scaling $\beta_i$ consistent with 1 says the model has that response about right; a $\beta_i$ inconsistent with 0 is *detection*; and $\beta_i$ times the response gives the warming *attributed* to forcing $i$. Here the responses come from the two-box model of [Part 8](/world/earth-8-two-box-ocean/) (ECS 3 K, TCR 1.8 K) driven separately by four groups from the IGCC forcing series: well-mixed greenhouse gases, other human forcing (aerosols, ozone, land use and the rest), solar and volcanic. The fit, to NOAA global temperature 1850–2024, allows for year-to-year persistence in the noise.
+
+| Forcing | Scaling $\beta$ | Warming attributed, 2015–2024 (K) |
+|---|---|---|
+| Greenhouse gases | 0.96 ± 0.09 | 1.42 ± 0.13 |
+| Other human | 0.81 ± 0.29 | −0.27 ± 0.10 |
+| Solar | 2.93 ± 2.26 | 0.05 ± 0.04 |
+| Volcanic | 0.39 ± 0.23 | 0.06 ± 0.04 |
+| **Observed** | | **1.26** |
+
+![Left: observed temperature (black), the best fit (orange) and the scaled contribution of each forcing; dashed grey, the best fit using natural forcings alone. Right: warming attributed to each forcing over 2015–2024, with 90% ranges.](fig_attribution.png){#fig-attribution}
+
+The fit explains 92% of the variance, and the greenhouse-gas scaling of 0.96 ± 0.09 is consistent with 1: the model's greenhouse response needs no adjustment. Human forcing together accounts for 1.15 K of the 1.26 K observed over 2015–2024, and 1.27 K in 2024 itself; the Indicators of Global Climate Change, with a fuller method, estimate 1.36 K for 2024 (Forster et al. 2025). AR6 gave likely ranges for 2010–2019 of 1.0 to 2.0 K from greenhouse gases and 0.0 to −0.8 K from other human drivers. The volcanic scaling below 1 is the same shortfall as in @fig-volcanoes. The solar scaling is poorly constrained because the solar signal is so small: whatever its size, it contributes a few hundredths of a degree.
+
+**Could it be natural?** Two checks test whether solar and volcanic forcing, or unforced internal variability, could account for the warming instead:
+
+- **Natural forcing alone.** Fitting only the solar and volcanic responses explains 15% of the variance and leaves a residual that rises by 0.20 K per decade since 1975, almost the whole observed trend.
+- **Natural variability.** The residual of the full fit behaves like noise with a standard deviation of 0.11 K and a year-to-year correlation of 0.46. In 20,000 simulations of such noise over 175 years, the rise from 1850–1900 to the last decade had a standard deviation of 0.06 K and never exceeded 0.24 K; the observed rise is 1.26 K, 21 standard deviations. Giving the noise far longer memory (a year-to-year correlation of 0.95, the same total variance) widens the spread to 0.13 K, with a largest rise of 0.52 K.
+
+The second check assumes that the variability seen over the last 175 years is representative. Attribution studies use the unforced variability of climate models in long control runs instead, which is larger and has more slow variability than a simple noise model, and they still find the observed warming far outside it (AR6, chapter 3). Natural cycles do exist, on time scales from ENSO's few years to the ice ages' 100,000; none has the size, timing and pattern to produce this rise, and the greenhouse response that does is the one physics predicts.
+
+## Try it
+
+::: {.callout-tip title="Plain English" collapse="true"}
+This is the fingerprint method in your hands. Click the coloured buttons to let the model use, or not use, each cause of climate change. The model then finds the mix that best matches the observed temperatures. The lower panel shows what the model fails to explain. Switch to "Take the model as it stands" to see the model without any fitting.
+:::
+
+```{ojs}
+//| echo: false
+attribution = {
+  const host = htl.html`<div></div>`;
+  const m = await import(new URL("attribution.js", document.baseURI).href);
+  m.mount(host);
+  return host;
+}
+```
+
+A few things to try, with the results they give:
+
+- **Turn off both human forcings.** The orange line flattens, 15% of the variance is explained, and the residual climbs steadily, with a trend of 0.20 K per decade since 1975.
+- **Leave only greenhouse gases.** It fits 89% of the variance, but the scaling drops to 0.80: without the aerosol cooling, the fit has to shrink the greenhouse response to avoid overshooting the mid-century.
+- **All four, then "Take the model as it stands".** No fitting at all: the model explains 89% and the residual trend since 1975 is −0.04 K per decade, so the uncalibrated model warms slightly faster than observed.
+- **Turn off volcanic.** The dips after 1884, 1964 and 1992 are left in the residual.
+
+## Limits of the exercise
+
+::: {.callout-tip title="Plain English" collapse="true"}
+Each of these methods rests on assumptions. The fingerprint method trusts that the model has the right shape of response to each cause, even if not the right size. The statistical tests trust that nothing important has been left out. The ice-core analysis depends on how well the ice and the air bubbles can be dated. The real studies behind the IPCC's conclusions use full climate models, maps rather than a single global number, and several observational datasets, and they reach the same conclusion with tighter evidence.
+:::
+
+- **One number, one dataset.** Real attribution uses spatial and seasonal patterns (the stratosphere cooling while the surface warms is a fingerprint of greenhouse gases, not of the Sun) and several observational datasets.
+- **One simple model.** The responses come from a two-box model with a single sensitivity. A model with the wrong time scales would distort the scalings.
+- **Forcing uncertainty.** Aerosol forcing is uncertain by a factor of two, and its uncertainty is not propagated here.
+- **Interpolated ice-core series.** Averaging and interpolating onto a 1,000-year grid makes the series smoother than the data, which flatters both Granger causality and cross mapping, and the two records are on different age scales.
+- **Granger and cross mapping assume a closed system.** Both are vulnerable to unmeasured common drivers; in the ice cores, orbital forcing drives both temperature and CO₂.
+
+## The code
+
+- `src/earth/part15.py` does everything in this post: the volcanic composites, the Granger tests (with an $F$ distribution written out so that scipy isn't needed), the ice-core lag, Granger and cross-mapping analyses, the attribution regression with AR(1) noise and the noise simulations. It writes every number to `part15_results.json`, draws the figures and builds the interactive from `attribution_template.js`. It needs numpy, pandas and matplotlib, and the data fetched by `get_data.sh`.
+- `world/earth-15-causality/attribution.js` is the interactive, which repeats the regression in the browser.
+
+## References
+
+- Pearl, J. (2009). *Causality: Models, Reasoning, and Inference*, 2nd edition. Cambridge University Press. [doi:10.1017/CBO9780511803161](https://doi.org/10.1017/CBO9780511803161).
+- Granger, C. W. J. (1969). Investigating causal relations by econometric models and cross-spectral methods. *Econometrica*, 37(3), 424–438. [doi:10.2307/1912791](https://doi.org/10.2307/1912791).
+- Sugihara, G., May, R., Ye, H., Hsieh, C., Deyle, E., Fogarty, M. and Munch, S. (2012). Detecting causality in complex ecosystems. *Science*, 338(6106), 496–500. [doi:10.1126/science.1227079](https://doi.org/10.1126/science.1227079).
+- Ye, H., Deyle, E. R., Gilarranz, L. J. and Sugihara, G. (2015). Distinguishing time-delayed causal interactions using convergent cross mapping. *Scientific Reports*, 5, 14750. [doi:10.1038/srep14750](https://doi.org/10.1038/srep14750).
+- van Nes, E. H., Scheffer, M., Brovkin, V., Lenton, T. M., Ye, H., Deyle, E. and Sugihara, G. (2015). Causal feedbacks in climate change. *Nature Climate Change*, 5, 445–448. [doi:10.1038/nclimate2568](https://doi.org/10.1038/nclimate2568).
+- Runge, J. et al. (2019). Inferring causation from time series in Earth system sciences. *Nature Communications*, 10, 2553. [doi:10.1038/s41467-019-10105-3](https://doi.org/10.1038/s41467-019-10105-3).
+- Parrenin, F. et al. (2013). Synchronous change of atmospheric CO₂ and Antarctic temperature during the last deglacial warming. *Science*, 339(6123), 1060–1063. [doi:10.1126/science.1226368](https://doi.org/10.1126/science.1226368).
+- Shakun, J. D. et al. (2012). Global warming preceded by increasing carbon dioxide concentrations during the last deglaciation. *Nature*, 484, 49–54. [doi:10.1038/nature10915](https://doi.org/10.1038/nature10915).
+- Jouzel, J. et al. (2007). Orbital and millennial Antarctic climate variability over the past 800,000 years. *Science*, 317(5839), 793–796. [doi:10.1126/science.1141038](https://doi.org/10.1126/science.1141038). Data: [NOAA NCEI](https://www.ncei.noaa.gov/pub/data/paleo/icecore/antarctica/epica_domec/edc3deuttemp2007.txt).
+- Bereiter, B. et al. (2015). Revision of the EPICA Dome C CO₂ record from 800 to 600 kyr before present. *Geophysical Research Letters*, 42, 542–549. [doi:10.1002/2014GL061957](https://doi.org/10.1002/2014GL061957). Data: [NOAA NCEI](https://www.ncei.noaa.gov/pub/data/paleo/icecore/antarctica/antarctica2015co2composite.txt).
+- Hasselmann, K. (1993). Optimal fingerprints for the detection of time-dependent climate change. *Journal of Climate*, 6(10), 1957–1971. [doi:10.1175/1520-0442(1993)006<1957:OFFTDO>2.0.CO;2](https://doi.org/10.1175/1520-0442(1993)006%3C1957:OFFTDO%3E2.0.CO;2).
+- Allen, M. R. and Stott, P. A. (2003). Estimating signal amplitudes in optimal fingerprinting, part I: theory. *Climate Dynamics*, 21, 477–491. [doi:10.1007/s00382-003-0313-9](https://doi.org/10.1007/s00382-003-0313-9).
+- IPCC (2021). Summary for Policymakers. In *Climate Change 2021: The Physical Science Basis*, statement A.1.3; and Eyring, V. et al., Chapter 3: Human influence on the climate system. [ipcc.ch/report/ar6/wg1](https://www.ipcc.ch/report/ar6/wg1/).
+- Forster, P. M. et al. (2025). Indicators of Global Climate Change 2024: annual update of key indicators of the state of the climate system and human influence. *Earth System Science Data*, 17, 2641–2680. [doi:10.5194/essd-17-2641-2025](https://doi.org/10.5194/essd-17-2641-2025).
+- Data: NOAA global temperature via [datasets/global-temp](https://github.com/datasets/global-temp); effective radiative forcing from the [Indicators of Global Climate Change forcing time series](https://github.com/ClimateIndicator/forcing-timeseries).

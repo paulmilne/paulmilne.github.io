@@ -1,0 +1,200 @@
+---
+title: "Modelling the Earth, Part 6: General Circulation"
+subtitle: "Heat a rotating sphere at the equator, cool it at the poles, and let a primitive-equation model in Julia find its own way to move the heat. It invents trade winds, jet streams and storms, and how many of each depends on how fast the planet spins"
+description: "The Held–Suarez benchmark in SpeedyWeather.jl (T32, 8 levels, 700 days averaged after 300 days of spin-up), at a quarter of Earth's rotation rate, Earth's, and twice Earth's. At Earth's rate the model makes a Hadley cell reaching 31.2°, a 31.6 m/s jet at 46° and 190 hPa, surface easterlies equatorward of 34.5° and westerlies to 62°, and storms whose heat flux peaks at 46°. Slowing the rotation to Ω/4 widens the Hadley cell to 44°, strengthens the overturning from 7.6 to 16.5×10¹⁰ kg/s and cuts the equator-to-pole surface temperature difference from 44 to 28 K; doubling it narrows the cell to 23°, halves the eddy kinetic energy and moves the storm track to 35°. The Hadley edge moves by about √2 for each doubling, closer to the baroclinic-instability scaling than to Held and Hou's axisymmetric theory."
+image: fig_sections.png
+author: "Paul Milne"
+date: "2026-12-17"
+categories: [world, earth system, climate models, atmosphere, general circulation, Julia, SpeedyWeather, Held-Suarez]
+format:
+  html:
+    toc: true
+    page-layout: article
+resources:
+  - circulation.js
+series: earth-system
+publish: true
+---
+
+A single column of air ([Part 4](/world/earth-4-radiative-convective/)) can set a planet's vertical temperature profile, and three equations of convection ([Part 5](/world/earth-5-chaos/)) can show why its day-to-day weather cannot be predicted beyond a couple of weeks, but neither has winds, storm tracks or latitudes. This sixth part of **Modelling the Earth** puts the columns side by side on a rotating sphere and lets the air move.
+
+The question is old. George Hadley asked in 1735 why the trade winds blow from the east, and answered with a single overturning cell from equator to pole, deflected by the Earth's rotation. He was right about the tropics and wrong about everything poleward of 30°. Explaining the jet streams and mid-latitude westerlies took until the middle of the twentieth century, when Jule Charney and Eric Eady showed that the westerly flow is unstable and that the weather systems growing from that instability, the eddies, carry the heat and momentum that a single cell cannot. The cleanest way to see this now is to run a model that has nothing in it except the dynamics.
+
+::: {.callout-note title="Modelling the Earth: the series" collapse="true"}
+**Forcing**
+
+1. [The variable Sun](/world/earth-1-sun/)
+2. [Orbits and ice ages](/world/earth-2-orbits/)
+3. [The planet as one number](/world/earth-3-energy-balance/)
+
+**Atmosphere**
+
+4. [Radiative–convective equilibrium](/world/earth-4-radiative-convective/)
+5. [Chaos and predictability](/world/earth-5-chaos/)
+6. **General circulation** (this post)
+7. [Data assimilation](/world/earth-7-assimilation/)
+
+**Ocean**
+
+8. [Two-box ocean](/world/earth-8-two-box-ocean/)
+9. [Stommel's thermohaline model](/world/earth-9-stommel/)
+10. [ENSO](/world/earth-10-enso/)
+
+**Earth-system feedbacks**
+
+11. [The carbon cycle](/world/earth-11-carbon/)
+12. [Budyko–Sellers and Snowball Earth](/world/earth-12-snowball/)
+13. [Daisyworld](/world/earth-13-daisyworld/)
+14. [Tipping points](/world/earth-14-tipping/)
+
+**Inference and the full machine**
+
+15. [Causality](/world/earth-15-causality/)
+16. [Inside a GCM](/world/earth-16-gcm/)
+17. [Closing the loop](/world/earth-17-closing-the-loop/)
+
+**Case study**
+
+18. [The Atlantic overturning](/world/earth-18-amoc/)
+
+**Wrap-up:** [What the models tell us](/world/earth-conclusions/)
+:::
+
+::: {.callout-tip title="Related posts"}
+- [Modelling the Earth, Part 4: Radiative–Convective Equilibrium](/world/earth-4-radiative-convective/): the vertical temperature profile each column would have on its own.
+- [Modelling the Earth, Part 5: Chaos and Predictability](/world/earth-5-chaos/): why the eddies in this model can't be forecast, though their statistics can.
+- [Modelling the Earth, Part 7: Data Assimilation](/world/earth-7-assimilation/): how a forecast model like this one is kept close to the real atmosphere.
+- [Modelling the Earth, Part 3: The Planet as One Number](/world/earth-3-energy-balance/): the global energy balance that the circulation redistributes.
+:::
+
+## The model
+
+::: {.callout-tip title="Plain English" collapse="true"}
+The model is a computer atmosphere with no clouds, rain, mountains, oceans or seasons. It has only air on a spinning ball, gently pushed towards being warm at the equator and cold at the poles, with friction near the ground. Everything else, including the winds, the jet streams and the storms, the model has to work out for itself from the laws of motion.
+
+This stripped-down set-up was proposed by Isaac Held and Max Suarez in 1994 so that different models could be compared on the same problem. It is a standard test, and it is also the simplest way to see what the Earth's rotation does to the weather.
+:::
+
+[SpeedyWeather.jl](https://speedyweather.github.io/SpeedyWeatherDocumentation/) is an atmospheric model written in Julia by Milan Klöwer and colleagues. Its primitive-equation dynamical core solves the hydrostatic equations of motion, continuity and thermodynamics on the sphere, spectrally in the horizontal and on $\sigma = p/p_s$ levels in the vertical. Here it runs at T32 (a 96 × 48 grid, about 3.75° spacing) with 8 levels, and with every physics component switched off except the Held–Suarez forcing:
+
+- **Heating and cooling.** Temperature relaxes towards a radiative-equilibrium profile that is 60 K warmer at the equator than the poles at the surface and stably stratified, with a floor of 200 K in the stratosphere:
+  $$
+  \frac{\partial T}{\partial t} = \ldots - k_T(\phi,\sigma)\,\bigl[T - T_{\text{eq}}(\phi, p)\bigr],
+  $$
+  with a relaxation time of 40 days in the free atmosphere, falling to 4 days near the surface at the equator.
+- **Friction.** Winds below $\sigma$ = 0.7 are damped towards zero, with a time scale of 1 day at the surface.
+
+That is all. There is no moisture, so no latent heating, and no surface ocean or land. The runs start from rest with a tiny random vorticity to break the symmetry, spin up for 300 days, and are then averaged daily over 700 days. Three planets differ only in their rotation rate: a quarter of Earth's (a 4-day day), Earth's, and twice Earth's (a 12-hour day).
+
+## Earth's circulation
+
+::: {.callout-tip title="Plain English" collapse="true"}
+On the Earth-like planet, the model makes the pattern we see on the real Earth. In the tropics, warm air rises at the equator, flows poleward high up, sinks near 30° and flows back along the ground. The Earth's spin turns that returning flow into the trade winds blowing from the east. Further from the equator, the winds at the ground blow from the west, and high up there is a fast jet stream.
+
+The model was never told any of this. It found the pattern by itself, from the heating, the friction and the spin.
+:::
+
+![Top: zonal-mean wind (colour; red westerly, blue easterly) and temperature (contours) for the three rotation rates. Bottom: the mass streamfunction; orange cells turn clockwise in this view (rising at the equatorward side in the north), purple anticlockwise. The outermost grid ring in each hemisphere is left out.](fig_sections.png){#fig-sections}
+
+The middle column of @fig-sections is the Earth-like run. Its mass streamfunction has three cells in each hemisphere:
+
+- a **Hadley cell**, thermally direct (rising where it is warm), with a mid-level strength of 5.8 × 10¹⁰ kg s⁻¹ centred at 16.7° (7.6 × 10¹⁰ kg s⁻¹ at its lower-tropospheric maximum) and an edge at 31.2°, close to the observed annual-mean edge near 30°;
+- a **Ferrel cell** from about 31° to 60°, turning the other way, rising where it is cold. It is not driven by heating but by the eddies, as the next section shows;
+- a weak polar cell.
+
+The zonal wind has a westerly jet of 31.6 m s⁻¹ at 46.4° and 190 hPa, close to the jets of about 30 m s⁻¹ that other dynamical cores produce on this benchmark. At the lowest level, winds are easterly from the equator to 34.5° (the trade winds), westerly from 34.5° to 62.4° with a maximum of 9.5 m s⁻¹ at 50°, and easterly again poleward. The equator-to-pole contrast in surface air temperature is 44.3 K, against 60 K in the radiative-equilibrium profile the model is pulled towards: the circulation has carried enough heat poleward to remove a quarter of the contrast.
+
+## Turning the rotation up and down
+
+::: {.callout-tip title="Plain English" collapse="true"}
+A slowly spinning planet lets its tropical circulation stretch much further towards the poles, so it moves heat more easily and ends up with less difference in temperature between equator and pole. A fast-spinning planet squeezes the tropical circulation towards the equator and breaks the rest of the flow into narrower bands, with smaller storms.
+
+Venus, which turns once every 243 days, has Hadley cells reaching to about 60° latitude. Jupiter, with a 10-hour day, has many narrow bands of wind.
+:::
+
+The left and right columns of @fig-sections change only the rotation rate $\Omega$:
+
+| | Ω/4 | Earth | 2Ω |
+|---|---|---|---|
+| Hadley cell edge (mid level) | 44.1° | 31.2° | 23.2° |
+| Largest overturning (10¹⁰ kg s⁻¹) | 16.5 | 7.6 | 3.4 |
+| Strongest westerly jet | 85 m s⁻¹, 69°, model top | 31.6 m s⁻¹, 46°, 190 hPa | 22.0 m s⁻¹, 32°, 190 hPa |
+| Surface westerlies peak at | 68.7° | 50.1° | 35.3° |
+| Eddy heat flux peaks at | 53.8° | 46.4° | 35.3° |
+| Global-mean eddy kinetic energy (MJ m⁻²) | 0.48 | 0.43 | 0.21 |
+| Equator-to-pole surface temperature difference | 28.4 K | 44.3 K | 48.0 K |
+
+The Hadley cell's edge moves by a factor of 1.41 from Ω/4 to Earth and 1.34 from Earth to 2Ω, close to $\sqrt 2$ for each doubling. That is interesting because the classic theory of Held and Hou (1980) predicts a factor of 2. Their model is a circulation with no eddies, in which air conserves its angular momentum as it moves poleward aloft; the edge is where that would require impossibly strong winds and the energy budget has to close. In a model with eddies the cell ends earlier, where the jet it spins up becomes baroclinically unstable and the eddies take over, and that argument gives a scaling closer to $\Omega^{-1/2}$ (Walker and Schneider 2006; Vallis 2017, chapter 14).
+
+At 2Ω the lowest-level wind changes sign four times in each hemisphere, at 26°, 44°, 63° and 65°: the westerlies have narrowed into a band from 26° to 44°, with a weak second band poleward. Faster-rotating planets in idealised models break into more jets, and the 2Ω run is starting to do so. At Ω/4 the jet moves poleward and up to the top level of the model; with only 8 levels and no damping at the top, that jet's strength should not be trusted.
+
+## What the eddies do
+
+::: {.callout-tip title="Plain English" collapse="true"}
+The storms in the middle latitudes are not just weather. On average they carry heat towards the poles and push momentum into the jet stream, holding it up against friction. Without them the jet would be in a different place and the poles would be much colder.
+
+The figure below shows those two averages: how much heat the storms move poleward, and where they deposit their momentum.
+:::
+
+![Left: the wind at the lowest model level. Centre: the vertically averaged eddy heat flux [v′T′], positive northward. Right: the eddy momentum flux [u′v′]; eddies take westerly momentum from where the flux increases poleward and deposit it where it decreases.](fig_eddies.png){#fig-eddies}
+
+At every latitude the wind and temperature can be split into a zonal mean and the departures from it, the eddies. Two of their averages matter most:
+
+- **Heat flux $[v'T']$.** Northward-moving air that is warmer than average, and southward-moving air that is colder, both carry heat poleward. In the Earth run the vertically averaged flux peaks at 11.5 K m s⁻¹ at 46.4°, right under the jet. This is the transport that cuts the temperature contrast from 60 K to 44 K.
+- **Momentum flux $[u'v']$.** The eddies' trailing tilt (they lean from south-west to north-east in the northern hemisphere) carries westerly momentum poleward, peaking at 26.4 m² s⁻² at 39.0°. It is taken from the subtropics and deposited where the flux falls off, around 50°. That convergence is what drives the surface westerlies against friction, and it turns the Ferrel cell, which is why the Ferrel cell runs backwards relative to the heating.
+
+The snapshots in @fig-snapshots show the eddies themselves: cyclones (red in the north, blue in the south) and anticyclones in a band around each hemisphere, larger at Ω/4 and smaller and more numerous at 2Ω. The size of the eddies is set by the Rossby radius of deformation, $L_D = NH/f$, the distance over which rotation and stratification balance, and it shrinks as the rotation speeds up.
+
+![Vorticity on the level near 790 hPa at the end of each run. Red is anticlockwise spin, blue clockwise; cyclones are red in the northern hemisphere and blue in the southern.](fig_snapshots.png){#fig-snapshots}
+
+## Try it
+
+::: {.callout-tip title="Plain English" collapse="true"}
+The globe shows the swirls of air near the ground over 15 days, every 6 hours. Drag it to turn it, and use the buttons to change how fast the planet spins. The panel on the right shows the average wind at each latitude and height, with the jet streams as red columns.
+:::
+
+```{ojs}
+//| echo: false
+circulation = {
+  const host = htl.html`<div></div>`;
+  const m = await import(new URL("circulation.js", document.baseURI).href);
+  m.mount(host);
+  return host;
+}
+```
+
+A few things to try, with the results they give:
+
+- **Earth, then View from the pole.** The storms form a ring between about 30° and 65°, drifting eastward with the westerlies, and each lasts a few days.
+- **Switch to 2Ω.** The ring narrows and moves equatorward, to about 25°–50°, and the eddies are visibly smaller. The jet in the right panel moves to 32° and weakens to 22 m s⁻¹.
+- **Switch to Ω/4.** A few large, slow eddies, mostly poleward of 45°, and a broad region of almost nothing in the tropics, where the widened Hadley cell has taken over. The jets move to high latitudes and the top of the model.
+- **Pause and drag.** Look for the tilt of the eddies: in the Earth run, they lean from south-west to north-east in the northern hemisphere and north-west to south-east in the southern, which is the poleward momentum flux of @fig-eddies.
+
+## Limits of the exercise
+
+::: {.callout-tip title="Plain English" collapse="true"}
+This model atmosphere has no water, so no clouds, rain or the extra energy released when water vapour condenses. It has no land, oceans, mountains or seasons, and it is coarse: each grid box is about 400 km across. It gets the basic pattern of winds right and is a long way from a weather forecast or climate projection model.
+:::
+
+- **Dry.** Latent heat released in the tropics drives much of the real Hadley cell and sharpens its rising branch into the narrow Intertropical Convergence Zone. A dry model has neither.
+- **Coarse.** T32 with 8 levels resolves the large eddies only; 2Ω is near the edge of what this grid can represent, and an earlier attempt at 4Ω produced unresolved, striped eddies, so it was dropped. The outermost grid ring in each hemisphere showed artefacts and is left out of the figures and numbers.
+- **No stratosphere worth the name.** With 8 levels and no sponge layer, the top level is unreliable, as the Ω/4 jet shows.
+- **Fixed forcing.** The 60 K contrast is imposed, not computed from radiation, so changing the rotation cannot feed back onto the forcing as it would on a real planet.
+- **Statistics, not weather.** As [Part 5](/world/earth-5-chaos/) showed, any two runs from slightly different starting points have different storms within a couple of weeks. The averages over 700 days are what carry over.
+
+## The code
+
+- `src/earth/part6.jl` is the Julia model set-up. It builds the Held–Suarez configuration of SpeedyWeather.jl, spins up and averages each rotation rate, and writes the zonal means, eddy fluxes and vorticity frames to `part6_output.json`. To run it yourself, install the packages with `] add SpeedyWeather JSON` in the Julia REPL, then `julia part6.jl` from `src/earth/`. The three runs take about 20–30 minutes; `ROTS=1 julia part6.jl` runs Earth's rate alone. These results were made with SpeedyWeather 0.26.0 and Julia 1.13.
+- `src/earth/part6_plot.py` reads `part6_output.json`, computes the streamfunction and every number in this post (written to `part6_results.json`), draws the figures and builds the interactive from `circulation_template.js`. It needs only numpy and matplotlib.
+- `world/earth-6-circulation/circulation.js` is the interactive.
+
+## References
+
+- Held, I. M. and Suarez, M. J. (1994). A proposal for the intercomparison of the dynamical cores of atmospheric general circulation models. *Bulletin of the American Meteorological Society*, 75(10), 1825–1830. [doi:10.1175/1520-0477(1994)075<1825:APFTIO>2.0.CO;2](https://doi.org/10.1175/1520-0477(1994)075%3C1825:APFTIO%3E2.0.CO;2).
+- Klöwer, M., Gelbrecht, M., Hotta, D., Willmert, J., Silvestri, S., Wagner, G. L., White, A., Hatfield, S., Kimpson, T., Constantinou, N. C. and Hill, C. (2024). SpeedyWeather.jl: reinventing atmospheric general circulation models towards interactivity and extensibility. *Journal of Open Source Software*, 9(98), 6323. [doi:10.21105/joss.06323](https://doi.org/10.21105/joss.06323). Documentation: [speedyweather.github.io](https://speedyweather.github.io/SpeedyWeatherDocumentation/).
+- Hadley, G. (1735). Concerning the cause of the general trade-winds. *Philosophical Transactions of the Royal Society*, 39, 58–62. [doi:10.1098/rstl.1735.0014](https://doi.org/10.1098/rstl.1735.0014).
+- Held, I. M. and Hou, A. Y. (1980). Nonlinear axially symmetric circulations in a nearly inviscid atmosphere. *Journal of the Atmospheric Sciences*, 37(3), 515–533. [doi:10.1175/1520-0469(1980)037<0515:NASCIA>2.0.CO;2](https://doi.org/10.1175/1520-0469(1980)037%3C0515:NASCIA%3E2.0.CO;2).
+- Walker, C. C. and Schneider, T. (2006). Eddy influences on Hadley circulations: simulations with an idealized GCM. *Journal of the Atmospheric Sciences*, 63(12), 3333–3350. [doi:10.1175/JAS3821.1](https://doi.org/10.1175/JAS3821.1).
+- Vallis, G. K. (2017). *Atmospheric and Oceanic Fluid Dynamics*, 2nd edition. Cambridge University Press. [doi:10.1017/9781107588417](https://doi.org/10.1017/9781107588417).
+- Eady, E. T. (1949). Long waves and cyclone waves. *Tellus*, 1(3), 33–52. [PDF](https://www.eas.ualberta.ca/jdwilson/EAS372_13/eady49.pdf).
+- Charney, J. G. (1947). The dynamics of long waves in a baroclinic westerly current. *Journal of Meteorology*, 4(5), 136–162. [doi:10.1175/1520-0469(1947)004<0136:TDOLWI>2.0.CO;2](https://doi.org/10.1175/1520-0469(1947)004%3C0136:TDOLWI%3E2.0.CO;2).
